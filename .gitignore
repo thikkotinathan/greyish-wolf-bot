@@ -1,0 +1,20 @@
+# Temporary render & audio artifacts
+work/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+
+# Generated MP4 videos (backed up as GitHub Actions artifacts, not committed to Git)
+episodes/*.mp4
+
+# Preview images
+assets/preview_*.jpg
+
+# Local Blender cache & downloaded binary
+blender-app/
+blender.tar.xz
+
+# Sensitive OAuth credentials (use GitHub Secrets YT_CLIENT_SECRET_JSON & YT_TOKEN_JSON in cloud)
+credentials/*.json
+!.gitkeep

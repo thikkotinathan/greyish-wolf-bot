@@ -1,0 +1,213 @@
+"""YouTube Data API v3 uploader for Greyish-wolf (@dreamworldstales) with exact 11:00 AM IST scheduling."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime as dt
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+
+BASE_DIR = Path(__file__).resolve().parent
+CREDS_DIR = BASE_DIR / "credentials"
+CLIENT_SECRET_FILE = CREDS_DIR / "client_secret.json"
+TOKEN_FILE = CREDS_DIR / "token.json"
+
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+def _decode_json_env(var_name: str) -> dict[str, Any] | None:
+    raw = os.environ.get(var_name, "").strip()
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        try:
+            decoded = base64.b64decode(raw).decode("utf-8")
+            return json.loads(decoded)
+        except Exception as exc:
+            raise ValueError(f"Environment variable {var_name} is neither valid JSON nor base64 JSON: {exc}") from exc
+
+
+def compute_publish_at_ist(now_ist: dt.datetime | None = None) -> str:
+    """Return today's 11:00:00 AM IST, or tomorrow's 11:00:00 AM IST if triggered >= 10:55 AM IST."""
+    now = now_ist or dt.datetime.now(IST)
+    target_date = now.date()
+    if now.time() >= dt.time(10, 55, 0):
+        target_date = target_date + dt.timedelta(days=1)
+    target_dt = dt.datetime.combine(target_date, dt.time(11, 0, 0), tzinfo=IST)
+    return target_dt.isoformat()
+
+
+def load_youtube_credentials() -> Credentials:
+    """Load OAuth credentials from GitHub Secrets env vars, falling back to local credentials/*.json."""
+    token_data = _decode_json_env("YT_TOKEN_JSON")
+    client_data = _decode_json_env("YT_CLIENT_SECRET_JSON")
+
+    creds: Credentials | None = None
+    used_local_token = False
+
+    if token_data:
+        creds = Credentials.from_authorized_user_info(token_data, SCOPES)
+    elif TOKEN_FILE.exists():
+        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+        used_local_token = True
+
+    if creds and creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+        if used_local_token:
+            TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+
+    if creds and creds.valid:
+        return creds
+
+    # Local interactive fallback only if running locally with client_secret.json and no valid token yet
+    if os.environ.get("CI"):
+        raise RuntimeError(
+            "YouTube OAuth token missing or invalid in CI. Set GitHub Secrets YT_CLIENT_SECRET_JSON and YT_TOKEN_JSON (see CLOUD_SETUP.md)."
+        )
+
+    if client_data:
+        flow = InstalledAppFlow.from_client_config(client_data, SCOPES)
+    elif CLIENT_SECRET_FILE.exists():
+        flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET_FILE), SCOPES)
+    else:
+        raise FileNotFoundError(
+            f"Missing YouTube OAuth credentials. Set YT_CLIENT_SECRET_JSON + YT_TOKEN_JSON or place files in {CREDS_DIR}."
+        )
+
+    # Force unbuffered flush so OAuth URL is immediately visible even under redirected stdout
+    import sys
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
+    creds = flow.run_local_server(port=0, access_type="offline", prompt="consent", open_browser=True)
+    CREDS_DIR.mkdir(parents=True, exist_ok=True)
+    TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+    return creds
+
+
+def build_metadata(episode: dict[str, Any], publish_at: str) -> dict[str, Any]:
+    raw_title = episode.get("title", f"In This Town Episode #{episode.get('episode_number', 1)} #Shorts").strip()
+    if "#Shorts" not in raw_title and "#shorts" not in raw_title:
+        raw_title = f"{raw_title} #Shorts"
+    title = raw_title[:100]
+
+    hook = episode.get("hook", "")
+    ep_num = episode.get("episode_number", 1)
+    description = (
+        f"{hook}\n\n"
+        f"Episode #{ep_num} starring Greyish-wolf on @dreamworldstales!\n"
+        "New 60 FPS Roblox-style 3D storytime Short drops every single day at 11:00 AM IST.\n\n"
+        "Subscribe for tomorrow's mystery twist!\n"
+        "#Shorts #Roblox #RobloxStorytime #GreyishWolf #DreamWorldsTales #InThisTown #3DAnimation #RobloxShorts"
+    )
+
+    return {
+        "snippet": {
+            "title": title,
+            "description": description,
+            "tags": [
+                "shorts",
+                "roblox",
+                "roblox storytime",
+                "greyish-wolf",
+                "dreamworldstales",
+                "in this town",
+                "roblox animation",
+                "3d storytime",
+                "blender 3d",
+            ],
+            "categoryId": "20",
+            "defaultLanguage": "en",
+        },
+        "status": {
+            "privacyStatus": "private",
+            "publishAt": publish_at,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+
+
+def upload_video(video_path: Path, script_path: Path, dry_run: bool = False) -> dict[str, Any]:
+    if not video_path.exists():
+        raise FileNotFoundError(f"Video file not found: {video_path}")
+    episode = json.loads(script_path.read_text(encoding="utf-8"))
+    publish_at = compute_publish_at_ist()
+    body = build_metadata(episode, publish_at)
+
+    print(f"Upload target: {video_path.name} ({video_path.stat().st_size / (1024*1024):.1f} MB)")
+    print(f"Title: {body['snippet']['title']}")
+    print(f"Scheduled release (11:00 AM IST): {publish_at}")
+
+    if dry_run:
+        has_secret = bool(os.environ.get("YT_CLIENT_SECRET_JSON") or CLIENT_SECRET_FILE.exists())
+        has_token = bool(os.environ.get("YT_TOKEN_JSON") or TOKEN_FILE.exists())
+        print(f"DRY RUN OK (YT_CLIENT_SECRET_JSON present={has_secret}, YT_TOKEN_JSON present={has_token})")
+        return {"video_id": None, "publish_at": publish_at, "dry_run": True}
+
+    creds = load_youtube_credentials()
+    youtube = build("youtube", "v3", credentials=creds)
+
+    media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
+    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+
+    response = None
+    while response is None:
+        status, response = request.next_chunk()
+        if status:
+            print(f"Upload progress: {int(status.progress() * 100)}%")
+
+    vid = response.get("id")
+    print(f"Upload COMPLETE! Video ID: {vid} (https://youtube.com/shorts/{vid}), scheduled for {publish_at}")
+    return {"video_id": vid, "publish_at": publish_at, "dry_run": False}
+
+
+def authenticate_and_verify() -> dict[str, Any]:
+    """Run local OAuth flow (or validate existing token) and print channel info + secret hints."""
+    creds = load_youtube_credentials()
+    youtube = build("youtube", "v3", credentials=creds)
+    resp = youtube.channels().list(part="snippet,statistics", mine=True).execute()
+    items = resp.get("items", [])
+    if items:
+        ch = items[0]
+        title = ch["snippet"]["title"]
+        handle = ch["snippet"].get("customUrl", "")
+        subs = ch.get("statistics", {}).get("subscriberCount", "?")
+        print(f"Authenticated YouTube channel: {title} ({handle}) | Subscribers: {subs}")
+    else:
+        print("Authenticated successfully (no channel metadata returned).")
+    print(f"Token saved at: {TOKEN_FILE}")
+    print("Next for GitHub Actions: paste credentials/client_secret.json into YT_CLIENT_SECRET_JSON")
+    print("and credentials/token.json into YT_TOKEN_JSON in your GitHub repository Secrets.")
+    return resp
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Upload Greyish-wolf Short to YouTube scheduled for 11:00 AM IST")
+    parser.add_argument("--auth", action="store_true", help="Authenticate YouTube OAuth and save credentials/token.json")
+    parser.add_argument("--video", type=Path, required=False)
+    parser.add_argument("--script", type=Path, default=BASE_DIR / "work" / "episode_script.json")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    if args.auth:
+        authenticate_and_verify()
+        return
+
+    if not args.video:
+        parser.error("--video is required unless --auth is passed")
+    upload_video(args.video, args.script, dry_run=args.dry_run)
+
+
+if __name__ == "__main__":
+    main()

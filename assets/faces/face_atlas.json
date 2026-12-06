@@ -1,0 +1,95 @@
+{
+  "cols": 4,
+  "rows": 3,
+  "cell_px": 512,
+  "expressions": {
+    "neutral": {
+      "col": 0,
+      "row": 0,
+      "u_offset": 0.0,
+      "v_offset": 0.6666666666666666,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "happy_grin": {
+      "col": 1,
+      "row": 0,
+      "u_offset": 0.25,
+      "v_offset": 0.6666666666666666,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "wide_eyed_shock": {
+      "col": 2,
+      "row": 0,
+      "u_offset": 0.5,
+      "v_offset": 0.6666666666666666,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "panicked_scream": {
+      "col": 3,
+      "row": 0,
+      "u_offset": 0.75,
+      "v_offset": 0.6666666666666666,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "scared_side_glance": {
+      "col": 0,
+      "row": 1,
+      "u_offset": 0.0,
+      "v_offset": 0.3333333333333333,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "sad_frown": {
+      "col": 1,
+      "row": 1,
+      "u_offset": 0.25,
+      "v_offset": 0.3333333333333333,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "crying": {
+      "col": 2,
+      "row": 1,
+      "u_offset": 0.5,
+      "v_offset": 0.3333333333333333,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "angry_furrowed": {
+      "col": 3,
+      "row": 1,
+      "u_offset": 0.75,
+      "v_offset": 0.3333333333333333,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "smirk": {
+      "col": 0,
+      "row": 2,
+      "u_offset": 0.0,
+      "v_offset": 0.0,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "blink_closed": {
+      "col": 1,
+      "row": 2,
+      "u_offset": 0.25,
+      "v_offset": 0.0,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    },
+    "talking_open": {
+      "col": 2,
+      "row": 2,
+      "u_offset": 0.5,
+      "v_offset": 0.0,
+      "u_scale": 0.25,
+      "v_scale": 0.3333333333333333
+    }
+  }
+}
