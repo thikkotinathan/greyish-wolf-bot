@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 *.pyo
 *.log
+*.blend1
 
 # Generated MP4 videos (backed up as GitHub Actions artifacts, not committed to Git)
 episodes/*.mp4
