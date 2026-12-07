@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from audio_and_captions import find_ffmpeg, run_audio_and_captions
-from story_engine import commit_episode_to_history, generate_episode
+from story_generator import commit_episode_to_history, generate_episode
 from youtube_uploader import upload_video
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -149,14 +149,23 @@ def run_blender_render(
         raise RuntimeError("One or more parallel Blender render workers failed.")
 
 
-def mux_and_burn_captions(ffmpeg_bin: str, episode: dict, timeline: dict, version_tag: str | None = None) -> Path:
+def mux_and_burn_captions(
+    ffmpeg_bin: str,
+    episode: dict,
+    timeline: dict,
+    version_tag: str | None = None,
+    out_name: str | None = None,
+) -> Path:
     EPISODES_DIR.mkdir(parents=True, exist_ok=True)
     if float(timeline.get("fps", 0)) != 60.0:
         raise ValueError(f"Format lock violation: expected 60.0 fps, got {timeline.get('fps')}")
-    ep_num = int(episode["episode_number"])
-    slug = slugify(episode["title"].replace("#Shorts", ""))
-    suffix = f"_{version_tag}" if version_tag else ""
-    out_mp4 = EPISODES_DIR / f"ep_{ep_num:04d}_{slug}{suffix}.mp4"
+    if out_name:
+        out_mp4 = EPISODES_DIR / out_name
+    else:
+        ep_num = int(episode["episode_number"])
+        slug = slugify(episode["title"].replace("#Shorts", ""))
+        suffix = f"_{version_tag}" if version_tag else ""
+        out_mp4 = EPISODES_DIR / f"ep_{ep_num:04d}_{slug}{suffix}.mp4"
     dur = float(timeline["total_duration"])
 
     # Run inside WORK_DIR with relative paths so ASS drive-letter colons never break on Windows or Linux
@@ -226,9 +235,14 @@ def main():
     parser.add_argument("--patch-changed", action="store_true", help="Re-render only shots changed vs work/shot_manifest.json")
     parser.add_argument("--reassemble-only", action="store_true", help="Skip Blender and re-mux existing frames with captions/audio")
     parser.add_argument("--rebuild-audio", action="store_true", help="Regenerate TTS/audio/captions during a V1->V2 revision")
-    parser.add_argument("--version", type=str, default=None, help="Optional output tag (e.g. v2)")
+    parser.add_argument("--version", type=str, default=None, help="Optional output tag (e.g. v3)")
+    parser.add_argument("--out-name", type=str, default=None, help="Optional exact MP4 filename inside episodes/")
+    parser.add_argument("--premise", type=str, default=None, help="Optional story premise_id (e.g. word_limit_100)")
+    parser.add_argument("--episode-number", type=int, default=None, help="Optional episode number override")
     parser.add_argument("--skip-upload", action="store_true", help="Build full MP4 without uploading to YouTube")
     parser.add_argument("--dry-run-upload", action="store_true", help="Validate YouTube upload payload without uploading")
+    parser.add_argument("--verify-qa", action="store_true", help="Run review_frames QA check on output MP4 before upload")
+    parser.add_argument("--learn", action="store_true", help="Run episode_learner before story generation")
     parser.add_argument("--keep-temp", action="store_true", help="Do not delete tmp_frames/tmp_audio after mux")
     parser.add_argument("--log-history", action="store_true", help="Log episode to episodes/history.json even when --skip-upload")
     args = parser.parse_args()
@@ -239,12 +253,19 @@ def main():
     ffmpeg_bin = find_ffmpeg()
     print(f"Toolchain -> Blender: {blender_bin} | FFmpeg: {ffmpeg_bin}")
 
+    if args.learn and not is_revision:
+        subprocess.run([sys.executable, str(BASE_DIR / "episode_learner.py")], check=False)
+
     script_path = WORK_DIR / "episode_script.json"
     if is_revision and script_path.exists():
         episode = json.loads(script_path.read_text(encoding="utf-8"))
         print(f"Revision mode -> reusing {script_path.name} (Episode #{episode['episode_number']})")
     else:
-        episode = generate_episode(script_path)
+        episode = generate_episode(
+            script_path,
+            premise_override=args.premise,
+            episode_number_override=args.episode_number,
+        )
 
     if not is_revision or args.rebuild_audio or not (WORK_DIR / "timeline.json").exists():
         run_audio_and_captions(script_path)
@@ -269,7 +290,10 @@ def main():
         return
 
     version_tag = args.version or ("v2" if is_revision else None)
-    out_mp4 = mux_and_burn_captions(ffmpeg_bin, episode, timeline, version_tag=version_tag)
+    out_mp4 = mux_and_burn_captions(ffmpeg_bin, episode, timeline, version_tag=version_tag, out_name=args.out_name)
+
+    if args.verify_qa:
+        subprocess.run([sys.executable, str(BASE_DIR / "review_frames.py"), "--video", str(out_mp4)], check=False)
 
     vid_id = None
     pub_at = None

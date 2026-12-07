@@ -1,13 +1,13 @@
 # "In This Town" Style Bible — Greyish-wolf (`@dreamworldstales`)
 
-Derived via the **REAS (Reverse-Engineer Any Style)** workflow from reference breakdown Part 4 (*"In This Town" Roblox Story Style*, `JmR5zS42Bt8` @ `10:01`) and `shot-director` 9:16 cinematography rules, tailored to **Greyish-wolf's** non-reflective blocky R6 Roblox aesthetic.
+Derived via the **REAS (Reverse-Engineer Any Style)** workflow from reference breakdown Part 4 (*"In This Town" Roblox Story Style*, `JmR5zS42Bt8` @ `10:01`), empirical study of 4 viral `@Gneef` Shorts (`GNEEF_QUALITY_STANDARD.md`), and `shot-director` 9:16 cinematography rules, tailored to **Greyish-wolf's** non-reflective blocky R6 Roblox aesthetic.
 
 ---
 
 ## 1. Format & Technical Lock
 - **Aspect Ratio & Resolution:** `9:16` Vertical Shorts **only** (`1080x1920`). All `16:9` settings are banned.
 - **Frame Rate:** `60.0 FPS` (`BEZIER` `AUTO_CLAMPED` motion curves inside shots; `CONSTANT` cuts on shot boundaries).
-- **Duration & Shot Rhythm:** `95–110 seconds` (`~240–325 words`) across `18–22` distinct shots (`~4–6s` average shot length, tightening to `2.5–3.5s` during chase/reveal climaxes).
+- **Duration & Gneef-Grade Pacing:** `95–110 seconds` (`~250–325 words`) across **`40–52` snappy cuts (`1.5–2.5s` per shot)**—every narration beat receives a dedicated visual cut and literal physical action.
 - **YouTube Shorts Safe Zone (`1080x1920`):**
   - Keep **Greyish-wolf**, his 2D face decal, floating props/numbers, and captions strictly inside `x in [75 .. 885]` and `y in [190 .. 1440]`.
   - Never place characters, key badges, or text inside the top UI strip (`y < 190px`), right engagement rail (`x > 885px`), or bottom handle/title overlay (`y > 1460px`).
@@ -21,38 +21,28 @@ Derived via the **REAS (Reverse-Engineer Any Style)** workflow from reference br
   - **Grey & Monochrome Palette:**
     - Black zip-up varsity jacket (`#14151A`) with crisp white shoulder/upper-arm panels (`#F2F4F8`), white lightning/scribble chest emblem (`+X` left chest), bold black **`7`** on outer left white sleeve.
     - Dark grey/black plaid shorts/waistband (`#2A2D36`), light-grey/white legs (`#DFE2E8`), dark/white sneakers.
-- **Non-Reflective Shading Law:**
-  - Clothing, skin, hair, gaiter, floors, and walls use **matte non-reflective Roblox PBR values** (`Roughness 0.78–0.90`, `Specular IOR Level 0.10–0.16`, `Metallic 0.0`) so scenes stay crisp without plastic glare or muddy highlights.
-  - Supporting cast is **100% human only** (Mom, Dad, best friends, teachers, neighbors, shopkeepers, Mayor)—no monsters, aliens, zombies, ghosts, or animals.
+- **Non-Reflective Shading & Infinite Universes:**
+  - Clothing, skin, hair, gaiter, floors, and walls use **matte non-reflective Roblox PBR values** (`Roughness 0.78–0.90`, `Specular IOR Level 0.10–0.16`, `Metallic 0.0`) paired with selective emissive glow accents on screens, holograms, energy beams, lasers, and sparks.
+  - Every episode after Episode #1 can transport **Greyish-wolf** into a unique wild Roblox universe (`spaceship_bridge`, `shrink_school`, `underwater_lab`, `haunted_park`, `gravity_city`, `billionaire_bunker`, or cozy suburban town) with procedural simple-shape characters (**aliens, robots, divers, monsters, or humans**) matching the plot.
   - Dynamic **2D Roblox vector face decals** (`512x512` atlas) keyframed mid-shot (`neutral`, `happy_grin`, `wide_eyed_shock`, `panicked_scream`, `scared_side_glance`, `sad_frown`, `crying`, `angry_furrowed`, `smirk`, `blink_closed`, `talking_open`) with automatic `blink_closed` blinks and `talking_open` speech pulses.
 
 ---
 
-## 3. Script Hooks & Story Structure ("In This Town..." Formula)
-1. **0–3s Visual + Verbal Hook (`Frame 0 is the poster`):**
-   - Open directly on Greyish-wolf centered in frame—never black, never an empty wall.
-   - First line MUST start with *"In this town..."* or *"In this world..."* stating one bizarre, high-stakes social rule paired with an immediate visual signifier (glowing number, countdown, price tag, clock tower).
-2. **3–28s Everyday Escalation (Kitchen -> School Hallway):**
-   - Ground the rule in relatable human comedy with Mom (pink bathrobe + hair rollers), Dad (red flannel + glasses), and classmates (Liam, Maya).
-   - Raise personal stakes fast (e.g., counter dropping toward `0`, classmates tricking Greyish-wolf, warning bell ringing).
-3. **28–75s Twist & Discovery (Town Square Clock Tower):**
-   - Greyish-wolf catches the antagonist (e.g., Mayor) exploiting the town rule via a physical rigged prop (microphone, brass gear, hidden cable, steel boots).
-   - Shorten shot durations and escalate facial expressions (`scared_side_glance -> wide_eyed_shock -> angry_furrowed`).
-4. **75–105s Physical Action Climax & Cheeky Button:**
-   - Physical Roblox action (`sprint_forward`, `grab_prop`, `yank`, `cheer`) with sparks and crowd reaction, ending on a punchy 1-line twist callback synced to `pop_ding`.
+## 3. Script Hooks & Story Structure ("In This Town / Wild Universe" + Gneef 1:1 Rule)
+1. **0–2.5s Dutch-Angle Hook + Signature Prop (`Frame 0 is the poster`):**
+   - Open directly on Greyish-wolf + a bold world-rule prop using `dutch_hook` (`12°–15°` roll) — never black, never an empty wall.
+   - First line starts with *"In this town..."* or *"In this world..."* paired immediately with a visual badge/prop.
+2. **Literal 1:1 Visual Action Law:**
+   - Every spoken clause specifies `environment_type`, `custom_props`, `exact_character_action`, and `camera_move` so characters physically interact with 3D procedural props (chalkboards, alarm clocks, sockets/plugs, buttons, levers, phones, doors, blasters, food plates, vehicles) instead of standing idle.
+3. **Snappy Climax & Twist Reveals (`1.5–2.5s` shots):**
+   - Escalate with `whip_pan`, `crash_zoom`, `prop_insert`, and `over_shoulder` shot–reverse cuts, ending on a physical climax + punchy 1-line button synced to `pop_ding`.
 
 ---
 
-## 4. Shot-by-Shot Camera Direction (`shot-director` 9:16 Rules)
-- **Horizontal-Fit Wide-Normal Framing:** `sensor_fit = "HORIZONTAL"`, base `lens = 24.0mm` (`27.5–28.5mm` optical zoom only on dramatic `reveal` / `panic` key beats).
-- **One Clear Move Per Shot:** Never mix dolly movement and optical zoom unintentionally; use `CONSTANT` interpolation across cut boundaries and `BEZIER` `AUTO_CLAMPED` smoothly inside shots.
-- **Shot Archetypes:**
-  - `wide_establish`: Indoor `y = -5.1m` (never outside room walls so floor edges never show); Outdoor `y = -7.6m`. Establishes geography before action.
-  - `push_in`: Steady forward glide centered on focal subject (`lens 24mm -> 27.5mm` on reveals).
-  - `closeup_face`: Positioned `2.25–2.55m` directly along the subject's front vector so no bystander blocks the lens; showcases 2D decal expression swaps.
-  - `over_shoulder`: Frames Greyish-wolf in the center-left safe band (`x ~ 32%–50%`) looking toward the target, clear of right-side Shorts icons.
-  - `low_angle_hero`: Subtle hero upward tilt for Clock Tower / Mayor / climax moments (`z_offset = -0.65m`).
-  - `chase_follow`: Dynamic lateral/forward stride tracking sprint beats.
+## 4. Shot-by-Shot Camera Direction (`shot-director` 9:16 + Gneef Moves)
+- **Horizontal-Fit Wide-Normal Framing:** `sensor_fit = "HORIZONTAL"`, base `lens = 24.0mm` (`27.5–36.0mm` push/crash zoom on `reveal` / `panic` key beats).
+- **Camera Move Vocabulary:** `dutch_hook` (`12°–15°` tilt), `whip_pan`, `crash_zoom`, `prop_insert`, `wide_establish`, `push_in`, `pull_out`, `closeup_face`, `over_shoulder`, `low_angle_hero`, `chase_follow`, `orbit_left`.
+- **Sightline Law:** Foreground obstructors on `closeup_face`, `prop_insert`, and `over_shoulder` are cleared automatically, and indoor cameras remain inside room walls (`y >= -5.2m`).
 
 ---
 

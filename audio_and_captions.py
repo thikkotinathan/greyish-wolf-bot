@@ -205,7 +205,7 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[
             clips.append((sh, trimmed, dur, words_rel))
 
         total_est = raw_sum + 0.35
-        if 95.0 <= total_est <= 110.0 or attempt == 1:
+        if 95.0 <= total_est <= 108.0 or attempt == 1:
             break
         # Calibrate speaking speed slightly if story was naturally faster/slower
         if total_est < 95.0:
@@ -213,18 +213,18 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[
         else:
             rate_pct = 16
 
-    # Scale pauses gently so total duration lands inside [95.0, 110.0]s cleanly
+    # Scale pauses gently so total duration lands inside [95.0, 108.0]s cleanly
     speech_total = sum(c[2] for c in clips)
     pauses = [float(c[0].get("pause", 0.45)) for c in clips]
     pause_sum = sum(pauses)
-    desired_min, desired_max = 95.5, 108.5
+    desired_min, desired_max = 95.5, 107.5
     cur_total = 0.25 + speech_total + pause_sum
     if cur_total < desired_min and pause_sum > 0:
         scale = min(1.85, (desired_min - 0.25 - speech_total) / pause_sum)
-        pauses = [max(0.35, p * scale) for p in pauses]
+        pauses = [max(0.14, p * scale) for p in pauses]
     elif cur_total > desired_max and pause_sum > 0:
-        scale = max(0.45, (desired_max - 0.25 - speech_total) / pause_sum)
-        pauses = [max(0.25, p * scale) for p in pauses]
+        scale = max(0.35, (desired_max - 0.25 - speech_total) / pause_sum)
+        pauses = [max(0.12, p * scale) for p in pauses]
 
     cur_t = 0.25
     assembled = []
@@ -255,13 +255,18 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[
         ]
         shot_timeline.append({
             "id": sh["id"],
-            "set": sh["set"],
+            "set": sh.get("set") or sh.get("environment_type", "kitchen"),
+            "environment_type": sh.get("environment_type") or sh.get("set", "kitchen"),
             "mood": sh.get("mood", "curious"),
-            "cam": sh.get("cam", "push_in"),
+            "cam": sh.get("cam") or sh.get("camera_move", "push_in"),
+            "camera_move": sh.get("camera_move") or sh.get("cam", "push_in"),
             "sfx": sh.get("sfx", "pop"),
             "gw_expr": sh.get("gw_expr", ["neutral", "neutral"]),
             "gw_action": sh.get("gw_action", "idle_look"),
             "focus": sh.get("focus", "gw"),
+            "custom_props": list(sh.get("custom_props") or []),
+            "exact_character_action": sh.get("exact_character_action") or {},
+            "scale_override": sh.get("scale_override") or {},
             "num_gw": sh.get("num_gw"),
             "num_color": sh.get("num_color", "cyan"),
             "num_other": sh.get("num_other", {}),
@@ -295,6 +300,8 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[
 
     meta = {
         "episode_number": episode["episode_number"],
+        "premise_id": episode.get("premise_id"),
+        "environment_type": episode.get("environment_type", "kitchen"),
         "title": episode["title"],
         "fps": FPS,
         "total_frames": total_frames,
@@ -454,6 +461,39 @@ def synth_music_and_sfx(meta: dict[str, Any]) -> Path:
             dt_arr = np.linspace(0, 0.55, int(SR * 0.55), dtype=np.float32)
             ding = (np.sin(2 * np.pi * 1318.5 * dt_arr) + 0.4 * np.sin(2 * np.pi * 2637.0 * dt_arr)) * np.exp(-dt_arr * 7.5)
             _add_stereo(sfx, max(0.0, s["speech_end"] - 0.12), ding, gain=0.55)
+
+        elif cue == "unplug":
+            # Rubber detent tug + sharp plug-pop + faint electrical crackle
+            ut = np.linspace(0, 0.34, int(SR * 0.34), dtype=np.float32)
+            tug = _lowpass(rng.normal(0, 1, len(ut)).astype(np.float32), 1800.0) * np.exp(-ut * 14) * 0.35
+            pop_f = np.sin(2 * np.pi * (560 * np.exp(-ut * 24) + 120) * ut) * np.exp(-ut * 20) * 0.65
+            snap = np.roll(rng.normal(0, 1, len(ut)).astype(np.float32) * np.exp(-ut * 35) * 0.55, int(SR * 0.10))
+            _add_stereo(sfx, sp0 + 0.08, tug + pop_f + snap, gain=0.65)
+
+        elif cue == "click":
+            ct = np.linspace(0, 0.06, int(SR * 0.06), dtype=np.float32)
+            clk = (np.sin(2 * np.pi * 2400 * ct) + 0.6 * np.sin(2 * np.pi * 1150 * ct)) * np.exp(-ct * 90)
+            _add_stereo(sfx, sp0 + 0.04, clk, gain=0.48)
+
+        elif cue == "bass_drop":
+            bt_arr = np.linspace(0, 0.48, int(SR * 0.48), dtype=np.float32)
+            sub = np.tanh(1.6 * np.sin(2 * np.pi * (115 * np.exp(-bt_arr * 6.5) + 36) * bt_arr)) * np.exp(-bt_arr * 4.5)
+            _add_stereo(sfx, t0 + 0.02, sub, gain=0.62)
+
+        elif cue == "laser":
+            lt = np.linspace(0, 0.28, int(SR * 0.28), dtype=np.float32)
+            las = np.sin(2 * np.pi * (1850 * np.exp(-lt * 8.5) + 220) * lt) * np.exp(-lt * 10)
+            _add_stereo(sfx, sp0 + 0.05, las, gain=0.45)
+
+        elif cue == "shrink":
+            st = np.linspace(0, 0.42, int(SR * 0.42), dtype=np.float32)
+            sh = np.sin(2 * np.pi * (1400 * np.exp(-st * 4.5) + 180) * st) * np.exp(-st * 5)
+            _add_stereo(sfx, sp0 + 0.05, sh, gain=0.48)
+
+        elif cue == "door_slam":
+            dt_arr = np.linspace(0, 0.26, int(SR * 0.26), dtype=np.float32)
+            thud = (np.sin(2 * np.pi * (110 * np.exp(-dt_arr * 14) + 42) * dt_arr) + 0.35 * _lowpass(rng.normal(0, 1, len(dt_arr)).astype(np.float32), 1100.0)) * np.exp(-dt_arr * 13)
+            _add_stereo(sfx, t0 + 0.04, thud, gain=0.58)
 
     # Smooth ducking under speech
     speech_mask = np.zeros(n_samp, dtype=np.float32)

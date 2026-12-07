@@ -1,16 +1,18 @@
-"""Headless GPU/CPU Blender 4.x/5.x 9:16 60 FPS Roblox 3D Director with Scene-Level V1->V2 Revision."""
+"""Headless GPU/CPU Blender 4.x/5.x 9:16 60 FPS Roblox 3D Director with Gneef 1:1 Props & V1->V3 Patching."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import math
+import os
+import re
 import sys
 import time
 from pathlib import Path
 
 import bpy
-from mathutils import Euler, Vector
+from mathutils import Euler, Matrix, Vector
 
 # Permanently locked to 9:16 Vertical YouTube Shorts (1080x1920 @ 60 FPS)
 RENDER_WIDTH = 1080
@@ -26,29 +28,38 @@ SHORTS_SAFE_ZONE = {
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
 WORK_DIR = BASE_DIR / "work"
+LESSONS_PATH = BASE_DIR / "LEARNED_LESSONS.md"
 if str(ASSETS_DIR) not in sys.path:
     sys.path.insert(0, str(ASSETS_DIR))
 
 from character_builder import (  # noqa: E402
     build_greyish_wolf,
-    build_human_npc,
     make_pbr_mat,
     reset_caches,
     set_face_expression,
 )
-from environment_builder import (  # noqa: E402
-    build_cozy_kitchen,
-    build_school_hallway,
-    build_town_square,
+from procedural_builder import (  # noqa: E402
+    UNIVERSE_OFFSETS,
+    build_action_prop_rig,
+    build_custom_character,
+    build_universe_environment,
 )
 
-SET_OFFSETS = {
-    "kitchen": (0.0, 0.0, 0.0),
-    "school_hallway": (60.0, 0.0, 0.0),
-    "town_square": (120.0, 0.0, 0.0),
+SET_OFFSETS = UNIVERSE_OFFSETS
+
+# Deterministic staged (x_rel, y_rel, z_rel, rot_z) per character role inside each universe
+BASE_SLOTS = {
+    "gw": (-0.45, -0.55, 0.0, 0.14),
+    "mom": (0.95, 1.95, 0.0, -0.25),
+    "dad": (-2.05, 1.55, 0.0, 0.28),
+    "liam": (1.20, -1.25, 0.0, -0.35),
+    "maya": (-2.55, -0.70, 0.0, 0.35),
+    "teacher": (0.35, 2.65, 0.0, -0.15),
+    "mayor": (0.0, 4.60, 0.50, 0.0),
+    "neighbor": (-3.6, 1.5, 0.0, 0.45),
+    "shop": (3.4, 1.3, 0.0, -0.45),
 }
 
-# Staged (x_rel, y_rel, z_rel, rot_z) per character role inside each set
 SET_SLOTS = {
     "kitchen": {
         "gw": (-0.45, -0.55, 0.0, 0.14),
@@ -76,20 +87,30 @@ SET_SLOTS = {
         "gw": (-0.85, -2.0, 0.0, 0.18),
         "liam": (1.20, -1.4, 0.0, -0.35),
         "maya": (-2.75, -0.85, 0.0, 0.35),
-        "neighbor": (-4.0, 1.5, 0.0, 0.45),
+        "neighbor": (-3.8, 1.5, 0.0, 0.45),
         "shop": (3.8, 1.3, 0.0, -0.45),
         "teacher": (-3.0, 2.4, 0.0, 0.25),
         "mom": (2.8, 2.2, 0.0, -0.25),
         "dad": (3.8, -0.4, 0.0, -0.5),
-        "mayor": (0.0, 4.6, 0.50, 0.0),  # Stands on Clock Tower stage!
+        "mayor": (0.0, 4.6, 0.50, 0.0),
     },
 }
+for _u in UNIVERSE_OFFSETS:
+    SET_SLOTS.setdefault(_u, dict(BASE_SLOTS))
 
 SET_DEFAULT_MEMBERS = {
     "kitchen": {"gw", "mom", "dad"},
     "school_hallway": {"gw", "liam", "maya", "teacher"},
-    "town_square": {"gw", "liam", "maya", "neighbor", "shop", "mayor", "mom", "dad", "teacher"},
+    "town_square": {"gw", "liam", "maya", "neighbor", "mayor", "mom", "dad"},
 }
+
+GENERIC_FALLBACK_SLOTS = [
+    (1.45, 0.35, 0.0, -0.35),
+    (-1.85, 0.85, 0.0, 0.35),
+    (0.15, 2.15, 0.0, 0.0),
+    (-2.25, 2.35, 0.0, 0.25),
+    (2.25, 2.35, 0.0, -0.25),
+]
 
 NUM_COLORS = {
     "cyan": (0.02, 0.62, 0.92, 1.0),
@@ -112,7 +133,6 @@ def detect_gpu_cycles() -> tuple[bool, str | None, str]:
     except Exception:
         return False, None, "CPU"
 
-    # Check CUDA first; prefer OPTIX only on RTX cards to avoid Pascal OptiX driver warnings
     for backend in ("CUDA", "OPTIX"):
         try:
             prefs.compute_device_type = backend
@@ -129,11 +149,19 @@ def detect_gpu_cycles() -> tuple[bool, str | None, str]:
     return False, None, "CPU"
 
 
-def setup_world_and_lighting():
+def setup_world_and_lighting(env_primary: str = "town_square"):
     scene = bpy.context.scene
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
     scene.view_settings.exposure = -0.45
+
+    sky_by_env = {
+        "spaceship_bridge": ((0.03, 0.05, 0.14, 1.0), 0.70, 2.4),
+        "haunted_park": ((0.16, 0.10, 0.28, 1.0), 0.75, 2.8),
+        "underwater_lab": ((0.05, 0.28, 0.44, 1.0), 0.85, 2.8),
+        "billionaire_bunker": ((0.12, 0.14, 0.18, 1.0), 0.75, 2.6),
+    }
+    sky_rgba, sky_str, sun_en = sky_by_env.get(env_primary, ((0.44, 0.74, 0.98, 1.0), 0.95, 3.8))
 
     world = bpy.data.worlds.new("RobloxDaylight")
     scene.world = world
@@ -143,31 +171,28 @@ def setup_world_and_lighting():
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputWorld")
     bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Color"].default_value = (0.44, 0.74, 0.98, 1.0)
-    bg.inputs["Strength"].default_value = 0.95
+    bg.inputs["Color"].default_value = sky_rgba
+    bg.inputs["Strength"].default_value = sky_str
     nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
 
-    # Bright Roblox daylight Sun (energy = 3.8 requested, balanced with exposure -0.45)
     sun_data = bpy.data.lights.new("RobloxSun", type="SUN")
-    sun_data.energy = 3.8
+    sun_data.energy = sun_en
     sun_data.color = (1.0, 0.97, 0.91)
     sun_data.angle = math.radians(3.5)
     sun_obj = bpy.data.objects.new("RobloxSun", sun_data)
     bpy.context.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = Euler((math.radians(42), math.radians(18), math.radians(32)), "XYZ")
+    sun_obj.rotation_euler = Euler((math.radians(38), math.radians(24), math.radians(26)), "XYZ")
 
-    # Soft sky fill over Town Square
-    fill = bpy.data.lights.new("TownSkyFill", type="AREA")
-    fill.energy = 85.0
-    fill.size = 24.0
-    fill.color = (0.86, 0.94, 1.0)
-    fill_o = bpy.data.objects.new("TownSkyFill", fill)
+    fill_d = bpy.data.lights.new("FillLight", type="AREA")
+    fill_d.energy = 85.0
+    fill_d.size = 18.0
+    fill_d.color = (0.94, 0.97, 1.0)
+    fill_o = bpy.data.objects.new("FillLight", fill_d)
     bpy.context.collection.objects.link(fill_o)
-    fill_o.location = (120.0, -4.0, 16.0)
+    fill_o.location = (120.0, -8.0, 10.0)
 
 
 def setup_bloom_compositor():
-    """Add subtle clean bloom/glare via Blender 4.x/5.x compositor."""
     scene = bpy.context.scene
     try:
         if hasattr(scene, "compositing_node_group"):
@@ -212,10 +237,7 @@ def configure_render_engine(engine_arg: str = "auto", samples_override: int | No
 
     if use_cycles:
         scene.render.engine = "CYCLES"
-        if has_gpu:
-            scene.cycles.device = "GPU"
-        else:
-            scene.cycles.device = "CPU"
+        scene.cycles.device = "GPU" if has_gpu else "CPU"
         scene.cycles.samples = samples_override or 32
         scene.cycles.use_adaptive_sampling = True
         scene.cycles.adaptive_threshold = 0.03
@@ -232,7 +254,6 @@ def configure_render_engine(engine_arg: str = "auto", samples_override: int | No
         print(f"[blender_director] Render Engine: CYCLES ({scene.cycles.device} {gpu_backend or ''} {gpu_name}, samples={scene.cycles.samples})")
         return "CYCLES"
 
-    # Headless cloud CPU / EEVEE mode: auto-pick BLENDER_EEVEE_NEXT (4.2-4.5) or BLENDER_EEVEE (5.x)
     avail = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
     eevee_id = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in avail else "BLENDER_EEVEE"
     scene.render.engine = eevee_id
@@ -265,30 +286,34 @@ def _set_vis(obj: bpy.types.Object, frame: int, visible: bool):
     bpy.context.preferences.edit.keyframe_new_interpolation_type = prev
 
 
+def _set_vis_tree(obj: bpy.types.Object, frame: int, visible: bool):
+    """Toggle hide_render on an Empty/prop root and every descendant object cleanly."""
+    prev = bpy.context.preferences.edit.keyframe_new_interpolation_type
+    bpy.context.preferences.edit.keyframe_new_interpolation_type = "CONSTANT"
+    for target in (obj, *obj.children_recursive):
+        target.hide_render = not visible
+        target.keyframe_insert("hide_render", frame=frame)
+    bpy.context.preferences.edit.keyframe_new_interpolation_type = prev
+
+
 def _apply_bezier_auto_clamped(obj: bpy.types.Object):
     """Apply smooth BEZIER AUTO_CLAMPED handles across Blender 5.x Slotted Actions and 4.x Actions."""
     if not obj.animation_data or not obj.animation_data.action:
         return
-    act = obj.animation_data.action
-    fcurves = None
     try:
         import bpy_extras.anim_utils as anim_utils
 
-        if getattr(obj.animation_data, "action_slot", None) is not None:
-            cb = anim_utils.action_get_channelbag_for_slot(act, obj.animation_data.action_slot)
-            if cb:
-                fcurves = cb.fcurves
+        cb = anim_utils.action_get_channelbag_for_slot(
+            obj.animation_data.action, obj.animation_data.action_slot
+        )
+        if cb:
+            for fc in cb.fcurves:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "BEZIER"
+                    kp.handle_left_type = "AUTO_CLAMPED"
+                    kp.handle_right_type = "AUTO_CLAMPED"
     except Exception:
         pass
-    if fcurves is None and hasattr(act, "fcurves"):
-        fcurves = act.fcurves
-    if not fcurves:
-        return
-    for fc in fcurves:
-        for kp in fc.keyframe_points:
-            kp.interpolation = "BEZIER"
-            kp.handle_left_type = "AUTO_CLAMPED"
-            kp.handle_right_type = "AUTO_CLAMPED"
 
 
 def _set_pose(
@@ -305,6 +330,7 @@ def _set_pose(
     head_x: float = 0.0,
     head_z: float = 0.0,
     jump_z: float = 0.0,
+    scale_mult: float | None = None,
 ):
     if loc is not None:
         rig["root"].location = (loc[0], loc[1], loc[2] + jump_z)
@@ -312,11 +338,14 @@ def _set_pose(
     if rot_z is not None:
         rig["root"].rotation_euler = (0.0, 0.0, rot_z)
         rig["root"].keyframe_insert("rotation_euler", frame=frame)
+    if scale_mult is not None:
+        s_val = float(rig.get("base_scale", 1.0)) * float(scale_mult)
+        rig["root"].scale = (s_val, s_val, s_val)
+        rig["root"].keyframe_insert("scale", frame=frame)
 
     swing = math.sin(walk) * 0.65
     rig["leg_l"].rotation_euler = (swing, 0.0, 0.0)
     rig["leg_r"].rotation_euler = (-swing, 0.0, 0.0)
-    # Negate arm_x/arm_y so positive values swing arms FORWARD (-Y) and OUTWARD rather than behind the torso
     rig["arm_l"].rotation_euler = (-swing * 0.78 - arm_l_x, -arm_l_y, 0.0)
     rig["arm_r"].rotation_euler = (swing * 0.78 - arm_r_x, -arm_r_y, 0.0)
     rig["torso"].rotation_euler = (torso_x, 0.0, 0.0)
@@ -324,6 +353,29 @@ def _set_pose(
 
     for k in ("leg_l", "leg_r", "arm_l", "arm_r", "torso", "head"):
         rig[k].keyframe_insert("rotation_euler", frame=frame)
+
+
+def _create_floating_badge(
+    parent_head: bpy.types.Object,
+    name: str,
+    text_str: str,
+    color_rgba: tuple[float, float, float, float],
+    z_off: float = 1.15,
+) -> bpy.types.Object:
+    bpy.ops.object.text_add(location=(0.0, 0.0, z_off), rotation=(math.radians(90), 0.0, 0.0))
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.data.body = text_str
+    obj.data.size = 0.50
+    obj.data.extrude = 0.045
+    obj.data.bevel_depth = 0.008
+    obj.data.align_x = "CENTER"
+    obj.data.align_y = "CENTER"
+    mat = make_pbr_mat(f"BadgeMat_{name}_{text_str}", color_rgba, rough=0.30, emit_strength=0.68)
+    obj.data.materials.append(mat)
+    obj.parent = parent_head
+    _set_vis(obj, 0, False)
+    return obj
 
 
 def _dist_point_to_seg_xy(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
@@ -335,22 +387,122 @@ def _dist_point_to_seg_xy(px: float, py: float, ax: float, ay: float, bx: float,
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
-def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict):
+def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> tuple[tuple[float, float, float], float]:
+    """Return world (x, y, z), rot_z where each 1:1 action prop stands cleanly visible."""
+    ox, oy, oz = SET_OFFSETS.get(env, SET_OFFSETS["town_square"])
+    focus_id = s.get("focus", "gw")
+    if focus_id not in slots:
+        focus_id = "gw"
+    fx, fy, fz, frot = slots[focus_id]
+
+    if prop_type == "wall_socket_cord":
+        if env == "town_square":
+            return (ox - 1.45, oy + 1.85, oz + 1.05), 0.0
+        return (ox + 1.25, oy + 1.25, oz + 1.10), 0.0
+    if prop_type in ("chalkboard_toast", "chalkboard_quiz"):
+        return (ox + fx + 0.02, oy + fy - 0.65, oz + fz + 1.08), 0.0
+    if prop_type == "food_plate":
+        if env == "kitchen":
+            return (ox + 0.95, oy + 0.55, oz + 1.12), 0.0
+        return (ox + fx + 0.45, oy + fy - 0.50, oz + fz + 0.95), 0.0
+    if prop_type == "alarm_clock":
+        if env == "kitchen":
+            return (ox + 0.95, oy + 3.05, oz + 1.22), 0.0
+        return (ox + fx - 0.60, oy + fy - 0.35, oz + fz + 0.95), 0.0
+    if prop_type in ("golden_mic", "beam_stream"):
+        if env == "town_square":
+            return (ox + 0.45, oy + 4.10, oz + 0.50), 0.0
+        return (ox + fx + 0.35, oy + fy - 0.45, oz + fz), 0.0
+    if prop_type.startswith("signboard_"):
+        return (ox + fx + 1.40, oy + fy + 0.25, oz + fz + 0.35), 0.16
+    if prop_type == "lock_jaw_chip":
+        return (ox + fx + 0.48, oy + fy - 0.35, oz + fz + 1.55), 0.0
+    if prop_type == "door":
+        if env == "school_hallway":
+            return (ox - 1.55, oy + 2.85, oz + 0.0), 0.25
+        return (ox - 2.35, oy + 2.2, oz + 0.0), 0.25
+    if prop_type in ("red_button", "lever", "spaceship_console"):
+        return (ox + fx + 0.72, oy + fy - 0.55, oz + fz + 0.85), -0.20
+    if prop_type in ("phone", "laser_blaster"):
+        return (ox + fx + 0.52, oy + fy - 0.52, oz + fz + 1.25), frot
+    if prop_type == "vehicle":
+        return (ox + 2.2, oy - 1.2, oz + 0.0), -0.45
+    if prop_type == "giant_ruler":
+        return (ox + fx + 1.25, oy + fy + 0.55, oz + 0.0), 0.0
+    if prop_type == "treasure_gold":
+        return (ox + fx - 1.15, oy + fy - 0.25, oz + 0.0), 0.0
+    return (ox + fx + 0.65, oy + fy - 0.55, oz + fz + 0.95), 0.0
+
+
+def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict, active_prop_pos: Vector | None = None):
     focus_id = s.get("focus", "gw")
     if focus_id not in slots:
         focus_id = "gw"
     fx, fy, fz, frot = slots[focus_id]
     target = Vector((ox + fx, oy + fy, oz + fz + 1.40))
 
-    gx, gy, gz, _ = slots["gw"]
+    gx, gy, gz, _ = slots.get("gw", (-0.45, -0.55, 0.0, 0.14))
     gw_target = Vector((ox + gx, oy + gy, oz + gz + 1.44))
-    is_indoor = s["set"] in ("kitchen", "school_hallway")
+    is_indoor = s["set"] in ("kitchen", "school_hallway", "spaceship_bridge", "underwater_lab", "billionaire_bunker", "shrink_school")
 
-    cam_preset = s.get("cam", "push_in")
+    cam_preset = s.get("camera_move") or s.get("cam") or "push_in"
     mood = s.get("mood", "curious")
     lens0, lens1 = 24.0, 24.0
+    roll0, roll1 = 0.0, 0.0
 
-    if cam_preset == "wide_establish":
+    if cam_preset == "dutch_hook":
+        center_t = gw_target.lerp(target, 0.35)
+        dist_y = -4.3 if is_indoor else -5.4
+        l0 = Vector((center_t.x - 0.55, oy + dist_y, oz + 1.75))
+        l1 = Vector((center_t.x + 0.15, oy + dist_y + 0.85, oz + 1.65))
+        lk0, lk1 = center_t + Vector((0, 0, 0.18)), center_t + Vector((0, 0, 0.06))
+        roll0, roll1 = math.radians(13.5), math.radians(6.5)
+        lens0, lens1 = 24.0, 26.5
+    elif active_prop_pos is not None and (s.get("custom_props") or [""])[0] == "wall_socket_cord" and s.get("gw_action") in ("lean_in", "point_prop", "grab_plug", "pull_plug", "yank"):
+        # Varied unobstructed 3/4 Gneef angles showing BOTH Greyish-wolf's face/hands AND socket/plug/cord/sparks!
+        pt = active_prop_pos
+        gw_act = s.get("gw_action")
+        if gw_act in ("lean_in", "point_prop"):
+            l0 = Vector((pt.x + 1.45, pt.y - 3.05, pt.z + 0.55))
+            l1 = Vector((pt.x + 1.12, pt.y - 2.45, pt.z + 0.40))
+            lk0 = Vector((pt.x - 0.32, pt.y - 0.10, pt.z + 0.16))
+            lk1 = Vector((pt.x - 0.35, pt.y - 0.22, pt.z + 0.14))
+            lens0, lens1 = 24.0, 27.0
+        elif gw_act == "grab_plug":
+            l0 = Vector((pt.x + 1.00, pt.y - 2.20, pt.z + 0.28))
+            l1 = Vector((pt.x + 0.78, pt.y - 1.80, pt.z + 0.20))
+            lk0 = Vector((pt.x - 0.38, pt.y - 0.22, pt.z + 0.12))
+            lk1 = Vector((pt.x - 0.36, pt.y - 0.30, pt.z + 0.10))
+            lens0, lens1 = 25.0, 29.0
+        else:  # pull_plug / yank -> punchy crash-pull!
+            l0 = Vector((pt.x + 1.12, pt.y - 2.35, pt.z + 0.34))
+            l1 = Vector((pt.x + 0.80, pt.y - 1.88, pt.z + 0.24))
+            lk0 = Vector((pt.x - 0.42, pt.y - 0.26, pt.z + 0.12))
+            lk1 = Vector((pt.x - 0.46, pt.y - 0.38, pt.z + 0.10))
+            roll0, roll1 = math.radians(4.0), math.radians(8.5)
+            lens0, lens1 = 25.0, 31.5
+    elif cam_preset == "prop_insert" and active_prop_pos is not None:
+        # Tight framing focusing cleanly on active 3D prop + actor hand/face!
+        pt = active_prop_pos
+        sprops = set(s.get("custom_props") or [])
+        if "beam_stream" in sprops or "golden_mic" in sprops:
+            l0 = Vector((pt.x - 0.65, pt.y - 4.15, pt.z + 1.45))
+            l1 = Vector((pt.x + 0.35, pt.y - 3.55, pt.z + 1.55))
+            lk0 = Vector((pt.x - 0.25, pt.y, pt.z + 1.30))
+            lk1 = Vector((pt.x - 0.10, pt.y, pt.z + 1.40))
+            lens0, lens1 = 24.0, 27.5
+        elif "lock_jaw_chip" in sprops or "signboard_0" in sprops:
+            l0 = target + Vector((-0.55, -2.95, 0.38))
+            l1 = target + Vector((0.12, -2.35, 0.26))
+            lk0 = target + Vector((0.10, 0.0, 0.32))
+            lk1 = target + Vector((0.15, 0.0, 0.28))
+            lens0, lens1 = 24.5, 29.0
+        else:
+            l0 = pt + Vector((0.35, -2.15, 0.22))
+            l1 = pt + Vector((-0.15, -1.75, 0.12))
+            lk0, lk1 = pt, pt
+            lens0, lens1 = 25.0, 29.0
+    elif cam_preset == "wide_establish":
         center_t = gw_target.lerp(target, 0.35)
         if is_indoor:
             l0 = Vector((ox - 0.55, oy - 5.1, oz + 2.05))
@@ -359,14 +511,18 @@ def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict):
             l0 = Vector((ox - 1.2, oy - 7.6, oz + 2.85))
             l1 = Vector((ox + 0.5, oy - 6.3, oz + 2.45))
         lk0, lk1 = center_t + Vector((0, 0, 0.12)), center_t
-    elif cam_preset == "closeup_face":
+    elif cam_preset in ("closeup_face", "crash_zoom", "freeze_frame", "whip_pan"):
         fwd = Vector((math.sin(frot), -math.cos(frot), 0.0))
         side = Vector((math.cos(frot), math.sin(frot), 0.0))
-        t_face = target + Vector((0, 0, 0.44))
+        t_face = target + Vector((0, 0, 0.42))
         l0 = t_face + fwd * 2.45 - side * 0.22 + Vector((0, 0, 0.08))
         l1 = t_face + fwd * 2.15 + side * 0.14 + Vector((0, 0, 0.04))
         lk0, lk1 = t_face, t_face
-        if mood in ("reveal", "panic"):
+        if cam_preset == "crash_zoom":
+            lens0, lens1 = 24.0, 33.5
+        elif cam_preset == "freeze_frame":
+            lens0, lens1 = 26.0, 27.5
+        elif mood in ("reveal", "panic"):
             lens0, lens1 = 24.0, 28.5
     elif cam_preset == "over_shoulder":
         if focus_id != "gw":
@@ -386,6 +542,10 @@ def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict):
         lk0, lk1 = target + Vector((0, 0, 0.55)), target + Vector((0, 0, 0.72))
         if mood in ("reveal", "panic"):
             lens0, lens1 = 24.0, 28.5
+    elif cam_preset == "pull_out":
+        l0 = target + Vector((0.0, -2.6, 0.35))
+        l1 = target + Vector((-0.6, -5.0, 0.75))
+        lk0, lk1 = target, target + Vector((0, 0, 0.1))
     elif cam_preset == "orbit_left":
         l0 = target + Vector((-3.1, -4.4, 0.75))
         l1 = target + Vector((-0.6, -5.2, 0.58))
@@ -394,73 +554,107 @@ def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict):
         l0 = gw_target + Vector((-1.6, -4.6, 0.85))
         l1 = gw_target + Vector((1.1, -2.4, 0.68))
         lk0, lk1 = gw_target, gw_target + Vector((0, 1.3, 0.1))
-    else:  # push_in
+    else:  # push_in / fallback
         dist_y = -4.0 if is_indoor else -4.6
         l0 = target + Vector((-0.60, dist_y, 0.45))
         l1 = target + Vector((-0.12, dist_y + 0.95, 0.30))
         lk0, lk1 = target, target
         if mood in ("reveal", "panic"):
             lens0, lens1 = 24.0, 27.5
-    return l0, l1, lk0, lk1, lens0, lens1, focus_id, cam_preset
+    return l0, l1, lk0, lk1, lens0, lens1, roll0, roll1, focus_id, cam_preset
 
 
-def _create_floating_badge(
-    parent_head: bpy.types.Object,
-    name: str,
-    text_str: str,
-    color_rgba: tuple[float, float, float, float],
-    z_off: float = 1.15,
-) -> bpy.types.Object:
-    bpy.ops.object.text_add(location=(0.0, 0.0, z_off), rotation=(math.radians(90), 0.0, 0.0))
-    obj = bpy.context.active_object
-    obj.name = name
-    obj.data.body = text_str
-    obj.data.size = 0.52
-    obj.data.extrude = 0.045
-    obj.data.bevel_depth = 0.008
-    obj.data.align_x = "CENTER"
-    obj.data.align_y = "CENTER"
-    mat = make_pbr_mat(f"BadgeMat_{name}_{text_str}", color_rgba, rough=0.30, emit_strength=0.68)
-    obj.data.materials.append(mat)
-    obj.parent = parent_head
-    _set_vis(obj, 0, False)
-    return obj
+def _camera_euler(cam_pos: Vector, look_pos: Vector, roll_rad: float = 0.0) -> Euler:
+    quat = (look_pos - cam_pos).to_track_quat("-Z", "Y")
+    if abs(roll_rad) > 1e-4:
+        quat = quat @ Euler((0.0, 0.0, roll_rad), "XYZ").to_quaternion()
+    return quat.to_euler()
+
+
+def load_learned_visual_rules() -> dict:
+    """Read visual_enforcements from LEARNED_LESSONS.md so past mistakes are never repeated."""
+    if not LESSONS_PATH.exists():
+        return {}
+    try:
+        raw = LESSONS_PATH.read_text(encoding="utf-8")
+        m = re.search(r"<!--\s*LEARNED_RULES_JSON_START\s*(.*?)\s*LEARNED_RULES_JSON_END\s*-->", raw, re.DOTALL)
+        if m:
+            data = json.loads(m.group(1))
+            vis = data.get("visual_enforcements")
+            if isinstance(vis, dict):
+                return vis
+    except Exception:
+        pass
+    return {}
 
 
 def build_and_animate(timeline: dict):
     clear_scene()
-    setup_world_and_lighting()
-
-    kitchen_props = build_cozy_kitchen(SET_OFFSETS["kitchen"])
-    build_school_hallway(SET_OFFSETS["school_hallway"])
-    town_props = build_town_square(SET_OFFSETS["town_square"])
+    visual_rules = load_learned_visual_rules()
+    if visual_rules:
+        print(f"[blender_director] Enforcing {len(visual_rules)} visual rules from {LESSONS_PATH.name}")
+    primary_env = timeline.get("environment_type") or (timeline["shots"][0].get("set") if timeline.get("shots") else "town_square")
+    setup_world_and_lighting(primary_env)
 
     total_frames = int(timeline["total_frames"])
     shots = timeline["shots"]
+    if visual_rules.get("always_dutch_hook_frame0", True) and shots:
+        if (shots[0].get("camera_move") or shots[0].get("cam")) != "dutch_hook":
+            shots[0]["camera_move"] = "dutch_hook"
+            shots[0]["cam"] = "dutch_hook"
+
+    # Lazy build ONLY universes used in this episode (keeps EEVEE super fast)
+    used_envs = {s.get("environment_type") or s.get("set") or "town_square" for s in shots}
+    env_props: dict[str, dict] = {}
+    for env in sorted(used_envs):
+        env_props[env] = build_universe_environment(env)
 
     # Always spawn Greyish-wolf protagonist
     gw = build_greyish_wolf("GreyishWolf")
+    gw["base_scale"] = 1.0
     rigs: dict[str, dict] = {"gw": gw}
 
-    # Spawn strictly 100% human cast
-    for c in timeline.get("cast", []):
+    # Spawn cast (human NPCs or procedural aliens / robots / ghosts / monsters)
+    for idx_c, c in enumerate(timeline.get("cast", [])):
         cid = c["id"]
         preset = c.get("preset", "townsperson")
-        rigs[cid] = build_human_npc(f"NPC_{cid}_{preset}", preset)
+        rigs[cid] = build_custom_character(f"NPC_{cid}_{preset}", preset)
+        # Ensure slot mapping exists for every environment in this episode
+        for env in used_envs:
+            if cid not in SET_SLOTS[env]:
+                SET_SLOTS[env][cid] = GENERIC_FALLBACK_SLOTS[idx_c % len(GENERIC_FALLBACK_SLOTS)]
+                SET_DEFAULT_MEMBERS.setdefault(env, {"gw"}).add(cid)
 
-    # Extra background human townspeople for lively Town Square & School Hallway
-    bg_specs = [
-        ("BgTown1", "townsperson", (115.5, 4.2, 0.0), 0.3, "happy_grin"),
-        ("BgTown2", "neighbor", (125.5, 3.8, 0.0), -0.4, "wide_eyed_shock"),
-        ("BgTown3", "shopkeeper", (113.8, -5.2, 0.0), 0.6, "neutral"),
-        ("BgSchool1", "townsperson", (58.3, 6.2, 0.0), 0.2, "neutral"),
-    ]
-    for bname, bpreset, bloc, brot, bexpr in bg_specs:
-        brig = build_human_npc(bname, bpreset)
-        _set_pose(brig, 0, loc=bloc, rot_z=brot)
-        set_face_expression(brig, 0, bexpr)
+    # Extra townspeople ONLY when town_square or school_hallway is active
+    if "town_square" in used_envs:
+        for bname, bpreset, bloc, brot, bexpr in [
+            ("BgTown1", "townsperson", (115.5, 4.2, 0.0), 0.3, "happy_grin"),
+            ("BgTown2", "neighbor", (125.5, 3.8, 0.0), -0.4, "wide_eyed_shock"),
+            ("BgTown3", "shopkeeper", (113.8, -5.2, 0.0), 0.6, "neutral"),
+        ]:
+            brig = build_custom_character(bname, bpreset)
+            _set_pose(brig, 0, loc=bloc, rot_z=brot)
+            set_face_expression(brig, 0, bexpr)
+    if "school_hallway" in used_envs:
+        brig = build_custom_character("BgSchool1", "townsperson")
+        _set_pose(brig, 0, loc=(58.3, 6.2, 0.0), rot_z=0.2)
+        set_face_expression(brig, 0, "neutral")
 
-    # Pre-create any dynamic 3D floating numbers referenced in timeline
+    # Pre-spawn procedural action props needed by any shot in this timeline!
+    action_props: dict[tuple[str, str], dict] = {}
+    for s in shots:
+        env = s.get("environment_type") or s.get("set") or "town_square"
+        slots = SET_SLOTS.get(env, BASE_SLOTS)
+        for ptype in s.get("custom_props") or []:
+            key = (env, ptype)
+            if key not in action_props:
+                pos, rz = _resolve_prop_placement(env, ptype, s, slots)
+                rig = build_action_prop_rig(ptype, f"Prop_{env}_{ptype}_{len(action_props)}", location=pos, rot_z=rz)
+                rig["world_pos"] = pos
+                _set_vis_tree(rig["root"], 0, False)
+                action_props[key] = rig
+
+    # Floating 3D counter badges above heads
     badges: dict[tuple[str, str, str], bpy.types.Object] = {}
     for s in shots:
         if s.get("num_gw"):
@@ -472,10 +666,10 @@ def build_and_animate(timeline: dict):
             if cid in rigs:
                 k = (cid, str(val), "gold")
                 if k not in badges:
-                    z_top = 1.48 if cid == "mayor" else 1.15
+                    z_top = 1.48 if cid in ("mayor", "alien") else 1.15
                     badges[k] = _create_floating_badge(rigs[cid]["head"], f"Badge_{cid}_{len(badges)}", str(val), NUM_COLORS["gold"], z_off=z_top)
 
-    # Spark props in Town Square for climax beats
+    # Climax sparkles
     m_spark = make_pbr_mat("SparkGold", (1.0, 0.72, 0.14, 1.0), emit_strength=2.2)
     sparks = []
     for si in range(8):
@@ -486,7 +680,6 @@ def build_and_animate(timeline: dict):
         _set_vis(sp, 0, False)
         sparks.append(sp)
 
-    # Camera setup (horizontal fit 24mm gives crisp wide-normal vertical 9:16 framing)
     cam_data = bpy.data.cameras.new("MainCam")
     cam_data.sensor_fit = "HORIZONTAL"
     cam_data.lens = 24.0
@@ -494,45 +687,153 @@ def build_and_animate(timeline: dict):
     bpy.context.collection.objects.link(cam_obj)
     bpy.context.scene.camera = cam_obj
 
-    # Animate Kitchen & Town Square clocks smoothly
-    for clock_info in (kitchen_props, town_props):
-        for fr in (0, total_frames - 1):
-            ang = -(fr / float(max(1, total_frames - 1))) * math.pi * 2.0
-            clock_info["clock_min"].rotation_euler = (0.0, ang * 4.0, 0.0)
-            clock_info["clock_hr"].rotation_euler = (0.0, ang * 0.5, 0.0)
-            clock_info["clock_min"].keyframe_insert("rotation_euler", frame=fr)
-            clock_info["clock_hr"].keyframe_insert("rotation_euler", frame=fr)
+    # Keep all floating 3D word badges camera-facing so text never reads backwards
+    if visual_rules.get("billboard_badges_to_cam", True):
+        for b_obj in badges.values():
+            tr = b_obj.constraints.new("TRACK_TO")
+            tr.target = cam_obj
+            tr.track_axis = "TRACK_Z"
+            tr.up_axis = "UP_Y"
 
-    # Track active badges so we toggle hide_render cleanly at each shot boundary
+    for clock_key in ("kitchen", "town_square"):
+        clock_info = env_props.get(clock_key)
+        if clock_info and "clock_min" in clock_info:
+            for fr in (0, total_frames - 1):
+                ang = -(fr / float(max(1, total_frames - 1))) * math.pi * 2.0
+                clock_info["clock_min"].rotation_euler = (0.0, ang * 4.0, 0.0)
+                clock_info["clock_hr"].rotation_euler = (0.0, ang * 0.5, 0.0)
+                clock_info["clock_min"].keyframe_insert("rotation_euler", frame=fr)
+                clock_info["clock_hr"].keyframe_insert("rotation_euler", frame=fr)
+
     active_badge_keys: set[tuple[str, str, str]] = set()
+    active_prop_keys: set[tuple[str, str]] = set()
+    props_manifest: dict[str, dict] = {}
+    plug_already_pulled = False
 
-    # Animate all shots!
     prev_interp = bpy.context.preferences.edit.keyframe_new_interpolation_type
     bpy.context.preferences.edit.keyframe_new_interpolation_type = "BEZIER"
 
-    for s_idx, s in enumerate(shots):
+    for s in shots:
+        sid = s["id"]
         f0 = int(s["frame_start"])
         f1 = max(f0 + 4, int(s["frame_end"]))
         f_mid = (f0 + f1) // 2
-        set_name = s["set"]
+        set_name = s.get("environment_type") or s.get("set") or "town_square"
         ox, oy, oz = SET_OFFSETS.get(set_name, SET_OFFSETS["town_square"])
-        slots = SET_SLOTS.get(set_name, SET_SLOTS["town_square"])
+        slots = SET_SLOTS.get(set_name, BASE_SLOTS)
 
-        # Compute camera first so foreground obstructors on closeup_face / over_shoulder can be cleared automatically
-        l0, l1, lk0, lk1, _, _, focus_id, cam_preset = _compute_shot_camera(s, ox, oy, oz, slots)
+        shot_props = s.get("custom_props") or []
+        first_prop_pos = Vector(action_props[(set_name, shot_props[0])]["world_pos"]) if (shot_props and (set_name, shot_props[0]) in action_props) else None
+        l0, l1, lk0, lk1, _, _, _, _, focus_id, cam_preset = _compute_shot_camera(s, ox, oy, oz, slots, first_prop_pos)
 
-        # Position active cast inside current set; park off-set or camera-blocking actors cleanly
-        active_members = set(SET_DEFAULT_MEMBERS.get(set_name, {"gw"}))
-        if s.get("focus"):
-            active_members.add(s["focus"])
+        # Toggle procedural props cleanly & animate 1:1 prop interactions!
+        desired_props = {(set_name, pt) for pt in shot_props if (set_name, pt) in action_props}
+        for pk in active_prop_keys - desired_props:
+            _set_vis_tree(action_props[pk]["root"], f0, False)
+        for pk in desired_props - active_prop_keys:
+            _set_vis_tree(action_props[pk]["root"], f0, True)
+        active_prop_keys = desired_props
+
+        # Default hide fx sparks on wall_socket_cord unless actively sparking
+        if (set_name, "wall_socket_cord") in desired_props:
+            ws_rig = action_props[(set_name, "wall_socket_cord")]
+            plug = ws_rig["anim_part"]
+            gw_act = s.get("gw_action", "idle_look")
+            for sp in ws_rig["fx_parts"]:
+                _set_vis(sp, f0, False)
+                _set_vis(sp, f1, False)
+            if gw_act == "pull_plug":
+                plug.location = (0.0, -0.09, 0.04)
+                plug.rotation_euler = (0.0, 0.0, 0.0)
+                plug.keyframe_insert("location", frame=f0)
+                plug.keyframe_insert("rotation_euler", frame=f0)
+                plug.location = (0.0, -0.62, 0.12)
+                plug.rotation_euler = (0.24, 0.0, 0.0)
+                plug.keyframe_insert("location", frame=max(f0 + 4, f_mid - 4))
+                plug.keyframe_insert("rotation_euler", frame=max(f0 + 4, f_mid - 4))
+                plug.location = (0.0, -0.70, 0.04)
+                plug.rotation_euler = (0.14, 0.0, 0.0)
+                plug.keyframe_insert("location", frame=f1 - 1)
+                plug.keyframe_insert("rotation_euler", frame=f1 - 1)
+                if "led" in ws_rig:
+                    _set_vis(ws_rig["led"], max(f0 + 4, f_mid - 6), False)
+                f_sp = max(f0 + 3, f_mid - 8)
+                for si, sp in enumerate(ws_rig["fx_parts"]):
+                    _set_vis(sp, f_sp, True)
+                    sp.location = (0.0, -0.10, 0.04)
+                    sp.keyframe_insert("location", frame=f_sp)
+                    ang = (si / 6.0) * math.pi * 2.0 + 0.35
+                    dist = 0.38 if (si % 2 == 0) else 0.56
+                    sp.location = (math.cos(ang) * dist, -0.25 - (si % 3) * 0.12, 0.04 + math.sin(ang) * dist)
+                    sp.keyframe_insert("location", frame=f1 - 2)
+                    _set_vis(sp, f1 - 1, False)
+                plug_already_pulled = True
+            elif gw_act == "yank" and plug_already_pulled:
+                plug.location = (0.0, -0.70, -0.06)
+                plug.rotation_euler = (-0.32, 0.0, 0.0)
+                plug.keyframe_insert("location", frame=f0)
+                plug.keyframe_insert("rotation_euler", frame=f0)
+                for si, sp in enumerate(ws_rig["fx_parts"]):
+                    _set_vis(sp, f0, True)
+                    ang = (si / 6.0) * math.pi * 2.0 + 0.35
+                    sp.location = (math.cos(ang) * 0.30, -0.22, 0.04 + math.sin(ang) * 0.30)
+                    sp.keyframe_insert("location", frame=f0)
+                    sp.location = (math.cos(ang) * 0.72, -0.48, 0.12 + math.sin(ang) * 0.58)
+                    sp.keyframe_insert("location", frame=f1 - 2)
+                    _set_vis(sp, f1 - 1, False)
+            elif not plug_already_pulled:
+                plug.location = (0.0, -0.09, 0.04)
+                plug.rotation_euler = (0.0, 0.0, 0.0)
+                plug.keyframe_insert("location", frame=f0)
+                plug.keyframe_insert("rotation_euler", frame=f0)
+
+        if (set_name, "red_button") in desired_props and s.get("gw_action") == "press_button":
+            cap = action_props[(set_name, "red_button")]["anim_part"]
+            cap.location = (0, 0, 0.11)
+            cap.keyframe_insert("location", frame=f0)
+            cap.location = (0, 0, 0.04)
+            cap.keyframe_insert("location", frame=f_mid)
+            cap.location = (0, 0, 0.11)
+            cap.keyframe_insert("location", frame=f1 - 1)
+
+        if (set_name, "lever") in desired_props and s.get("gw_action") == "pull_lever":
+            piv = action_props[(set_name, "lever")]["anim_part"]
+            piv.rotation_euler = (-0.65, 0, 0)
+            piv.keyframe_insert("rotation_euler", frame=f0)
+            piv.rotation_euler = (0.65, 0, 0)
+            piv.keyframe_insert("rotation_euler", frame=f_mid)
+
+        if (set_name, "door") in desired_props:
+            dpiv = action_props[(set_name, "door")]["anim_part"]
+            dpiv.rotation_euler = (0, 0, 0.0)
+            dpiv.keyframe_insert("rotation_euler", frame=f0)
+            dpiv.rotation_euler = (0, 0, 1.25)
+            dpiv.keyframe_insert("rotation_euler", frame=f_mid)
+
+        if (set_name, "beam_stream") in desired_props:
+            orbs = action_props[(set_name, "beam_stream")]["fx_parts"]
+            for oi, orb in enumerate(orbs):
+                orb.location = (-1.1 + oi * 0.2, -3.2 + oi * 0.4, 1.75)
+                orb.keyframe_insert("location", frame=f0)
+                orb.location = (0.0, -0.25, 1.52)
+                orb.keyframe_insert("location", frame=f1 - 1)
+
+        # Position cast cleanly inside set & clear sightline obstructors on tight cuts
+        active_members = set(SET_DEFAULT_MEMBERS.get(set_name, set(rigs.keys())))
+        if focus_id:
+            active_members.add(focus_id)
         for cid_extra in (s.get("num_other") or {}):
             active_members.add(cid_extra)
+
+        scales_map = s.get("scale_override") or {}
+        gw_act = s.get("gw_action", "idle_look")
+        hidden_actors: list[str] = []
 
         for cid, rig in rigs.items():
             sx, sy, sz, srot = slots.get(cid, (0.0, 0.0, 0.0, 0.0))
             base_loc = (ox + sx, oy + sy, oz + sz)
             blocked = False
-            if cid in active_members and cid != focus_id and cam_preset in ("closeup_face", "over_shoulder"):
+            if cid in active_members and cid != focus_id and cam_preset in ("closeup_face", "over_shoulder", "prop_insert", "crash_zoom", "whip_pan"):
                 near_cam = min(
                     math.hypot(base_loc[0] - l0.x, base_loc[1] - l0.y),
                     math.hypot(base_loc[0] - l1.x, base_loc[1] - l1.y),
@@ -541,87 +842,102 @@ def build_and_animate(timeline: dict):
                     _dist_point_to_seg_xy(base_loc[0], base_loc[1], l0.x, l0.y, lk0.x, lk0.y),
                     _dist_point_to_seg_xy(base_loc[0], base_loc[1], l1.x, l1.y, lk1.x, lk1.y),
                 )
-                if near_cam < 1.75 or (cam_preset == "closeup_face" and on_ray < 1.35):
+                min_near = 1.90 if visual_rules.get("avoid_camera_obstruction", True) else 1.75
+                if near_cam < min_near or (cam_preset in ("closeup_face", "prop_insert", "crash_zoom") and on_ray < 1.35):
                     blocked = True
 
             if cid not in active_members or blocked:
-                _set_pose(rig, f0, loc=(-80.0, 80.0, -30.0), rot_z=0.0)
-                _set_pose(rig, f1 - 1, loc=(-80.0, 80.0, -30.0), rot_z=0.0)
+                hidden_actors.append(cid)
+                _set_pose(rig, f0, loc=(-80.0, 80.0, -30.0), rot_z=0.0, scale_mult=scales_map.get(cid, 1.0))
+                _set_pose(rig, f1 - 1, loc=(-80.0, 80.0, -30.0), rot_z=0.0, scale_mult=scales_map.get(cid, 1.0))
                 continue
 
+            sc_m = scales_map.get(cid, 1.0)
             if cid == "gw":
-                act = s.get("gw_action", "idle_look")
                 exprs = s.get("gw_expr", ["neutral", "neutral"])
                 e0 = exprs[0] if len(exprs) > 0 else "neutral"
                 e1 = exprs[1] if len(exprs) > 1 else e0
 
-                # Keyframe dynamic 2D face decals + blink + subtle speech beats
                 set_face_expression(rig, f0, e0)
-                if e0 in ("neutral", "smirk", "happy_grin") and (f_mid - f0) > 36:
-                    set_face_expression(rig, f0 + 24, "talking_open")
-                    set_face_expression(rig, f0 + 36, e0)
-                if f1 - f0 > 50:
-                    # Periodic natural 4-frame eye blink
-                    set_face_expression(rig, f_mid - 10, "blink_closed")
-                    set_face_expression(rig, f_mid - 6, e1)
+                if e0 in ("neutral", "smirk", "happy_grin") and (f_mid - f0) > 22:
+                    set_face_expression(rig, f0 + 16, "talking_open")
+                    set_face_expression(rig, f0 + 24, e0)
+                if f1 - f0 > 42:
+                    set_face_expression(rig, f_mid - 8, "blink_closed")
+                    set_face_expression(rig, f_mid - 4, e1)
                 else:
                     set_face_expression(rig, f_mid, e1)
 
-                # Expressive Roblox character choreography
-                if act in ("walk_in", "sprint_forward", "run_away"):
-                    dir_y = 2.6 if act == "sprint_forward" else 1.4
-                    steps = 6
+                if gw_act in ("lean_in", "point_prop", "grab_plug", "pull_plug", "yank") and (set_name, "wall_socket_cord") in desired_props:
+                    # Position Greyish-wolf to the left-front of the outlet facing 3/4 toward the plug; keep arms aligned at plug height (z=1.05) so face & goggles stay 100% visible!
+                    ws_p = action_props[(set_name, "wall_socket_cord")]["world_pos"]
+                    g0 = (ws_p[0] - 0.78, ws_p[1] - 0.45, oz)
+                    g1 = (ws_p[0] - 1.06, ws_p[1] - 0.72, oz)
+                    ang_plug = math.radians(116)
+                    if gw_act in ("lean_in", "point_prop"):
+                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.22, arm_r_x=0.72, torso_x=0.14, head_x=0.06, scale_mult=sc_m)
+                        _set_pose(rig, f_mid, loc=g0, rot_z=ang_plug, arm_l_x=0.25, arm_r_x=0.88, torso_x=0.20, head_x=0.08, scale_mult=sc_m)
+                        _set_pose(rig, f1 - 1, loc=g0, rot_z=ang_plug, arm_l_x=0.22, arm_r_x=0.82, torso_x=0.16, scale_mult=sc_m)
+                    elif gw_act == "grab_plug":
+                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.82, arm_r_x=0.82, torso_x=0.16, head_x=0.08, scale_mult=sc_m)
+                        _set_pose(rig, f_mid, loc=g0, rot_z=ang_plug, arm_l_x=0.92, arm_r_x=0.92, torso_x=0.22, head_x=0.10, scale_mult=sc_m)
+                        _set_pose(rig, f1 - 1, loc=g0, rot_z=ang_plug, arm_l_x=0.88, arm_r_x=0.88, torso_x=0.18, scale_mult=sc_m)
+                    else:  # pull_plug / yank -> rock backwards pulling plug & cord out of the wall at waist/plug height!
+                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.90, arm_r_x=0.90, torso_x=0.18, scale_mult=sc_m)
+                        _set_pose(rig, f_mid, loc=g1, rot_z=ang_plug - 0.14, arm_l_x=0.80, arm_r_x=0.80, torso_x=-0.22, head_x=-0.10, jump_z=0.07, scale_mult=sc_m)
+                        _set_pose(rig, f1 - 1, loc=g1, rot_z=ang_plug - 0.20, arm_l_x=0.68, arm_r_x=0.68, torso_x=-0.26, head_x=-0.12, scale_mult=sc_m)
+                elif gw_act in ("walk_in", "sprint_forward", "run_away"):
+                    dir_y = 2.4 if gw_act == "sprint_forward" else 1.3
+                    steps = 5
                     for k in range(steps + 1):
                         frac = k / float(steps)
-                        fr = int(round(f0 + frac * (f1 - f0 - 2)))
+                        fr = int(round(f0 + frac * (f1 - f0 - 1)))
                         lx = base_loc[0] + math.sin(frac * 2.0) * 0.25
-                        ly = base_loc[1] - 1.2 + frac * dir_y
+                        ly = base_loc[1] - 1.0 + frac * dir_y
                         _set_pose(
-                            rig,
-                            fr,
-                            loc=(lx, ly, base_loc[2]),
+                            rig, fr, loc=(lx, ly, base_loc[2]),
                             rot_z=math.radians(168 if dir_y > 0 else 0),
                             walk=frac * (f1 - f0) * 0.22,
-                            torso_x=-0.16 if act == "sprint_forward" else -0.06,
+                            torso_x=-0.16 if gw_act == "sprint_forward" else -0.06,
+                            scale_mult=sc_m,
                         )
-                elif act == "panic_hands":
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=1.55, arm_r_x=1.55, arm_l_y=0.3, arm_r_y=-0.3, head_x=-0.12)
-                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot + 0.15, arm_l_x=1.85, arm_r_x=1.85, arm_l_y=0.4, arm_r_y=-0.4, head_z=0.22, jump_z=0.14)
-                    _set_pose(rig, f1 - 2, loc=base_loc, rot_z=srot - 0.1, arm_l_x=1.45, arm_r_x=1.45, head_z=-0.18)
-                elif act == "point_up":
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=0.3)
-                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=2.35, head_x=-0.22)
-                    _set_pose(rig, f1 - 2, loc=base_loc, rot_z=srot, arm_l_x=1.9, head_x=-0.1)
-                elif act in ("grab_prop", "yank"):
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=1.4, arm_r_x=1.4, torso_x=-0.2)
-                    _set_pose(rig, f_mid, loc=(base_loc[0], base_loc[1] - 0.4, base_loc[2]), rot_z=srot, arm_l_x=1.1, arm_r_x=1.1, torso_x=0.25)
-                    _set_pose(rig, f1 - 2, loc=(base_loc[0], base_loc[1] - 0.5, base_loc[2]), rot_z=srot, arm_l_x=0.8, arm_r_x=0.8)
-                elif act in ("cheer", "wave"):
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=2.4 if act == "cheer" else 0.1, arm_r_x=2.4)
-                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=2.7 if act == "cheer" else 0.1, arm_r_x=2.7, arm_r_y=-0.35, jump_z=0.24 if act == "cheer" else 0.0)
-                    _set_pose(rig, f1 - 2, loc=base_loc, rot_z=srot, arm_l_x=2.2 if act == "cheer" else 0.0, arm_r_x=2.2)
-                elif act == "jump_float":
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, jump_z=0.0)
-                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot + 0.1, arm_l_y=0.45, arm_r_y=-0.45, jump_z=0.62)
-                    _set_pose(rig, f1 - 2, loc=base_loc, rot_z=srot, arm_l_y=0.35, arm_r_y=-0.35, jump_z=0.48)
-                elif act in ("recoil", "lean_in"):
-                    dx = 0.25 if act == "recoil" else -0.22
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, torso_x=dx * 0.5, arm_l_x=0.7, arm_r_x=0.7)
-                    _set_pose(rig, f_mid, loc=(base_loc[0], base_loc[1] + (0.35 if act == "recoil" else -0.35), base_loc[2]), rot_z=srot, torso_x=dx, head_x=-0.12)
-                    _set_pose(rig, f1 - 2, loc=base_loc, rot_z=srot)
-                elif act == "shrug":
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=0.6, arm_r_x=0.6, arm_l_y=0.45, arm_r_y=-0.45, head_z=0.14)
-                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=0.85, arm_r_x=0.85, arm_l_y=0.60, arm_r_y=-0.60, head_z=-0.14)
-                    _set_pose(rig, f1 - 2, loc=base_loc, rot_z=srot, arm_l_x=0.5, arm_r_x=0.5)
-                elif act == "freeze_pose":
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=1.4, arm_r_x=0.8, head_z=0.15)
-                    _set_pose(rig, f1 - 2, loc=base_loc, rot_z=srot, arm_l_x=1.4, arm_r_x=0.8, head_z=0.15)
-                else:  # idle_look / nod / talk_fast / run_stop
-                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_r_x=0.55 if act == "talk_fast" else 0.15, head_z=-0.10)
-                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=0.45 if act == "talk_fast" else 0.10, arm_r_x=0.85 if act == "talk_fast" else 0.25, head_x=-0.10, head_z=0.12)
-                    _set_pose(rig, f1 - 2, loc=base_loc, rot_z=srot, head_x=0.0, head_z=0.0)
+                elif gw_act in ("panic_hands", "press_button", "pull_lever"):
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=1.55, arm_r_x=1.55, arm_l_y=0.3, arm_r_y=-0.3, head_x=-0.12, scale_mult=sc_m)
+                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot + 0.15, arm_l_x=1.85, arm_r_x=1.85, arm_l_y=0.4, arm_r_y=-0.4, head_z=0.22, jump_z=0.12, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot - 0.08, arm_l_x=1.45, arm_r_x=1.45, head_z=-0.16, scale_mult=sc_m)
+                elif gw_act in ("point_up", "point_prop"):
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=0.4, scale_mult=sc_m)
+                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=2.35, head_x=-0.22, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=1.9, head_x=-0.1, scale_mult=sc_m)
+                elif gw_act in ("grab_prop", "yank"):
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=1.4, arm_r_x=1.4, torso_x=-0.2, scale_mult=sc_m)
+                    _set_pose(rig, f_mid, loc=(base_loc[0], base_loc[1] - 0.35, base_loc[2]), rot_z=srot, arm_l_x=1.1, arm_r_x=1.1, torso_x=0.22, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=(base_loc[0], base_loc[1] - 0.45, base_loc[2]), rot_z=srot, arm_l_x=0.8, arm_r_x=0.8, scale_mult=sc_m)
+                elif gw_act in ("cheer", "wave"):
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=2.4 if gw_act == "cheer" else 0.1, arm_r_x=2.4, scale_mult=sc_m)
+                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=2.7 if gw_act == "cheer" else 0.1, arm_r_x=2.7, arm_r_y=-0.35, jump_z=0.22 if gw_act == "cheer" else 0.0, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=2.2 if gw_act == "cheer" else 0.0, arm_r_x=2.2, scale_mult=sc_m)
+                elif gw_act == "jump_float":
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, jump_z=0.0, scale_mult=sc_m)
+                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot + 0.1, arm_l_y=0.45, arm_r_y=-0.45, jump_z=0.62, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_y=0.35, arm_r_y=-0.35, jump_z=0.48, scale_mult=sc_m)
+                elif gw_act in ("recoil", "lean_in"):
+                    dx = 0.25 if gw_act == "recoil" else -0.22
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, torso_x=dx * 0.5, arm_l_x=0.7, arm_r_x=0.7, scale_mult=sc_m)
+                    _set_pose(rig, f_mid, loc=(base_loc[0], base_loc[1] + (0.30 if gw_act == "recoil" else -0.30), base_loc[2]), rot_z=srot, torso_x=dx, head_x=-0.12, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, scale_mult=sc_m)
+                elif gw_act == "shrug":
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=0.6, arm_r_x=0.6, arm_l_y=0.45, arm_r_y=-0.45, head_z=0.14, scale_mult=sc_m)
+                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=0.85, arm_r_x=0.85, arm_l_y=0.60, arm_r_y=-0.60, head_z=-0.14, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=0.5, arm_r_x=0.5, scale_mult=sc_m)
+                elif gw_act == "freeze_pose":
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=1.4, arm_r_x=0.8, head_z=0.15, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=1.4, arm_r_x=0.8, head_z=0.15, scale_mult=sc_m)
+                else:
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_r_x=0.65 if gw_act == "talk_fast" else 0.20, head_z=-0.10, scale_mult=sc_m)
+                    _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=0.55 if gw_act == "talk_fast" else 0.15, arm_r_x=0.95 if gw_act == "talk_fast" else 0.30, head_x=-0.10, head_z=0.12, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=0.25, arm_r_x=0.35, head_x=0.0, head_z=0.0, scale_mult=sc_m)
             else:
-                # Supporting human NPC subtle reaction animation & dynamic face
                 mood = s.get("mood", "curious")
                 npc_expr = "neutral"
                 if cid == "mayor" and mood in ("reveal", "tense"):
@@ -632,39 +948,29 @@ def build_and_animate(timeline: dict):
                     npc_expr = "wide_eyed_shock"
                 elif mood == "triumph":
                     npc_expr = "happy_grin"
-                elif s.get("focus") == cid:
+                elif focus_id == cid:
                     npc_expr = "talking_open"
 
                 set_face_expression(rig, f0, npc_expr)
-                is_focused = (s.get("focus") == cid)
-                _set_pose(
-                    rig,
-                    f0,
-                    loc=base_loc,
-                    rot_z=srot,
-                    arm_r_x=0.85 if is_focused else 0.10,
-                    head_z=0.10 if is_focused else 0.0,
-                )
-                _set_pose(
-                    rig,
-                    f_mid,
-                    loc=base_loc,
-                    rot_z=srot,
-                    arm_l_x=0.65 if is_focused else 0.05,
-                    arm_r_x=1.15 if is_focused else 0.20,
-                    head_z=-0.10 if is_focused else 0.08,
-                )
-                _set_pose(
-                    rig,
-                    f1 - 1,
-                    loc=base_loc,
-                    rot_z=srot,
-                    arm_l_x=0.35 if is_focused else 0.05,
-                    arm_r_x=0.55 if is_focused else 0.15,
-                    head_z=0.0,
-                )
+                is_focused = (focus_id == cid)
+                if gw_act == "freeze_pose" and is_focused:
+                    _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=1.2, arm_r_x=0.6, head_z=0.12, scale_mult=sc_m)
+                    _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=1.2, arm_r_x=0.6, head_z=0.12, scale_mult=sc_m)
+                else:
+                    has_board = is_focused and any(p in shot_props for p in ("chalkboard_toast", "chalkboard_quiz"))
+                    if has_board:
+                        # Spread arms outward around the wooden chalkboard sides so text is never occluded
+                        _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=0.65, arm_r_x=0.65, arm_l_y=0.45, arm_r_y=-0.45, head_z=0.08, scale_mult=sc_m)
+                        _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=0.72, arm_r_x=0.72, arm_l_y=0.48, arm_r_y=-0.48, head_z=-0.06, scale_mult=sc_m)
+                        _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=0.58, arm_r_x=0.58, arm_l_y=0.42, arm_r_y=-0.42, head_z=0.0, scale_mult=sc_m)
+                    else:
+                        arm_lift = 1.38 if (is_focused and gw_act in ("hold_board", "beam_steal", "press_button")) else (0.95 if is_focused else 0.15)
+                        left_lift = 1.45 if (is_focused and gw_act == "hold_board") else (0.75 if is_focused else 0.10)
+                        _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_r_x=arm_lift, arm_l_x=left_lift, head_z=0.10 if is_focused else 0.0, scale_mult=sc_m)
+                        _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=left_lift + 0.10, arm_r_x=arm_lift + 0.25, head_z=-0.10 if is_focused else 0.08, scale_mult=sc_m)
+                        _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=0.35 if is_focused else 0.05, arm_r_x=0.55 if is_focused else 0.15, head_z=0.0, scale_mult=sc_m)
 
-        # Toggle floating 3D badges cleanly for this shot
+        # Toggle badges
         desired_keys: set[tuple[str, str, str]] = set()
         if s.get("num_gw"):
             desired_keys.add(("gw", str(s["num_gw"]), s.get("num_color", "cyan")))
@@ -680,7 +986,7 @@ def build_and_animate(timeline: dict):
                 _set_vis(badges[k], f0, True)
         active_badge_keys = desired_keys
 
-        # Climax sparks on spark/triumph beats in Town Square
+        # Climax sparks
         if s.get("sfx") == "spark" and set_name == "town_square":
             for si, sp in enumerate(sparks):
                 _set_vis(sp, f0, True)
@@ -691,31 +997,65 @@ def build_and_animate(timeline: dict):
                 sp.keyframe_insert("location", frame=f1 - 2)
                 _set_vis(sp, f1, False)
 
-    # Apply smooth BEZIER AUTO_CLAMPED to all character limbs & roots!
+        props_manifest[sid] = {
+            "set": set_name,
+            "camera_move": cam_preset,
+            "focus": focus_id,
+            "gw_action": gw_act,
+            "visible_props": [pt for pt in shot_props if (set_name, pt) in action_props],
+            "hidden_actors": hidden_actors,
+            "learned_visual_rules": sorted(visual_rules.keys()),
+        }
+
+    # Save props manifest alongside timeline for Script-to-Visual QA alignment check
+    try:
+        (WORK_DIR / "props_manifest.json").write_text(json.dumps(props_manifest, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
     for rig in rigs.values():
         for k in ("root", "torso", "head", "arm_l", "arm_r", "leg_l", "leg_r"):
             _apply_bezier_auto_clamped(rig[k])
 
-    # Dynamic 9:16 60 FPS Camera Cuts locked to YouTube Shorts Safe Zone (centered on Greyish-wolf)
+    # Dynamic 9:16 60 FPS Camera Cuts & Gneef Camera Moves
     bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
-    for s_idx, s in enumerate(shots):
+    for s in shots:
         f0 = int(s["frame_start"])
         f1 = max(f0 + 4, int(s["frame_end"]))
-        set_name = s["set"]
+        set_name = s.get("environment_type") or s.get("set") or "town_square"
         ox, oy, oz = SET_OFFSETS.get(set_name, SET_OFFSETS["town_square"])
-        slots = SET_SLOTS.get(set_name, SET_SLOTS["town_square"])
+        slots = SET_SLOTS.get(set_name, BASE_SLOTS)
 
-        l0, l1, lk0, lk1, lens0, lens1, _, _ = _compute_shot_camera(s, ox, oy, oz, slots)
+        shot_props = s.get("custom_props") or []
+        first_prop_pos = Vector(action_props[(set_name, shot_props[0])]["world_pos"]) if (shot_props and (set_name, shot_props[0]) in action_props) else None
+        l0, l1, lk0, lk1, lens0, lens1, roll0, roll1, _, cam_preset = _compute_shot_camera(s, ox, oy, oz, slots, first_prop_pos)
+
+        # Learned minimum camera kinetic delta so non-freeze shots never stall visually
+        if float(visual_rules.get("min_motion_delta_non_freeze", 0.0)) > 0 and cam_preset != "freeze_frame":
+            if (l1 - l0).length < 0.35:
+                fwd_vec = lk0 - l0
+                if fwd_vec.length > 0.05:
+                    l1 = l0 + fwd_vec.normalized() * 0.45
 
         cam_obj.location = l0
-        cam_obj.rotation_euler = (lk0 - l0).to_track_quat("-Z", "Y").to_euler()
+        cam_obj.rotation_euler = _camera_euler(l0, lk0, roll0)
         cam_obj.keyframe_insert("location", frame=f0)
         cam_obj.keyframe_insert("rotation_euler", frame=f0)
         cam_data.lens = lens0
         cam_data.keyframe_insert("lens", frame=f0)
 
+        if cam_preset == "whip_pan" and (f1 - f0) > 16:
+            f_whip = f0 + 9
+            cam_obj.location = l0.lerp(l1, 0.35)
+            # Snap swiftly from an 18 deg side angle into target!
+            eul_side = _camera_euler(l0, lk0 + Vector((-1.4, 0.0, 0.0)), 0.0)
+            cam_obj.rotation_euler = eul_side
+            cam_obj.keyframe_insert("rotation_euler", frame=f0)
+            cam_obj.rotation_euler = _camera_euler(l0.lerp(l1, 0.35), lk0, 0.0)
+            cam_obj.keyframe_insert("rotation_euler", frame=f_whip)
+
         cam_obj.location = l1
-        cam_obj.rotation_euler = (lk1 - l1).to_track_quat("-Z", "Y").to_euler()
+        cam_obj.rotation_euler = _camera_euler(l1, lk1, roll1)
         cam_obj.keyframe_insert("location", frame=f1 - 1)
         cam_obj.keyframe_insert("rotation_euler", frame=f1 - 1)
         cam_data.lens = lens1
@@ -733,13 +1073,10 @@ def build_and_animate(timeline: dict):
                 )
                 if cb:
                     for fc in cb.fcurves:
-                        for idx_kp, kp in enumerate(fc.keyframe_points):
-                            if idx_kp % 2 == 0:
-                                kp.interpolation = "BEZIER"
-                                kp.handle_left_type = "AUTO_CLAMPED"
-                                kp.handle_right_type = "AUTO_CLAMPED"
-                            else:
-                                kp.interpolation = "CONSTANT"
+                        for kp in fc.keyframe_points:
+                            kp.interpolation = "BEZIER"
+                            kp.handle_left_type = "AUTO_CLAMPED"
+                            kp.handle_right_type = "AUTO_CLAMPED"
             except Exception:
                 pass
 
@@ -752,7 +1089,6 @@ def run_benchmark(scene: bpy.types.Scene, engine_used: str, total_frames: int, f
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 92
 
-    # Warm up shader/BVH compilation on 1 frame before timing 10 frames
     scene.frame_set(sample_frames[0])
     scene.render.filepath = str(frames_dir / "bench_warmup.jpg")
     bpy.ops.render.render(write_still=True)
@@ -777,32 +1113,24 @@ def run_benchmark(scene: bpy.types.Scene, engine_used: str, total_frames: int, f
             print(f"[blender_director] Cycles est {est_at_24:.1f} min exceeds 1.3h budget -> switching to BLENDER_EEVEE")
             new_eng = configure_render_engine("eevee", 24)
             return run_benchmark(scene, new_eng, total_frames, frames_dir, engine_arg="eevee")
-        if est_total_min > 75.0:
-            new_s = max(24, int(cur_s * (70.0 / max(1.0, est_total_min))))
-        elif est_total_min < 35.0:
-            new_s = min(48, int(cur_s * (60.0 / max(1.0, est_total_min))))
-        else:
-            new_s = cur_s
-        new_s = max(24, min(48, new_s))
+        new_s = max(24, min(48, int(cur_s * (60.0 / max(1.0, est_total_min))) if est_total_min > 75.0 or est_total_min < 35.0 else cur_s))
         scene.cycles.samples = new_s
-        print(f"AUTO-CALIBRATED CYCLES samples: {cur_s} -> {new_s}")
         return engine_used, new_s
-    else:
-        cur_s = scene.eevee.taa_render_samples
-        # With 2 workers, 60 min single-worker ~= 30 min wall-clock
-        if est_total_min > 65.0:
-            new_s = max(12, int(cur_s * (55.0 / max(1.0, est_total_min))))
-            scene.eevee.taa_render_samples = new_s
-            print(f"AUTO-CALIBRATED EEVEE samples: {cur_s} -> {new_s}")
-            return engine_used, new_s
-        return engine_used, cur_s
+    cur_s = scene.eevee.taa_render_samples
+    if est_total_min > 65.0:
+        new_s = max(12, int(cur_s * (55.0 / max(1.0, est_total_min))))
+        scene.eevee.taa_render_samples = new_s
+        print(f"AUTO-CALIBRATED EEVEE samples: {cur_s} -> {new_s}")
+        return engine_used, new_s
+    return engine_used, cur_s
 
 
 def shot_signature(shot: dict) -> str:
-    """Compute stable hash for a shot's visual/animation parameters to support V1->V2 patching."""
+    """Compute stable hash for a shot's visual/animation parameters to support V1->V3 patching."""
     keys = (
-        "id", "set", "mood", "cam", "sfx", "gw_expr", "gw_action",
-        "focus", "num_gw", "num_color", "num_other", "frame_start", "frame_end",
+        "id", "set", "environment_type", "mood", "cam", "camera_move", "sfx", "gw_expr",
+        "gw_action", "focus", "custom_props", "exact_character_action", "scale_override",
+        "num_gw", "num_color", "num_other", "frame_start", "frame_end",
     )
     payload = {k: shot.get(k) for k in keys}
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
@@ -829,13 +1157,16 @@ def write_shot_manifest(manifest_path: Path, timeline: dict, rendered_shot_ids: 
             "frame_start": int(s["frame_start"]),
             "frame_end": int(s["frame_end"]),
             "set": s["set"],
-            "cam": s.get("cam"),
+            "cam": s.get("camera_move") or s.get("cam"),
+            "props": s.get("custom_props", []),
             "version": version,
         }
-    manifest_path.write_text(
+    tmp_p = manifest_path.with_suffix(f".tmp.{os.getpid()}")
+    tmp_p.write_text(
         json.dumps({"resolution": f"{RENDER_WIDTH}x{RENDER_HEIGHT}", "fps": RENDER_FPS, "shots": shots_map}, indent=2),
         encoding="utf-8",
     )
+    tmp_p.replace(manifest_path)
 
 
 def find_changed_shots(manifest_path: Path, timeline: dict, frames_dir: Path) -> list[str]:
@@ -846,9 +1177,11 @@ def find_changed_shots(manifest_path: Path, timeline: dict, frames_dir: Path) ->
     for s in timeline["shots"]:
         sid = s["id"]
         sig = shot_signature(s)
-        f0, f1 = int(s["frame_start"]), int(s["frame_end"])
+        p_info = prev.get(sid)
+        f0 = int(s["frame_start"])
+        f1 = int(s["frame_end"])
         missing_frame = any(not (frames_dir / f"frame_{fr:04d}.jpg").exists() for fr in range(f0, f1))
-        if prev.get(sid, {}).get("signature") != sig or missing_frame:
+        if not p_info or p_info.get("signature") != sig or missing_frame:
             changed.append(sid)
     return changed
 
@@ -856,16 +1189,24 @@ def find_changed_shots(manifest_path: Path, timeline: dict, frames_dir: Path) ->
 def main():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 
-    def get_opt(flag: str, default=None):
+    if "--help" in argv or "-h" in argv:
+        print(
+            "blender_director.py -- [--timeline PATH] [--frames-dir PATH] [--manifest PATH] "
+            "[--engine auto|cycles|eevee] [--samples N] [--dry-build] [--preview] "
+            "[--benchmark] [--calibrate] [--shots 01,02] [--patch-changed] [--start F --end F]"
+        )
+        return
+
+    def get_opt(flag: str, default: str | None = None) -> str | None:
         if flag in argv:
             idx = argv.index(flag)
             if idx + 1 < len(argv):
                 return argv[idx + 1]
         return default
 
-    timeline_path = Path(get_opt("--timeline", str(WORK_DIR / "timeline.json")))
-    frames_dir = Path(get_opt("--frames-dir", str(WORK_DIR / "tmp_frames")))
-    manifest_path = Path(get_opt("--manifest", str(WORK_DIR / "shot_manifest.json")))
+    timeline_path = Path(get_opt("--timeline", str(WORK_DIR / "timeline.json"))).resolve()
+    frames_dir = Path(get_opt("--frames-dir", str(WORK_DIR / "tmp_frames"))).resolve()
+    manifest_path = Path(get_opt("--manifest", str(WORK_DIR / "shot_manifest.json"))).resolve()
     engine_arg = get_opt("--engine", "auto")
     samples_arg = get_opt("--samples", None)
     samples_override = int(samples_arg) if samples_arg is not None else None
@@ -879,23 +1220,35 @@ def main():
     shots = timeline["shots"]
     shots_by_id = {s["id"]: s for s in shots}
 
+    if "--dry-build" in argv:
+        print(
+            f"DRY_BUILD_OK: {scene.render.resolution_x}x{scene.render.resolution_y}@{scene.render.fps}fps "
+            f"engine={engine_used} shots={len(shots)} frames={total_frames}"
+        )
+        return
+
     if "--preview" in argv:
         frames_dir.mkdir(parents=True, exist_ok=True)
         scene.render.image_settings.file_format = "JPEG"
         scene.render.image_settings.quality = 92
-        picks = [0, 3, 5, 10, 14, len(shots) - 1]
-        test_frames = []
-        for pi in picks:
-            if 0 <= pi < len(shots):
-                s = shots[pi]
-                test_frames.append((s["id"], s["set"], (int(s["frame_start"]) + int(s["frame_end"])) // 2))
+        picks = sorted({
+            0,
+            min(len(shots) - 1, 6),
+            min(len(shots) - 1, len(shots) // 3),
+            min(len(shots) - 1, (2 * len(shots)) // 3),
+            *(i for i, sh in enumerate(shots) if "pull_plug" in str(sh.get("gw_action")) or "wall_socket_cord" in str(sh.get("custom_props"))),
+            len(shots) - 1,
+        })
+        picks = [p for p in picks if 0 <= p < len(shots)][:8]
         t0 = time.time()
-        for sid, sname, fr in test_frames:
+        for pi in picks:
+            s = shots[pi]
+            fr = (int(s["frame_start"]) + int(s["frame_end"])) // 2
             scene.frame_set(fr)
-            out_p = frames_dir / f"preview_{sid}_{sname}_{fr:04d}.jpg"
+            out_p = frames_dir / f"preview_{s['id']}_{s['set']}_{fr:04d}.jpg"
             scene.render.filepath = str(out_p)
             bpy.ops.render.render(write_still=True)
-        print(f"PREVIEW_DONE: {len(test_frames)} frames in {time.time() - t0:.2f}s -> {frames_dir}")
+        print(f"PREVIEW_DONE: {len(picks)} frames in {time.time() - t0:.2f}s -> {frames_dir}")
         return
 
     if "--benchmark" in argv:
@@ -905,7 +1258,6 @@ def main():
     if "--calibrate" in argv:
         run_benchmark(scene, engine_used, total_frames, frames_dir, engine_arg)
 
-    # Scene-level V1 -> V2 patch modes: --shots 03,07 OR --patch-changed
     target_shot_ids: list[str] = []
     shots_arg = get_opt("--shots", None)
     if shots_arg:

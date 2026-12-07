@@ -1,4 +1,4 @@
-"""YouTube Data API v3 uploader for Greyish-wolf (@dreamworldstales) with exact 11:00 AM IST scheduling."""
+"""YouTube Data API v3 uploader for Greyish-wolf (@dreamworldstales) with 4x daily IST scheduling."""
 
 from __future__ import annotations
 
@@ -23,6 +23,8 @@ TOKEN_FILE = CREDS_DIR / "token.json"
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+PUBLISH_SLOTS_IST = [(13, 0), (14, 0), (16, 0), (23, 0)]
+MIN_LEAD_MINUTES = 15
 
 
 def _decode_json_env(var_name: str) -> dict[str, Any] | None:
@@ -39,14 +41,28 @@ def _decode_json_env(var_name: str) -> dict[str, Any] | None:
             raise ValueError(f"Environment variable {var_name} is neither valid JSON nor base64 JSON: {exc}") from exc
 
 
-def compute_publish_at_ist(now_ist: dt.datetime | None = None) -> str:
-    """Return today's 11:00:00 AM IST, or tomorrow's 11:00:00 AM IST if triggered >= 10:55 AM IST."""
-    now = now_ist or dt.datetime.now(IST)
-    target_date = now.date()
-    if now.time() >= dt.time(10, 55, 0):
-        target_date = target_date + dt.timedelta(days=1)
-    target_dt = dt.datetime.combine(target_date, dt.time(11, 0, 0), tzinfo=IST)
-    return target_dt.isoformat()
+def compute_publish_at_ist(
+    now_ist: dt.datetime | None = None,
+    min_lead_minutes: int = MIN_LEAD_MINUTES,
+) -> str:
+    """Pick the next upcoming IST slot in [13:00, 14:00, 16:00, 23:00] at least min_lead_minutes ahead."""
+    now = now_ist.astimezone(IST) if now_ist else dt.datetime.now(IST)
+    cutoff = now + dt.timedelta(minutes=min_lead_minutes)
+
+    for day_offset in (0, 1):
+        d = now.date() + dt.timedelta(days=day_offset)
+        for hour, minute in PUBLISH_SLOTS_IST:
+            candidate = dt.datetime.combine(d, dt.time(hour, minute, 0), tzinfo=IST)
+            if candidate >= cutoff:
+                return candidate.isoformat()
+
+    # Fallback unreachable because tomorrow's first slot is always >= cutoff
+    tomorrow_first = dt.datetime.combine(
+        now.date() + dt.timedelta(days=1),
+        dt.time(PUBLISH_SLOTS_IST[0][0], PUBLISH_SLOTS_IST[0][1], 0),
+        tzinfo=IST,
+    )
+    return tomorrow_first.isoformat()
 
 
 def load_youtube_credentials(open_browser: bool = True) -> Credentials:
@@ -112,8 +128,8 @@ def build_metadata(episode: dict[str, Any], publish_at: str | None, public_now: 
     description = (
         f"{hook}\n\n"
         f"Episode #{ep_num} starring Greyish-wolf on @dreamworldstales!\n"
-        "New 60 FPS Roblox-style 3D storytime Short drops every single day at 11:00 AM IST.\n\n"
-        "Subscribe for tomorrow's mystery twist!\n"
+        "New 60 FPS Roblox-style 3D storytime Shorts drop daily at 1:00 PM, 2:00 PM, 4:00 PM, and 11:00 PM IST.\n\n"
+        "Subscribe so you never miss the next wild universe twist!\n"
         "#Shorts #Roblox #RobloxStorytime #GreyishWolf #DreamWorldsTales #InThisTown #3DAnimation #RobloxShorts"
     )
 
@@ -160,7 +176,7 @@ def upload_video(
 
     print(f"Upload target: {video_path.name} ({video_path.stat().st_size / (1024*1024):.1f} MB)")
     print(f"Title: {body['snippet']['title']}")
-    print("Visibility: public (immediate)" if public_now else f"Scheduled release (11:00 AM IST): {publish_at}")
+    print("Visibility: public (immediate)" if public_now else f"Scheduled release (next IST slot): {publish_at}")
 
     if dry_run:
         has_secret = bool(os.environ.get("YT_CLIENT_SECRET_JSON") or CLIENT_SECRET_FILE.exists())
@@ -213,7 +229,7 @@ def authenticate_and_verify(open_browser: bool = True, expected_channel_id: str 
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Upload Greyish-wolf Short to YouTube scheduled for 11:00 AM IST")
+    parser = argparse.ArgumentParser(description="Upload Greyish-wolf Short to YouTube (1/2/4/11 PM IST slots)")
     parser.add_argument("--auth", action="store_true", help="Authenticate YouTube OAuth and save credentials/token.json")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open OS default browser during OAuth")
     parser.add_argument("--expected-channel-id", type=str, default=None, help="Verify mine=True matches this channel ID")

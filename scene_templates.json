@@ -73,12 +73,48 @@
     "kitchen_punchline_button": {
       "set": "kitchen",
       "cam": "closeup_face",
+      "camera_move": "crash_zoom",
       "focus": "gw",
       "gw_action": "shrug",
       "gw_expr": ["smirk", "happy_grin"],
       "mood": "triumph",
       "sfx": "pop_ding",
       "notes": "Closing comedic twist closeup synced to chime stinger."
+    },
+    "gneef_dutch_rule_hook": {
+      "set": "kitchen",
+      "cam": "dutch_hook",
+      "camera_move": "dutch_hook",
+      "focus": "gw",
+      "custom_props": ["signboard"],
+      "gw_action": "point_up",
+      "gw_expr": ["neutral", "wide_eyed_shock"],
+      "mood": "curious",
+      "sfx": "bass_drop",
+      "notes": "14-deg Dutch angle opening hook paired with floating rule number and signboard."
+    },
+    "gneef_unplug_cord_insert": {
+      "set": "town_square",
+      "cam": "prop_insert",
+      "camera_move": "prop_insert",
+      "focus": "gw",
+      "custom_props": ["wall_socket_cord"],
+      "gw_action": "pull_plug",
+      "gw_expr": ["angry_furrowed", "smirk"],
+      "mood": "triumph",
+      "sfx": "unplug",
+      "notes": "Tight 1:1 prop insert showing hands gripping plug head and yanking cord out of wall socket."
+    },
+    "gneef_whip_reaction": {
+      "set": "school_hallway",
+      "cam": "whip_pan",
+      "camera_move": "whip_pan",
+      "focus": "liam",
+      "gw_action": "recoil",
+      "gw_expr": ["wide_eyed_shock", "panicked_scream"],
+      "mood": "panic",
+      "sfx": "whoosh",
+      "notes": "Rapid whip-pan snap to bystander reaction on sudden twist."
     }
   }
 }

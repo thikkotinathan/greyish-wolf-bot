@@ -1,63 +1,217 @@
-"""Frame-by-frame Watch + Webapp-Testing visual QA & Shorts Safe-Zone checker (9:16 1080x1920)."""
+"""Watch + Webapp-Testing Visual QA, Shorts Safe-Zone & Script-to-Visual Alignment Checker (1080x1920)."""
 
 from __future__ import annotations
 
 import argparse
 import html
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 BASE_DIR = Path(__file__).resolve().parent
 WORK_DIR = BASE_DIR / "work"
+WATCH_SCRIPTS_DIR = BASE_DIR / ".agents" / "skills" / "watch" / "scripts"
+LESSONS_PATH = BASE_DIR / "LEARNED_LESSONS.md"
+
+# Narrative keyword -> required procedural prop(s) & active movement expectation
+ALIGNMENT_RULES: list[tuple[str, tuple[str, ...]]] = [
+    (r"\b(?:unplug|unplugged|plug|cord|socket|outlet|cable)\b", ("wall_socket_cord",)),
+    (r"\b(?:chalkboard|eat your toast|pop quiz)\b", ("chalkboard_toast", "chalkboard_quiz")),
+    (r"\b(?:button|switch)\b", ("red_button", "spaceship_console")),
+    (r"\b(?:lever|dial)\b", ("lever",)),
+    (r"\b(?:door|doors|airlock|hatch)\b", ("door",)),
+    (r"\b(?:mic|microphone|beam|beams)\b", ("golden_mic", "beam_stream")),
+    (r"\b(?:toast|plate|pie|pizza|breakfast)\b", ("food_plate",)),
+    (r"\b(?:phone|trivia|riddles)\b", ("phone",)),
+    (r"\b(?:alarm clock)\b", ("alarm_clock",)),
+    (r"\b(?:laser|blaster)\b", ("laser_blaster",)),
+    (r"\b(?:ruler|shrink|inch)\b", ("giant_ruler",)),
+]
 
 
-def extract_frames_from_video(video_path: Path, timeline: dict, out_dir: Path, ffmpeg_bin: str) -> list[tuple[str, Path]]:
+def _extract_frame(ffmpeg_bin: str, video_path: Path, sec: float, out_jpg: Path):
+    subprocess.run(
+        [ffmpeg_bin, "-y", "-ss", f"{max(0.0, sec):.3f}", "-i", str(video_path), "-frames:v", "1", "-update", "1", str(out_jpg)],
+        check=True,
+        capture_output=True,
+    )
+
+
+def extract_frames_from_video(video_path: Path, timeline: dict, out_dir: Path, ffmpeg_bin: str) -> list[dict]:
+    """Extract Start, Mid, and End keyframes per shot for Watch + alignment inspection."""
     out_dir.mkdir(parents=True, exist_ok=True)
     items = []
     for sh in timeline["shots"]:
         sid = sh["id"]
-        mid_t = 0.5 * (float(sh["shot_start"]) + float(sh["shot_end"]))
-        out_jpg = out_dir / f"qa_shot_{sid}.jpg"
-        subprocess.run(
-            [ffmpeg_bin, "-y", "-ss", f"{mid_t:.3f}", "-i", str(video_path), "-frames:v", "1", "-update", "1", str(out_jpg)],
-            check=True,
-            capture_output=True,
-        )
-        items.append((sid, out_jpg))
+        t0 = float(sh["shot_start"])
+        t1 = float(sh["shot_end"])
+        dur = max(0.25, t1 - t0)
+        start_p = out_dir / f"qa_shot_{sid}_start.jpg"
+        mid_p = out_dir / f"qa_shot_{sid}.jpg"
+        end_p = out_dir / f"qa_shot_{sid}_end.jpg"
+        _extract_frame(ffmpeg_bin, video_path, t0 + min(0.15, dur * 0.15), start_p)
+        _extract_frame(ffmpeg_bin, video_path, 0.5 * (t0 + t1), mid_p)
+        _extract_frame(ffmpeg_bin, video_path, max(t0 + 0.05, t1 - min(0.15, dur * 0.15)), end_p)
+        items.append({"shot": sh, "start": start_p, "mid": mid_p, "end": end_p})
     return items
 
 
-def collect_frames_from_cache(timeline: dict, frames_dir: Path) -> list[tuple[str, Path]]:
+def collect_frames_from_cache(timeline: dict, frames_dir: Path) -> list[dict]:
     items = []
     for sh in timeline["shots"]:
-        sid = sh["id"]
-        f_mid = (int(sh["frame_start"]) + int(sh["frame_end"])) // 2
-        cand = frames_dir / f"frame_{f_mid:04d}.jpg"
-        if cand.exists():
-            items.append((sid, cand))
+        f0 = int(sh["frame_start"])
+        f1 = max(f0 + 1, int(sh["frame_end"]))
+        fm = (f0 + f1) // 2
+        mid_p = frames_dir / f"frame_{fm:04d}.jpg"
+        start_p = frames_dir / f"frame_{min(f1 - 1, f0 + 4):04d}.jpg"
+        end_p = frames_dir / f"frame_{max(f0, f1 - 4):04d}.jpg"
+        if mid_p.exists():
+            items.append({
+                "shot": sh,
+                "start": start_p if start_p.exists() else mid_p,
+                "mid": mid_p,
+                "end": end_p if end_p.exists() else mid_p,
+            })
     return items
 
 
-def check_frame_integrity(img_path: Path) -> list[str]:
+def compute_motion_delta(start_path: Path, end_path: Path) -> float:
+    """Measure RMS pixel delta between shot start and end keyframes (flags accidental static shots)."""
+    with Image.open(start_path) as a_raw, Image.open(end_path) as b_raw:
+        a = a_raw.convert("RGB").resize((270, 480))
+        b = b_raw.convert("RGB").resize((270, 480))
+        diff = ImageChops.difference(a, b)
+        stat = ImageStat.Stat(diff)
+        return round(sum(stat.mean) / 3.0, 2)
+
+
+def check_frame_integrity(img_path: Path) -> tuple[list[str], float, float]:
     issues = []
     with Image.open(img_path) as im:
         w, h = im.size
         if (w, h) != (1080, 1920):
             issues.append(f"wrong_resolution:{w}x{h}")
-        mean_luma = sum(ImageStat.Stat(im.convert("L")).mean)
+        gray = im.convert("L")
+        stat = ImageStat.Stat(gray)
+        mean_luma = round(float(stat.mean[0]), 1)
+        std_luma = round(float(stat.stddev[0]), 1)
         if mean_luma < 12.0:
             issues.append(f"too_dark_luma:{mean_luma:.1f}")
-    return issues
+        if std_luma < 10.0:
+            issues.append(f"flat_blank_frame:{std_luma:.1f}")
+    return issues, mean_luma, std_luma
 
 
-def build_contact_sheet_and_html(items: list[tuple[str, Path]], timeline: dict, qa_dir: Path) -> tuple[Path, Path]:
+def load_learned_visual_rules() -> dict:
+    if not LESSONS_PATH.exists():
+        return {}
+    try:
+        raw = LESSONS_PATH.read_text(encoding="utf-8")
+        m = re.search(r"<!--\s*LEARNED_RULES_JSON_START\s*(.*?)\s*LEARNED_RULES_JSON_END\s*-->", raw, re.DOTALL)
+        if m:
+            data = json.loads(m.group(1))
+            vis = data.get("visual_enforcements")
+            if isinstance(vis, dict):
+                return vis
+    except Exception:
+        pass
+    return {}
+
+
+def check_script_visual_alignment(
+    sh: dict,
+    motion_delta: float,
+    props_manifest: dict,
+    visual_rules: dict | None = None,
+) -> list[str]:
+    """Verify every narration object/action appears visibly and moves cleanly in the rendered shot."""
+    gaps: list[str] = []
+    vr = visual_rules or {}
+    sid = sh["id"]
+    text_low = (sh.get("text") or "").lower()
+    m_entry = props_manifest.get(sid, {})
+    vis_props = set(m_entry.get("visible_props") or sh.get("custom_props") or [])
+    hidden_actors = set(m_entry.get("hidden_actors") or [])
+    focus = sh.get("focus", "gw")
+    exact_act = sh.get("exact_character_action") or {}
+    is_freeze = bool(exact_act.get("freeze") or sh.get("camera_move") == "freeze_frame" or sh.get("gw_action") == "freeze_pose")
+
+    # 1. Check required 1:1 physical prop visibility for concrete nouns/verbs
+    for pat, req_any in ALIGNMENT_RULES:
+        if re.search(pat, text_low):
+            if not any(p in vis_props for p in req_any):
+                gaps.append(f"missing_prop:{'/'.join(req_any)}")
+
+    # 2. Check main focused speaker wasn't accidentally culled off-frame
+    if props_manifest and focus in hidden_actors:
+        gaps.append(f"focus_actor_hidden:{focus}")
+
+    # 3. Check Frame 0 hook rule from LEARNED_LESSONS.md
+    if vr.get("always_dutch_hook_frame0") and sid == "01":
+        if (sh.get("camera_move") or sh.get("cam")) != "dutch_hook":
+            gaps.append("missing_frame0_dutch_hook")
+
+    # 4. Check unplug beat explicitly uses pull_plug/grab_plug/yank and shows visible motion
+    min_unplug = float(vr.get("min_unplug_motion_delta", 1.2))
+    if re.search(r"\bunplug(?:ged)?\b", text_low):
+        act = sh.get("gw_action", "")
+        if act not in ("pull_plug", "yank", "grab_plug"):
+            gaps.append(f"unplug_missing_action:{act}")
+        if motion_delta < min_unplug:
+            gaps.append(f"unplug_low_motion:{motion_delta}")
+
+    # 5. Non-freeze beats should show measurable animation/camera movement
+    min_motion = float(vr.get("min_motion_delta_non_freeze", 0.7))
+    if not is_freeze and motion_delta < min_motion:
+        gaps.append(f"static_no_motion:{motion_delta}")
+
+    return gaps
+
+
+def run_watch_frame_verify(video_path: Path, qa_dir: Path) -> str | None:
+    """Optionally invoke watch skill local extractor to produce timestamped watch frames report."""
+    watch_py = WATCH_SCRIPTS_DIR / "watch.py"
+    if not watch_py.exists() or not video_path.exists():
+        return None
+    watch_out = qa_dir / "watch_run"
+    watch_out.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(watch_py),
+            str(video_path),
+            "--engine",
+            "local",
+            "--detail",
+            "efficient",
+            "--max-frames",
+            "24",
+            "--out-dir",
+            str(watch_out),
+            "--question",
+            "Verify script-to-visual action alignment, Shorts safe zone, and prop visibility",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    rep = qa_dir / "watch_report.md"
+    rep.write_text(proc.stdout or proc.stderr, encoding="utf-8")
+    return str(rep)
+
+
+def build_contact_sheet_and_html(
+    items: list[dict],
+    timeline: dict,
+    qa_dir: Path,
+    props_manifest: dict,
+    visual_rules: dict | None = None,
+) -> tuple[Path, Path, dict]:
     qa_dir.mkdir(parents=True, exist_ok=True)
-    shots_by_id = {s["id"]: s for s in timeline["shots"]}
+    visual_rules = visual_rules if visual_rules is not None else load_learned_visual_rules()
 
-    # 5-column vertical contact sheet with Shorts safe-zone box drawn on each frame
     cols = 5
     tw, th = 270, 480
     rows = max(1, (len(items) + cols - 1) // cols)
@@ -65,30 +219,53 @@ def build_contact_sheet_and_html(items: list[tuple[str, Path]], timeline: dict, 
 
     cards_html = []
     report = []
-    for idx, (sid, img_p) in enumerate(items):
-        sh = shots_by_id.get(sid, {})
-        issues = check_frame_integrity(img_p)
-        report.append({"shot": sid, "file": img_p.name, "issues": issues})
+    flagged_ids = []
 
-        with Image.open(img_p) as raw:
+    for idx, entry in enumerate(items):
+        sh = entry["shot"]
+        sid = sh["id"]
+        mid_p = entry["mid"]
+        issues, mean_luma, std_luma = check_frame_integrity(mid_p)
+        motion_delta = compute_motion_delta(entry["start"], entry["end"])
+        align_gaps = check_script_visual_alignment(sh, motion_delta, props_manifest, visual_rules=visual_rules)
+        all_flags = issues + align_gaps
+        if all_flags:
+            flagged_ids.append(sid)
+
+        report.append({
+            "shot": sid,
+            "file": mid_p.name,
+            "set": sh.get("set"),
+            "cam": sh.get("camera_move") or sh.get("cam"),
+            "gw_action": sh.get("gw_action"),
+            "props": sh.get("custom_props", []),
+            "mean_luma": mean_luma,
+            "std_luma": std_luma,
+            "motion_delta": motion_delta,
+            "issues": all_flags,
+        })
+
+        with Image.open(mid_p) as raw:
             thumb = raw.convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
         d = ImageDraw.Draw(thumb)
-        # Overlay Shorts safe-zone rectangle (scaled 0.25x of 1080x1920)
-        # Safe box: left=75, top=190, right=885, bottom=1460
-        d.rectangle([int(75 * 0.25), int(190 * 0.25), int(885 * 0.25), int(1460 * 0.25)], outline=(0, 240, 140), width=2)
-        d.text((8, 8), f"Shot {sid} ({sh.get('set','')})", fill=(255, 255, 255))
+        box_col = (0, 240, 140) if not all_flags else (255, 70, 80)
+        d.rectangle([int(75 * 0.25), int(190 * 0.25), int(885 * 0.25), int(1460 * 0.25)], outline=box_col, width=2)
+        d.text((8, 8), f"#{sid} {sh.get('set','')} ({motion_delta:.1f})", fill=(255, 255, 255))
 
         r, c = divmod(idx, cols)
         sheet.paste(thumb, (c * tw, r * th))
 
-        rel_src = img_p.resolve().as_uri()
-        badge_cls = "ok" if not issues else "warn"
+        rel_src = mid_p.resolve().as_uri()
+        badge_cls = "ok" if not all_flags else "warn"
+        flag_line = f"<div style='color:#ff7b86;font-size:11px'>FLAGS: {html.escape(', '.join(all_flags))}</div>" if all_flags else ""
+        props_str = ", ".join(sh.get("custom_props") or []) or "-"
         cards_html.append(
             f"<div class='card {badge_cls}'>"
             f"<div class='stage'><img src='{rel_src}' alt='Shot {sid}'/>"
             f"<div class='safe'></div><div class='rail'>LIKE/CMT</div><div class='btm'>TITLE/HANDLE</div></div>"
-            f"<div class='meta'><b>Shot {sid}</b> · {html.escape(str(sh.get('set','')))} · {html.escape(str(sh.get('cam','')))}<br/>"
-            f"<small>{html.escape(str(sh.get('gw_action','')))} | {html.escape(str(sh.get('gw_expr','')))}</small></div>"
+            f"<div class='meta'><b>Shot {sid}</b> · {html.escape(str(sh.get('set','')))} · {html.escape(str(sh.get('camera_move') or sh.get('cam','')))}<br/>"
+            f"<small>{html.escape(str(sh.get('gw_action','')))} | props: {html.escape(props_str)} | d={motion_delta}</small>"
+            f"{flag_line}</div>"
             f"</div>"
         )
 
@@ -96,7 +273,7 @@ def build_contact_sheet_and_html(items: list[tuple[str, Path]], timeline: dict, 
     sheet.save(sheet_path, quality=92)
 
     html_doc = f"""<!doctype html>
-<html><head><meta charset="utf-8"><title>Greyish-wolf Shorts 9:16 Safe-Zone QA</title>
+<html><head><meta charset="utf-8"><title>Greyish-wolf Shorts 9:16 Safe-Zone & Alignment QA</title>
 <style>
 body {{ font-family: system-ui, sans-serif; background:#11141b; color:#eef2f8; margin:20px; }}
 .grid {{ display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px; }}
@@ -110,15 +287,26 @@ body {{ font-family: system-ui, sans-serif; background:#11141b; color:#eef2f8; m
 .meta {{ font-size:12px; margin-top:8px; line-height:1.35; }}
 </style></head>
 <body>
-<h2>Greyish-wolf 9:16 Shorts Safe-Zone QA ({len(items)} shots)</h2>
+<h2>Greyish-wolf Gneef-Grade 9:16 Safe-Zone &amp; Alignment QA ({len(items)} shots, {len(flagged_ids)} flagged)</h2>
 <div class="grid">{''.join(cards_html)}</div>
 </body></html>"""
     html_path = qa_dir / "qa_review.html"
     html_path.write_text(html_doc, encoding="utf-8")
+
+    summary = {
+        "total_shots": len(items),
+        "flagged_count": len(flagged_ids),
+        "auto_revise_shots": flagged_ids,
+        "all_ok": len(flagged_ids) == 0,
+        "learned_rules_checked": sorted(visual_rules.keys()),
+        "shots": report,
+    }
     (qa_dir / "qa_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"Saved QA contact sheet -> {sheet_path}")
-    print(f"Saved QA HTML board    -> {html_path}")
-    return sheet_path, html_path
+    (qa_dir / "qa_alignment_report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(f"Saved QA contact sheet  -> {sheet_path}")
+    print(f"Saved QA HTML board     -> {html_path}")
+    print(f"Script-to-Visual QA     -> {len(items) - len(flagged_ids)}/{len(items)} clean, flagged={flagged_ids}")
+    return sheet_path, html_path, summary
 
 
 def capture_playwright_qa(html_path: Path, out_png: Path):
@@ -142,29 +330,58 @@ def capture_playwright_qa(html_path: Path, out_png: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Greyish-wolf Watch + Webapp-Testing QA Inspector")
+    parser = argparse.ArgumentParser(description="Greyish-wolf Watch + Webapp-Testing Alignment QA Inspector")
     parser.add_argument("--video", type=Path, default=None, help="Optional rendered .mp4 to inspect")
     parser.add_argument("--timeline", type=Path, default=WORK_DIR / "timeline.json")
     parser.add_argument("--frames-dir", type=Path, default=WORK_DIR / "tmp_frames")
     parser.add_argument("--qa-dir", type=Path, default=WORK_DIR / "qa")
     parser.add_argument("--playwright", action="store_true", help="Capture Playwright visual inspection screenshot")
+    parser.add_argument("--watch-verify", action="store_true", help="Also run watch local frame report")
+    parser.add_argument("--auto-revise", action="store_true", help="Automatically re-render and re-mux flagged shots")
     args = parser.parse_args()
 
     if not args.timeline.exists():
         raise FileNotFoundError(f"Timeline missing: {args.timeline}")
     timeline = json.loads(args.timeline.read_text(encoding="utf-8"))
+    props_manifest_p = WORK_DIR / "props_manifest.json"
+    props_manifest = json.loads(props_manifest_p.read_text(encoding="utf-8")) if props_manifest_p.exists() else {}
 
     if args.video:
         from audio_and_captions import find_ffmpeg
 
         items = extract_frames_from_video(args.video, timeline, args.qa_dir / "shots", find_ffmpeg())
+        if args.watch_verify:
+            w_rep = run_watch_frame_verify(args.video, args.qa_dir)
+            if w_rep:
+                print(f"Watch local report -> {w_rep}")
     else:
         items = collect_frames_from_cache(timeline, args.frames_dir)
 
     if not items:
         raise RuntimeError("No frames found to inspect (pass --video or ensure work/tmp_frames exists).")
 
-    _, html_path = build_contact_sheet_and_html(items, timeline, args.qa_dir)
+    _, html_path, summary = build_contact_sheet_and_html(items, timeline, args.qa_dir, props_manifest)
+
+    if args.auto_revise and summary["auto_revise_shots"] and args.video:
+        rev_ids = ",".join(summary["auto_revise_shots"])
+        print(f"AUTO-REVISE triggered for shots: {rev_ids}")
+        subprocess.run(
+            [
+                sys.executable,
+                str(BASE_DIR / "run_pipeline.py"),
+                "--revise-shots",
+                rev_ids,
+                "--out-name",
+                args.video.name,
+                "--skip-upload",
+                "--keep-temp",
+            ],
+            check=True,
+        )
+        from audio_and_captions import find_ffmpeg
+        items = extract_frames_from_video(args.video, timeline, args.qa_dir / "shots", find_ffmpeg())
+        _, html_path, summary = build_contact_sheet_and_html(items, timeline, args.qa_dir, props_manifest)
+
     if args.playwright:
         capture_playwright_qa(html_path, args.qa_dir / "qa_safezone_check.png")
 
