@@ -188,7 +188,7 @@ def mux_and_burn_captions(
         "-c:v",
         "libx264",
         "-preset",
-        "slow",
+        "medium" if os.environ.get("CI") else "slow",
         "-crf",
         "17",
         "-r",
@@ -297,12 +297,16 @@ def main():
 
     vid_id = None
     pub_at = None
+    quota_exceeded = False
     if not args.skip_upload:
         res = upload_video(out_mp4, script_path, dry_run=args.dry_run_upload)
         vid_id = res.get("video_id")
         pub_at = res.get("publish_at")
+        quota_exceeded = bool(res.get("quota_exceeded"))
 
-    if (not args.skip_upload and not args.dry_run_upload) or args.log_history:
+    if quota_exceeded:
+        print("Skipped episodes/history.json update because YouTube quota/upload limit was hit; MP4 remains available in artifacts.")
+    elif (not args.skip_upload and not args.dry_run_upload) or args.log_history:
         commit_episode_to_history(script_path, youtube_video_id=vid_id, publish_at=pub_at)
 
     # Preserve frame cache during revisions or when --keep-temp is passed

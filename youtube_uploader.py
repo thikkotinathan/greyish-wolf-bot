@@ -1,4 +1,4 @@
-"""YouTube Data API v3 uploader for Greyish-wolf (@dreamworldstales) with 4x daily IST scheduling."""
+"""YouTube Data API v3 uploader for Greyish-wolf (@dreamworldstales) with 4-hour IST scheduling."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -23,7 +24,7 @@ TOKEN_FILE = CREDS_DIR / "token.json"
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
-PUBLISH_SLOTS_IST = [(13, 0), (14, 0), (16, 0), (23, 0)]
+PUBLISH_SLOTS_IST = [(0, 0), (4, 0), (8, 0), (12, 0), (16, 0), (20, 0)]
 MIN_LEAD_MINUTES = 15
 
 
@@ -45,7 +46,7 @@ def compute_publish_at_ist(
     now_ist: dt.datetime | None = None,
     min_lead_minutes: int = MIN_LEAD_MINUTES,
 ) -> str:
-    """Pick the next upcoming IST slot in [13:00, 14:00, 16:00, 23:00] at least min_lead_minutes ahead."""
+    """Pick the next upcoming IST slot in [00:00, 04:00, 08:00, 12:00, 16:00, 20:00] at least min_lead_minutes ahead."""
     now = now_ist.astimezone(IST) if now_ist else dt.datetime.now(IST)
     cutoff = now + dt.timedelta(minutes=min_lead_minutes)
 
@@ -128,7 +129,7 @@ def build_metadata(episode: dict[str, Any], publish_at: str | None, public_now: 
     description = (
         f"{hook}\n\n"
         f"Episode #{ep_num} starring Greyish-wolf on @dreamworldstales!\n"
-        "New 60 FPS Roblox-style 3D storytime Shorts drop daily at 1:00 PM, 2:00 PM, 4:00 PM, and 11:00 PM IST.\n\n"
+        "New 60 FPS Roblox-style 3D storytime Shorts drop every 4 hours (12 AM, 4 AM, 8 AM, 12 PM, 4 PM & 8 PM IST).\n\n"
         "Subscribe so you never miss the next wild universe twist!\n"
         "#Shorts #Roblox #RobloxStorytime #GreyishWolf #DreamWorldsTales #InThisTown #3DAnimation #RobloxShorts"
     )
@@ -162,6 +163,39 @@ def build_metadata(episode: dict[str, Any], publish_at: str | None, public_now: 
     }
 
 
+def handle_quota_http_error(exc: HttpError, publish_at: str | None) -> dict[str, Any] | None:
+    """Detect daily YouTube quotaExceeded/uploadLimitExceeded errors and return graceful skip metadata."""
+    status = getattr(getattr(exc, "resp", None), "status", None)
+    raw = exc.content.decode("utf-8", errors="ignore") if isinstance(getattr(exc, "content", None), bytes) else str(exc)
+    reasons = set()
+    try:
+        payload = json.loads(raw)
+        for err in payload.get("error", {}).get("errors", []):
+            if err.get("reason"):
+                reasons.add(str(err["reason"]))
+    except Exception:
+        pass
+    low = raw.lower()
+    if "quotaexceeded" in low:
+        reasons.add("quotaExceeded")
+    if "uploadlimitexceeded" in low:
+        reasons.add("uploadLimitExceeded")
+    if reasons & {"quotaExceeded", "uploadLimitExceeded"} or (status in (403, 429) and ("quota" in low or "uploadlimit" in low)):
+        reason_str = ",".join(sorted(reasons)) or f"http_{status}"
+        print(
+            f"[youtube_uploader] WARNING: YouTube API limit hit ({reason_str}); "
+            "skipping upload safely without modifying episodes/history.json."
+        )
+        return {
+            "video_id": None,
+            "publish_at": publish_at,
+            "dry_run": False,
+            "quota_exceeded": True,
+            "error_reason": reason_str,
+        }
+    return None
+
+
 def upload_video(
     video_path: Path,
     script_path: Path,
@@ -184,21 +218,27 @@ def upload_video(
         print(f"DRY RUN OK (YT_CLIENT_SECRET_JSON present={has_secret}, YT_TOKEN_JSON present={has_token})")
         return {"video_id": None, "publish_at": publish_at, "dry_run": True}
 
-    creds = load_youtube_credentials()
-    youtube = build("youtube", "v3", credentials=creds)
+    try:
+        creds = load_youtube_credentials()
+        youtube = build("youtube", "v3", credentials=creds)
 
-    media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
-    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+        media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
+        request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
 
-    response = None
-    while response is None:
-        status, response = request.next_chunk()
-        if status:
-            print(f"Upload progress: {int(status.progress() * 100)}%")
+        response = None
+        while response is None:
+            status, response = request.next_chunk()
+            if status:
+                print(f"Upload progress: {int(status.progress() * 100)}%")
 
-    vid = response.get("id")
-    print(f"Upload COMPLETE! Video ID: {vid} (https://youtube.com/shorts/{vid}), scheduled for {publish_at}")
-    return {"video_id": vid, "publish_at": publish_at, "dry_run": False}
+        vid = response.get("id")
+        print(f"Upload COMPLETE! Video ID: {vid} (https://youtube.com/shorts/{vid}), scheduled for {publish_at}")
+        return {"video_id": vid, "publish_at": publish_at, "dry_run": False, "quota_exceeded": False}
+    except HttpError as exc:
+        handled = handle_quota_http_error(exc, publish_at)
+        if handled is not None:
+            return handled
+        raise
 
 
 def authenticate_and_verify(open_browser: bool = True, expected_channel_id: str | None = None) -> dict[str, Any]:
@@ -229,7 +269,7 @@ def authenticate_and_verify(open_browser: bool = True, expected_channel_id: str 
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Upload Greyish-wolf Short to YouTube (1/2/4/11 PM IST slots)")
+    parser = argparse.ArgumentParser(description="Upload Greyish-wolf Short to YouTube (4-hour IST slots)")
     parser.add_argument("--auth", action="store_true", help="Authenticate YouTube OAuth and save credentials/token.json")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open OS default browser during OAuth")
     parser.add_argument("--expected-channel-id", type=str, default=None, help="Verify mine=True matches this channel ID")

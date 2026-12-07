@@ -1,5 +1,7 @@
-# Temporary render & audio artifacts
+# Temporary render, cache & audio artifacts
 work/
+temp/
+tmp/
 __pycache__/
 *.pyc
 *.pyo
@@ -16,6 +18,14 @@ assets/preview_*.jpg
 blender-app/
 blender.tar.xz
 
-# Sensitive OAuth credentials (use GitHub Secrets YT_CLIENT_SECRET_JSON & YT_TOKEN_JSON in cloud)
+# Sensitive OAuth credentials, tokens, env files & private keys (use GitHub Secrets in cloud)
 credentials/*.json
 !.gitkeep
+token.json
+token*.json
+token.pickle
+client_secret*.json
+.env
+.env.*
+*.pem
+*.key

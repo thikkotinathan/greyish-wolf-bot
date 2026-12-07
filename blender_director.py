@@ -1117,8 +1117,11 @@ def run_benchmark(scene: bpy.types.Scene, engine_used: str, total_frames: int, f
         scene.cycles.samples = new_s
         return engine_used, new_s
     cur_s = scene.eevee.taa_render_samples
-    if est_total_min > 65.0:
-        new_s = max(12, int(cur_s * (55.0 / max(1.0, est_total_min))))
+    budget_min = 18.0 if os.environ.get("CI") else 65.0
+    if est_total_min > budget_min:
+        target_min = 12.0 if os.environ.get("CI") else 55.0
+        min_samples = 6 if os.environ.get("CI") else 12
+        new_s = max(min_samples, int(cur_s * (target_min / max(1.0, est_total_min))))
         scene.eevee.taa_render_samples = new_s
         print(f"AUTO-CALIBRATED EEVEE samples: {cur_s} -> {new_s}")
         return engine_used, new_s

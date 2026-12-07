@@ -1,15 +1,19 @@
-name: 4x Daily Greyish-wolf 60 FPS YouTube Shorts
+name: Every-4h Greyish-wolf 60 FPS YouTube Shorts
 
 on:
   schedule:
-    # 06:30 UTC = 12:00 PM IST -> renders ahead of 1:00 PM IST (13:00:00+05:30)
-    - cron: '30 6 * * *'
-    # 07:30 UTC = 01:00 PM IST -> renders ahead of 2:00 PM IST (14:00:00+05:30)
-    - cron: '30 7 * * *'
-    # 09:30 UTC = 03:00 PM IST -> renders ahead of 4:00 PM IST (16:00:00+05:30)
-    - cron: '30 9 * * *'
-    # 16:30 UTC = 10:00 PM IST -> renders ahead of 11:00 PM IST (23:00:00+05:30)
-    - cron: '30 16 * * *'
+    # 18:00 UTC = 11:30 PM IST -> renders ahead of 12:00 AM IST (00:00:00+05:30)
+    - cron: '0 18 * * *'
+    # 22:00 UTC = 03:30 AM IST -> renders ahead of 04:00 AM IST (04:00:00+05:30)
+    - cron: '0 22 * * *'
+    # 02:00 UTC = 07:30 AM IST -> renders ahead of 08:00 AM IST (08:00:00+05:30)
+    - cron: '0 2 * * *'
+    # 06:00 UTC = 11:30 AM IST -> renders ahead of 12:00 PM IST (12:00:00+05:30)
+    - cron: '0 6 * * *'
+    # 10:00 UTC = 03:30 PM IST -> renders ahead of 04:00 PM IST (16:00:00+05:30)
+    - cron: '0 10 * * *'
+    # 14:00 UTC = 07:30 PM IST -> renders ahead of 08:00 PM IST (20:00:00+05:30)
+    - cron: '0 14 * * *'
   workflow_dispatch:
     inputs:
       skip_upload:
@@ -36,7 +40,7 @@ concurrency:
 jobs:
   produce-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -121,7 +125,8 @@ jobs:
             python run_pipeline.py \
               --engine "$ENGINE" \
               --gpu-backend opengl \
-              --workers 2 \
+              --samples 8 \
+              --workers 4 \
               --verify-qa \
               $EXTRA_FLAGS
 
