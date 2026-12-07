@@ -49,10 +49,10 @@ def compute_publish_at_ist(now_ist: dt.datetime | None = None) -> str:
     return target_dt.isoformat()
 
 
-def load_youtube_credentials() -> Credentials:
+def load_youtube_credentials(open_browser: bool = True) -> Credentials:
     """Load OAuth credentials from GitHub Secrets env vars, falling back to local credentials/*.json."""
-    token_data = _decode_json_env("YT_TOKEN_JSON")
-    client_data = _decode_json_env("YT_CLIENT_SECRET_JSON")
+    token_data = _decode_json_env("YT_TOKEN_JSON") or _decode_json_env("YOUTUBE_TOKEN_JSON")
+    client_data = _decode_json_env("YT_CLIENT_SECRET_JSON") or _decode_json_env("YOUTUBE_CLIENT_SECRET_JSON")
 
     creds: Credentials | None = None
     used_local_token = False
@@ -90,13 +90,18 @@ def load_youtube_credentials() -> Credentials:
     import sys
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(line_buffering=True)
-    creds = flow.run_local_server(port=0, access_type="offline", prompt="consent", open_browser=True)
+    creds = flow.run_local_server(
+        port=0,
+        access_type="offline",
+        prompt="select_account consent",
+        open_browser=open_browser,
+    )
     CREDS_DIR.mkdir(parents=True, exist_ok=True)
     TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
     return creds
 
 
-def build_metadata(episode: dict[str, Any], publish_at: str) -> dict[str, Any]:
+def build_metadata(episode: dict[str, Any], publish_at: str | None, public_now: bool = False) -> dict[str, Any]:
     raw_title = episode.get("title", f"In This Town Episode #{episode.get('episode_number', 1)} #Shorts").strip()
     if "#Shorts" not in raw_title and "#shorts" not in raw_title:
         raw_title = f"{raw_title} #Shorts"
@@ -111,6 +116,13 @@ def build_metadata(episode: dict[str, Any], publish_at: str) -> dict[str, Any]:
         "Subscribe for tomorrow's mystery twist!\n"
         "#Shorts #Roblox #RobloxStorytime #GreyishWolf #DreamWorldsTales #InThisTown #3DAnimation #RobloxShorts"
     )
+
+    status_obj: dict[str, Any] = {
+        "privacyStatus": "public" if public_now else "private",
+        "selfDeclaredMadeForKids": False,
+    }
+    if not public_now and publish_at:
+        status_obj["publishAt"] = publish_at
 
     return {
         "snippet": {
@@ -130,24 +142,25 @@ def build_metadata(episode: dict[str, Any], publish_at: str) -> dict[str, Any]:
             "categoryId": "20",
             "defaultLanguage": "en",
         },
-        "status": {
-            "privacyStatus": "private",
-            "publishAt": publish_at,
-            "selfDeclaredMadeForKids": False,
-        },
+        "status": status_obj,
     }
 
 
-def upload_video(video_path: Path, script_path: Path, dry_run: bool = False) -> dict[str, Any]:
+def upload_video(
+    video_path: Path,
+    script_path: Path,
+    dry_run: bool = False,
+    public_now: bool = False,
+) -> dict[str, Any]:
     if not video_path.exists():
         raise FileNotFoundError(f"Video file not found: {video_path}")
     episode = json.loads(script_path.read_text(encoding="utf-8"))
-    publish_at = compute_publish_at_ist()
-    body = build_metadata(episode, publish_at)
+    publish_at = None if public_now else compute_publish_at_ist()
+    body = build_metadata(episode, publish_at, public_now=public_now)
 
     print(f"Upload target: {video_path.name} ({video_path.stat().st_size / (1024*1024):.1f} MB)")
     print(f"Title: {body['snippet']['title']}")
-    print(f"Scheduled release (11:00 AM IST): {publish_at}")
+    print("Visibility: public (immediate)" if public_now else f"Scheduled release (11:00 AM IST): {publish_at}")
 
     if dry_run:
         has_secret = bool(os.environ.get("YT_CLIENT_SECRET_JSON") or CLIENT_SECRET_FILE.exists())
@@ -172,41 +185,54 @@ def upload_video(video_path: Path, script_path: Path, dry_run: bool = False) -> 
     return {"video_id": vid, "publish_at": publish_at, "dry_run": False}
 
 
-def authenticate_and_verify() -> dict[str, Any]:
+def authenticate_and_verify(open_browser: bool = True, expected_channel_id: str | None = None) -> dict[str, Any]:
     """Run local OAuth flow (or validate existing token) and print channel info + secret hints."""
-    creds = load_youtube_credentials()
+    creds = load_youtube_credentials(open_browser=open_browser)
     youtube = build("youtube", "v3", credentials=creds)
     resp = youtube.channels().list(part="snippet,statistics", mine=True).execute()
     items = resp.get("items", [])
     if items:
         ch = items[0]
+        cid = ch.get("id", "")
         title = ch["snippet"]["title"]
         handle = ch["snippet"].get("customUrl", "")
         subs = ch.get("statistics", {}).get("subscriberCount", "?")
-        print(f"Authenticated YouTube channel: {title} ({handle}) | Subscribers: {subs}")
+        print(f"Authenticated YouTube channel: {title} ({handle}) | Channel ID: {cid} | Subscribers: {subs}")
+        if expected_channel_id and cid != expected_channel_id:
+            raise RuntimeError(
+                f"Authenticated channel mismatch: got {cid} ({title} / {handle}), expected {expected_channel_id}."
+            )
     else:
         print("Authenticated successfully (no channel metadata returned).")
+        if expected_channel_id:
+            raise RuntimeError(f"Expected channel ID {expected_channel_id}, but channels.list(mine=True) returned empty.")
     print(f"Token saved at: {TOKEN_FILE}")
     print("Next for GitHub Actions: paste credentials/client_secret.json into YT_CLIENT_SECRET_JSON")
-    print("and credentials/token.json into YT_TOKEN_JSON in your GitHub repository Secrets.")
+    print("and credentials/token.json into YT_TOKEN_JSON (or YOUTUBE_TOKEN_JSON) in your GitHub repository Secrets.")
     return resp
 
 
 def main():
     parser = argparse.ArgumentParser(description="Upload Greyish-wolf Short to YouTube scheduled for 11:00 AM IST")
     parser.add_argument("--auth", action="store_true", help="Authenticate YouTube OAuth and save credentials/token.json")
+    parser.add_argument("--no-browser", action="store_true", help="Do not auto-open OS default browser during OAuth")
+    parser.add_argument("--expected-channel-id", type=str, default=None, help="Verify mine=True matches this channel ID")
     parser.add_argument("--video", type=Path, required=False)
     parser.add_argument("--script", type=Path, default=BASE_DIR / "work" / "episode_script.json")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--public", action="store_true", help="Upload immediately as public instead of scheduling")
     args = parser.parse_args()
 
     if args.auth:
-        authenticate_and_verify()
+        authenticate_and_verify(
+            open_browser=not args.no_browser,
+            expected_channel_id=args.expected_channel_id,
+        )
         return
 
     if not args.video:
         parser.error("--video is required unless --auth is passed")
-    upload_video(args.video, args.script, dry_run=args.dry_run)
+    upload_video(args.video, args.script, dry_run=args.dry_run, public_now=args.public)
 
 
 if __name__ == "__main__":
