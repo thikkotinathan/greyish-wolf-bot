@@ -519,8 +519,9 @@ def _fmt_ass_time(t: float) -> str:
 
 
 def build_ass_captions(meta: dict[str, Any]) -> Path:
-    """Burn-ready bold centered 1-2 word pop-in captions (Montserrat Black / Arial Black style)."""
+    """Burn-ready bold centered 1-2 word pop-in captions inside YouTube Shorts safe zone (1080x1920)."""
     font_name = "Montserrat Black" if (FONTS_DIR / "Montserrat-Black.ttf").exists() else "Arial Black"
+    # Shorts safe zone: clear of top 190px, right 195px icon rail, and bottom 460px title/CTA overlay
     header = f"""[Script Info]
 Title: {meta['title']}
 ScriptType: v4.00+
@@ -530,7 +531,7 @@ WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: ViralPop,{font_name},84,&H00FFFFFF,&H0000FFFF,&H00000000,&H78000000,-1,0,0,0,100,100,0,0,1,9,3,2,60,60,410,1
+Style: ViralPop,{font_name},76,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,9,3,2,90,195,480,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

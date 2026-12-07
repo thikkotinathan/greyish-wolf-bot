@@ -37,10 +37,10 @@ def load_image_cached(path: Path, colorspace: str = "sRGB") -> bpy.types.Image:
 def make_pbr_mat(
     name: str,
     rgba: tuple[float, float, float, float],
-    rough: float = 0.45,
+    rough: float = 0.80,
     metallic: float = 0.0,
     emit_strength: float = 0.0,
-    specular: float = 0.45,
+    specular: float = 0.14,
 ) -> bpy.types.Material:
     if name in _MAT_CACHE and _MAT_CACHE[name].name in bpy.data.materials:
         return _MAT_CACHE[name]
@@ -67,7 +67,7 @@ def make_pbr_mat(
 def make_tex_mat(
     name: str,
     tex_path: Path,
-    rough: float = 0.55,
+    rough: float = 0.82,
     metallic: float = 0.0,
     repeat: tuple[float, float] = (1.0, 1.0),
 ) -> bpy.types.Material:
@@ -82,6 +82,8 @@ def make_tex_mat(
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metallic
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.12
 
     tex_coord = nt.nodes.new("ShaderNodeTexCoord")
     mapping = nt.nodes.new("ShaderNodeMapping")
@@ -269,7 +271,7 @@ def create_roblox_cylindrical_head(
     head_obj = bpy.data.objects.new(f"{name}_HeadMesh", head_mesh)
     bpy.context.collection.objects.link(head_obj)
     head_obj.parent = parent
-    m_skin = make_pbr_mat(f"{name}_Skin", skin_rgba, rough=0.48, specular=0.35)
+    m_skin = make_pbr_mat(f"{name}_Skin", skin_rgba, rough=0.80, specular=0.14)
     head_obj.data.materials.append(m_skin)
 
     # Conforming curved 2D face decal shell on front -Y arc (-48 deg .. +48 deg around -pi/2)
@@ -326,9 +328,9 @@ def create_roblox_cylindrical_head(
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Roughness"].default_value = 0.35
+    bsdf.inputs["Roughness"].default_value = 0.80
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.2
+        bsdf.inputs["Specular IOR Level"].default_value = 0.10
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     mp = nt.nodes.new("ShaderNodeMapping")
@@ -429,10 +431,10 @@ def _add_spiky_hair(
 
 
 def _add_human_hair(name: str, head: bpy.types.Object, hair_style: str, hair_rgba: tuple[float, float, float, float]):
-    m_hair = make_pbr_mat(f"{name}_Hair", hair_rgba, rough=0.52, specular=0.35)
+    m_hair = make_pbr_mat(f"{name}_Hair", hair_rgba, rough=0.84, specular=0.12)
 
     if hair_style == "two_tone_messy":
-        m_blonde = make_pbr_mat(f"{name}_HairBlonde", (0.94, 0.78, 0.34, 1.0), rough=0.50)
+        m_blonde = make_pbr_mat(f"{name}_HairBlonde", (0.94, 0.78, 0.34, 1.0), rough=0.82, specular=0.12)
         _add_spiky_hair(name, head, m_hair, mat_secondary=m_blonde, cover_forehead=True)
 
     elif hair_style == "spiky":
@@ -454,8 +456,8 @@ def _add_human_hair(name: str, head: bpy.types.Object, hair_style: str, hair_rgb
             (-0.26, 0.24, 0.26, 0.25), (0.26, 0.24, 0.26, 0.25), (0, 0.28, 0.34, 0.32),
         ]):
             add_primitive_part(f"{name}_Curl_{k}", "sphere", (px, py, pz), (r * 1.4, r * 1.4, r * 1.4), (0, 0, 0), m_hair, head)
-        m_roll_pink = make_pbr_mat("RollerPink", (0.96, 0.42, 0.66, 1.0), rough=0.45)
-        m_roll_mint = make_pbr_mat("RollerMint", (0.38, 0.88, 0.78, 1.0), rough=0.45)
+        m_roll_pink = make_pbr_mat("RollerPink", (0.96, 0.42, 0.66, 1.0), rough=0.78, specular=0.14)
+        m_roll_mint = make_pbr_mat("RollerMint", (0.38, 0.88, 0.78, 1.0), rough=0.78, specular=0.14)
         for ri, (rx, ry, rz, rrot, rm) in enumerate([
             (-0.18, -0.18, 0.62, (0, 1.35, 0.4), m_roll_pink),
             (0.16, -0.18, 0.63, (0, 1.35, -0.4), m_roll_mint),
@@ -478,15 +480,15 @@ def _add_human_hair(name: str, head: bpy.types.Object, hair_style: str, hair_rgb
 
     elif hair_style == "sun_hat":
         _add_human_hair(name, head, "brown_bob", hair_rgba)
-        m_straw = make_pbr_mat("StrawHat", (0.94, 0.82, 0.54, 1.0), rough=0.65)
-        m_ribbon = make_pbr_mat("HatRibbon", (0.92, 0.32, 0.42, 1.0), rough=0.45)
+        m_straw = make_pbr_mat("StrawHat", (0.94, 0.82, 0.54, 1.0), rough=0.86, specular=0.10)
+        m_ribbon = make_pbr_mat("HatRibbon", (0.92, 0.32, 0.42, 1.0), rough=0.82, specular=0.12)
         add_primitive_part(f"{name}_SunBrim", "cyl", (0, 0, 0.54), (1.35, 1.35, 0.045), (0, 0, 0), m_straw, head, bevel=0.015)
         add_primitive_part(f"{name}_SunBand", "cyl", (0, 0, 0.59), (0.76, 0.76, 0.08), (0, 0, 0), m_ribbon, head)
         add_primitive_part(f"{name}_SunCrown", "cyl", (0, 0, 0.69), (0.72, 0.72, 0.20), (0, 0, 0), m_straw, head, bevel=0.03)
 
     elif hair_style == "cap_hair":
         _add_spiky_hair(name, head, m_hair, cover_forehead=False)
-        m_cap = make_pbr_mat(f"{name}_Cap", (0.16, 0.38, 0.86, 1.0), rough=0.48)
+        m_cap = make_pbr_mat(f"{name}_Cap", (0.16, 0.38, 0.86, 1.0), rough=0.82, specular=0.12)
         add_primitive_part(f"{name}_CapDome", "sphere", (0, 0.01, 0.52), (0.74, 0.76, 0.40), (0, 0, 0), m_cap, head)
         add_primitive_part(f"{name}_CapVisor", "cube", (0, -0.40, 0.50), (0.58, 0.34, 0.045), (0.12, 0, 0), m_cap, head, bevel=0.02)
 
@@ -547,10 +549,10 @@ def build_greyish_wolf(name: str = "GreyishWolf", scale: float = 1.0) -> dict:
 
     root, pelvis, torso, head, arm_l, arm_r, leg_l, leg_r = _assemble_rig_skeleton(name, scale)
 
-    m_torso = make_tex_mat(f"{name}_JacketTorso", TEX_DIR / "gw_torso.png", rough=0.52)
-    m_arm_l = make_tex_mat(f"{name}_JacketArmL", TEX_DIR / "gw_arm_left.png", rough=0.52)
-    m_arm_r = make_tex_mat(f"{name}_JacketArmR", TEX_DIR / "gw_arm_right.png", rough=0.52)
-    m_leg = make_tex_mat(f"{name}_PlaidShortsLegs", TEX_DIR / "gw_leg.png", rough=0.56)
+    m_torso = make_tex_mat(f"{name}_JacketTorso", TEX_DIR / "gw_torso.png", rough=0.82)
+    m_arm_l = make_tex_mat(f"{name}_JacketArmL", TEX_DIR / "gw_arm_left.png", rough=0.82)
+    m_arm_r = make_tex_mat(f"{name}_JacketArmR", TEX_DIR / "gw_arm_right.png", rough=0.82)
+    m_leg = make_tex_mat(f"{name}_PlaidShortsLegs", TEX_DIR / "gw_leg.png", rough=0.84)
 
     # Beveled blocky Roblox torso, arms, legs
     create_uv_box(f"{name}_TorsoMesh", (0.84, 0.44, 0.88), (0, 0, 0.44), m_torso, torso, bevel=0.036, atlas_3x2=True)
@@ -563,19 +565,19 @@ def build_greyish_wolf(name: str = "GreyishWolf", scale: float = 1.0) -> dict:
     _, face_mapping = create_roblox_cylindrical_head(name, skin_rgba, head, face_meta)
 
     # 1) Thick black ribbed neck gaiter/scarf wrapped snugly around lower chin/neck
-    m_gaiter = make_pbr_mat(f"{name}_Gaiter", (0.045, 0.048, 0.06, 1.0), rough=0.78, specular=0.2)
+    m_gaiter = make_pbr_mat(f"{name}_Gaiter", (0.055, 0.058, 0.072, 1.0), rough=0.88, specular=0.10)
     add_primitive_part(f"{name}_GaiterBase", "cyl", (0, 0, 0.055), (0.71, 0.71, 0.16), (0, 0, 0), m_gaiter, head, bevel=0.02)
     for ri, rz in enumerate([0.00, 0.038, 0.076, 0.114]):
         add_primitive_part(f"{name}_GaiterRib_{ri}", "torus", (0, 0, rz), (0.71, 0.71, 0.45), (0, 0, 0), m_gaiter, head)
 
     # 2) Messy layered jet-black spiky hair covering forehead/brows
-    m_jet_hair = make_pbr_mat(f"{name}_JetHair", (0.025, 0.027, 0.035, 1.0), rough=0.48, specular=0.42)
+    m_jet_hair = make_pbr_mat(f"{name}_JetHair", (0.03, 0.032, 0.04, 1.0), rough=0.84, specular=0.12)
     _add_spiky_hair(name, head, m_jet_hair, cover_forehead=True)
 
-    # 3) Silver-rimmed aviator/ski goggles resting snugly on top of front hair
-    m_silver = make_pbr_mat(f"{name}_SilverMetal", (0.74, 0.78, 0.84, 1.0), rough=0.24, metallic=0.88)
-    m_lens = make_pbr_mat(f"{name}_GoggleLens", (0.03, 0.045, 0.08, 1.0), rough=0.06, metallic=0.25, specular=0.85)
-    m_strap = make_pbr_mat(f"{name}_GoggleStrap", (0.05, 0.05, 0.07, 1.0), rough=0.75)
+    # 3) Silver-rimmed aviator/ski goggles resting snugly on top of front hair (clean non-glare Roblox matte-satin)
+    m_silver = make_pbr_mat(f"{name}_SilverMetal", (0.64, 0.67, 0.72, 1.0), rough=0.55, metallic=0.25, specular=0.25)
+    m_lens = make_pbr_mat(f"{name}_GoggleLens", (0.05, 0.06, 0.09, 1.0), rough=0.45, metallic=0.0, specular=0.22)
+    m_strap = make_pbr_mat(f"{name}_GoggleStrap", (0.05, 0.05, 0.07, 1.0), rough=0.86, specular=0.10)
 
     goggles = bpy.data.objects.new(f"{name}_Goggles", None)
     bpy.context.collection.objects.link(goggles)
@@ -748,10 +750,10 @@ def build_human_npc(name: str, preset: str = "townsperson", overrides: dict | No
     skin_rgba = tuple(cfg["skin_rgba"])
     root, pelvis, torso, head, arm_l, arm_r, leg_l, leg_r = _assemble_rig_skeleton(name, cfg.get("scale", 1.0))
 
-    m_skin = make_pbr_mat(f"{name}_Skin", skin_rgba, rough=0.48, specular=0.35)
-    m_torso = make_tex_mat(f"{name}_TorsoMat", TEX_DIR / cfg["torso"], rough=0.55)
-    m_leg = make_tex_mat(f"{name}_LegMat", TEX_DIR / cfg["leg"], rough=0.58)
-    m_arm = m_skin if cfg["arm"] == "skin" else make_tex_mat(f"{name}_ArmMat", TEX_DIR / cfg["arm"], rough=0.55)
+    m_skin = make_pbr_mat(f"{name}_Skin", skin_rgba, rough=0.80, specular=0.14)
+    m_torso = make_tex_mat(f"{name}_TorsoMat", TEX_DIR / cfg["torso"], rough=0.82)
+    m_leg = make_tex_mat(f"{name}_LegMat", TEX_DIR / cfg["leg"], rough=0.84)
+    m_arm = m_skin if cfg["arm"] == "skin" else make_tex_mat(f"{name}_ArmMat", TEX_DIR / cfg["arm"], rough=0.82)
 
     create_uv_box(
         f"{name}_TorsoMesh",
@@ -778,8 +780,8 @@ def build_human_npc(name: str, preset: str = "townsperson", overrides: dict | No
     _add_human_hair(name, head, cfg["hair_style"], tuple(cfg["hair_rgba"]))
 
     if cfg.get("hat") == "tophat":
-        m_hat = make_pbr_mat("TopHatBlack", (0.08, 0.08, 0.10, 1.0), rough=0.35)
-        m_band = make_pbr_mat("TopHatGold", (0.96, 0.76, 0.16, 1.0), rough=0.25, metallic=0.85)
+        m_hat = make_pbr_mat("TopHatBlack", (0.08, 0.08, 0.10, 1.0), rough=0.82, specular=0.12)
+        m_band = make_pbr_mat("TopHatGold", (0.96, 0.76, 0.16, 1.0), rough=0.68, metallic=0.15, specular=0.18)
         add_primitive_part(f"{name}_HatBrim", "cyl", (0, 0, 0.62), (0.96, 0.96, 0.06), (0, 0, 0), m_hat, head, bevel=0.01)
         add_primitive_part(f"{name}_HatBand", "cyl", (0, 0, 0.69), (0.64, 0.64, 0.09), (0, 0, 0), m_band, head)
         add_primitive_part(f"{name}_HatTop", "cyl", (0, 0, 0.88), (0.62, 0.62, 0.34), (0, 0, 0), m_hat, head, bevel=0.02)

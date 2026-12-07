@@ -87,7 +87,7 @@ jobs:
 
       - name: Verify headless Blender & Mesa OpenGL
         run: |
-          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+          xvfb-run --auto-servernum --server-args="-screen 0 1080x1920x24" \
             ./blender-app/blender -b --gpu-backend opengl --version
 
       - name: Run 60 FPS Greyish-wolf production & upload pipeline
@@ -103,7 +103,7 @@ jobs:
             EXTRA_FLAGS="--skip-upload --log-history"
           fi
           ENGINE="${{ inputs.engine || 'eevee' }}"
-          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+          xvfb-run --auto-servernum --server-args="-screen 0 1080x1920x24" \
             python run_pipeline.py \
               --engine "$ENGINE" \
               --gpu-backend opengl \

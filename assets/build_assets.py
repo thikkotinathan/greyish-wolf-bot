@@ -38,12 +38,14 @@ def save_greyish_wolf_asset():
 
 
 def render_character_preview():
-    """Render close-up of Greyish-wolf (front + 3/4 left showing '7') & human cast check."""
+    """Render 9:16 vertical close-up of Greyish-wolf & human cast check (1080x1920, 60 FPS)."""
     clear_scene()
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x = 1280
-    scene.render.resolution_y = 720
+    scene.render.resolution_x = 1080
+    scene.render.resolution_y = 1920
+    scene.render.resolution_percentage = 100
+    scene.render.fps = 60
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = -0.45
 
@@ -81,14 +83,15 @@ def render_character_preview():
     maya["root"].rotation_euler = (0, 0, math.radians(22))
     set_face_expression(maya, 0, "happy_grin")
 
-    # Light ground plane
+    # Light ground plane & 9:16 vertical camera centered on Greyish-wolf
     bpy.ops.mesh.primitive_plane_add(size=20, location=(0, 0, 0))
     cam_d = bpy.data.cameras.new("PreviewCam")
-    cam_d.lens = 34.0
+    cam_d.sensor_fit = "HORIZONTAL"
+    cam_d.lens = 24.0
     cam_o = bpy.data.objects.new("PreviewCam", cam_d)
     bpy.context.collection.objects.link(cam_o)
-    cam_o.location = (0.0, -5.8, 1.95)
-    cam_o.rotation_euler = (Vector((0.0, 0.1, 1.35)) - cam_o.location).to_track_quat("-Z", "Y").to_euler()
+    cam_o.location = (-0.35, -5.8, 1.85)
+    cam_o.rotation_euler = (Vector((-0.35, 0.1, 1.35)) - cam_o.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam_o
 
     out_img = ASSETS_DIR / "preview_cast_check.jpg"

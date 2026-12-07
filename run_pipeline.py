@@ -61,6 +61,8 @@ def run_blender_render(
     benchmark: bool,
     samples: int | None,
     gpu_backend: str | None,
+    revise_shots: str | None = None,
+    patch_changed: bool = False,
 ):
     script_py = str(BASE_DIR / "blender_director.py")
     base_cmd = [blender_bin, "-b"]
@@ -78,10 +80,19 @@ def run_blender_render(
         subprocess.run(base_cmd + ["--benchmark"], check=True)
         return
 
+    # Scene-level V1 -> V2 patch modes preserve untouched frames in work/tmp_frames
+    if revise_shots:
+        subprocess.run(base_cmd + ["--shots", revise_shots], check=True)
+        return
+
+    if patch_changed:
+        subprocess.run(base_cmd + ["--patch-changed"], check=True)
+        return
+
     timeline = json.loads((WORK_DIR / "timeline.json").read_text(encoding="utf-8"))
     total_frames = int(timeline["total_frames"])
 
-    # Clean old tmp_frames before full render
+    # Clean old tmp_frames before full V1 render
     frames_dir = WORK_DIR / "tmp_frames"
     if frames_dir.exists():
         shutil.rmtree(frames_dir)
@@ -138,11 +149,14 @@ def run_blender_render(
         raise RuntimeError("One or more parallel Blender render workers failed.")
 
 
-def mux_and_burn_captions(ffmpeg_bin: str, episode: dict, timeline: dict) -> Path:
+def mux_and_burn_captions(ffmpeg_bin: str, episode: dict, timeline: dict, version_tag: str | None = None) -> Path:
     EPISODES_DIR.mkdir(parents=True, exist_ok=True)
+    if float(timeline.get("fps", 0)) != 60.0:
+        raise ValueError(f"Format lock violation: expected 60.0 fps, got {timeline.get('fps')}")
     ep_num = int(episode["episode_number"])
     slug = slugify(episode["title"].replace("#Shorts", ""))
-    out_mp4 = EPISODES_DIR / f"ep_{ep_num:04d}_{slug}.mp4"
+    suffix = f"_{version_tag}" if version_tag else ""
+    out_mp4 = EPISODES_DIR / f"ep_{ep_num:04d}_{slug}{suffix}.mp4"
     dur = float(timeline["total_duration"])
 
     # Run inside WORK_DIR with relative paths so ASS drive-letter colons never break on Windows or Linux
@@ -201,55 +215,74 @@ def cleanup_temp():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Greyish-wolf (@dreamworldstales) Daily Production Pipeline")
+    parser = argparse.ArgumentParser(description="Greyish-wolf (@dreamworldstales) Daily 9:16 60 FPS Pipeline")
     parser.add_argument("--engine", choices=["auto", "cycles", "eevee"], default="auto")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--samples", type=int, default=None)
     parser.add_argument("--gpu-backend", type=str, default=None, help="Optional Blender --gpu-backend (e.g. opengl)")
     parser.add_argument("--preview", action="store_true", help="Render 6 preview frames across sets and exit")
     parser.add_argument("--benchmark", action="store_true", help="Run 10-frame render speed benchmark and exit")
+    parser.add_argument("--revise-shots", type=str, default=None, help="Re-render only comma-separated shots (e.g. 03,07) for V1->V2")
+    parser.add_argument("--patch-changed", action="store_true", help="Re-render only shots changed vs work/shot_manifest.json")
+    parser.add_argument("--reassemble-only", action="store_true", help="Skip Blender and re-mux existing frames with captions/audio")
+    parser.add_argument("--rebuild-audio", action="store_true", help="Regenerate TTS/audio/captions during a V1->V2 revision")
+    parser.add_argument("--version", type=str, default=None, help="Optional output tag (e.g. v2)")
     parser.add_argument("--skip-upload", action="store_true", help="Build full MP4 without uploading to YouTube")
     parser.add_argument("--dry-run-upload", action="store_true", help="Validate YouTube upload payload without uploading")
     parser.add_argument("--keep-temp", action="store_true", help="Do not delete tmp_frames/tmp_audio after mux")
     parser.add_argument("--log-history", action="store_true", help="Log episode to episodes/history.json even when --skip-upload")
     args = parser.parse_args()
 
+    is_revision = bool(args.revise_shots or args.patch_changed or args.reassemble_only)
     t0 = time.time()
     blender_bin = find_blender()
     ffmpeg_bin = find_ffmpeg()
     print(f"Toolchain -> Blender: {blender_bin} | FFmpeg: {ffmpeg_bin}")
 
-    episode = generate_episode(WORK_DIR / "episode_script.json")
-    run_audio_and_captions(WORK_DIR / "episode_script.json")
+    script_path = WORK_DIR / "episode_script.json"
+    if is_revision and script_path.exists():
+        episode = json.loads(script_path.read_text(encoding="utf-8"))
+        print(f"Revision mode -> reusing {script_path.name} (Episode #{episode['episode_number']})")
+    else:
+        episode = generate_episode(script_path)
+
+    if not is_revision or args.rebuild_audio or not (WORK_DIR / "timeline.json").exists():
+        run_audio_and_captions(script_path)
+
     timeline = json.loads((WORK_DIR / "timeline.json").read_text(encoding="utf-8"))
 
-    run_blender_render(
-        blender_bin=blender_bin,
-        engine=args.engine,
-        workers=args.workers,
-        preview=args.preview,
-        benchmark=args.benchmark,
-        samples=args.samples,
-        gpu_backend=args.gpu_backend,
-    )
+    if not args.reassemble_only:
+        run_blender_render(
+            blender_bin=blender_bin,
+            engine=args.engine,
+            workers=args.workers,
+            preview=args.preview,
+            benchmark=args.benchmark,
+            samples=args.samples,
+            gpu_backend=args.gpu_backend,
+            revise_shots=args.revise_shots,
+            patch_changed=args.patch_changed,
+        )
 
     if args.preview or args.benchmark:
         print(f"Pipeline partial run finished in {time.time() - t0:.1f}s")
         return
 
-    out_mp4 = mux_and_burn_captions(ffmpeg_bin, episode, timeline)
+    version_tag = args.version or ("v2" if is_revision else None)
+    out_mp4 = mux_and_burn_captions(ffmpeg_bin, episode, timeline, version_tag=version_tag)
 
     vid_id = None
     pub_at = None
     if not args.skip_upload:
-        res = upload_video(out_mp4, WORK_DIR / "episode_script.json", dry_run=args.dry_run_upload)
+        res = upload_video(out_mp4, script_path, dry_run=args.dry_run_upload)
         vid_id = res.get("video_id")
         pub_at = res.get("publish_at")
 
     if (not args.skip_upload and not args.dry_run_upload) or args.log_history:
-        commit_episode_to_history(WORK_DIR / "episode_script.json", youtube_video_id=vid_id, publish_at=pub_at)
+        commit_episode_to_history(script_path, youtube_video_id=vid_id, publish_at=pub_at)
 
-    if not args.keep_temp:
+    # Preserve frame cache during revisions or when --keep-temp is passed
+    if not args.keep_temp and not is_revision:
         cleanup_temp()
 
     print(f"ALL DONE in {(time.time() - t0) / 60.0:.2f} minutes -> {out_mp4}")

@@ -1,0 +1,84 @@
+{
+  "profile_name": "GreyishWolf_Shorts_9x16_60FPS",
+  "aspect_ratio": "9:16",
+  "resolution": [1080, 1920],
+  "fps": 60,
+  "safe_zone_px": {
+    "top": 190,
+    "bottom": 460,
+    "left": 75,
+    "right": 195
+  },
+  "promoted_scene_templates": {
+    "kitchen_hook_centered": {
+      "set": "kitchen",
+      "cam": "wide_establish",
+      "focus": "gw",
+      "gw_action": "idle_look",
+      "gw_expr": ["neutral", "wide_eyed_shock"],
+      "mood": "curious",
+      "sfx": "whoosh",
+      "notes": "Poster-grade Frame 0 establishing Greyish-wolf centered with Mom & Dad behind."
+    },
+    "kitchen_reaction_closeup": {
+      "set": "kitchen",
+      "cam": "closeup_face",
+      "focus": "mom",
+      "gw_action": "nod",
+      "gw_expr": ["happy_grin", "neutral"],
+      "mood": "happy",
+      "sfx": "pop",
+      "notes": "Clean 2.25m front-vector reaction shot with zero foreground occlusion."
+    },
+    "hallway_locker_urgency": {
+      "set": "school_hallway",
+      "cam": "closeup_face",
+      "focus": "liam",
+      "gw_action": "recoil",
+      "gw_expr": ["wide_eyed_shock", "scared_side_glance"],
+      "mood": "tense",
+      "sfx": "gasp",
+      "notes": "Urgent locker confrontation showcasing dynamic 2D Roblox decal expressions."
+    },
+    "plaza_tower_reveal": {
+      "set": "town_square",
+      "cam": "low_angle_hero",
+      "focus": "mayor",
+      "gw_action": "point_up",
+      "gw_expr": ["wide_eyed_shock", "angry_furrowed"],
+      "mood": "reveal",
+      "sfx": "alarm",
+      "notes": "Hero upward angle framing Mayor & Clock Tower with 24->28.5mm beat zoom."
+    },
+    "plaza_chase_sprint": {
+      "set": "town_square",
+      "cam": "chase_follow",
+      "focus": "gw",
+      "gw_action": "sprint_forward",
+      "gw_expr": ["angry_furrowed", "panicked_scream"],
+      "mood": "chase",
+      "sfx": "footsteps",
+      "notes": "60 FPS high-energy forward stride across cobblestone plaza."
+    },
+    "plaza_climax_spark": {
+      "set": "town_square",
+      "cam": "over_shoulder",
+      "focus": "gw",
+      "gw_action": "yank",
+      "gw_expr": ["angry_furrowed", "smirk"],
+      "mood": "triumph",
+      "sfx": "spark",
+      "notes": "Center-left safe-zone action beat triggering gold climax spark particles."
+    },
+    "kitchen_punchline_button": {
+      "set": "kitchen",
+      "cam": "closeup_face",
+      "focus": "gw",
+      "gw_action": "shrug",
+      "gw_expr": ["smirk", "happy_grin"],
+      "mood": "triumph",
+      "sfx": "pop_ding",
+      "notes": "Closing comedic twist closeup synced to chime stinger."
+    }
+  }
+}

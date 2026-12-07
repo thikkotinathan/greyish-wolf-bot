@@ -1,7 +1,8 @@
-"""Headless GPU/CPU Blender 4.x/5.x 60 FPS Roblox 3D Director for Greyish-wolf (@dreamworldstales)."""
+"""Headless GPU/CPU Blender 4.x/5.x 9:16 60 FPS Roblox 3D Director with Scene-Level V1->V2 Revision."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import sys
@@ -10,6 +11,17 @@ from pathlib import Path
 
 import bpy
 from mathutils import Euler, Vector
+
+# Permanently locked to 9:16 Vertical YouTube Shorts (1080x1920 @ 60 FPS)
+RENDER_WIDTH = 1080
+RENDER_HEIGHT = 1920
+RENDER_FPS = 60
+SHORTS_SAFE_ZONE = {
+    "top_px": 190,     # Top status/search bar
+    "bottom_px": 460,  # Bottom channel/title/progress overlay (captions sit above y=1460)
+    "right_px": 195,   # Right-side like/comment/share/remix icons
+    "left_px": 75,
+}
 
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
@@ -189,10 +201,10 @@ def setup_bloom_compositor():
 
 def configure_render_engine(engine_arg: str = "auto", samples_override: int | None = None) -> str:
     scene = bpy.context.scene
-    scene.render.resolution_x = 1080
-    scene.render.resolution_y = 1920
+    scene.render.resolution_x = RENDER_WIDTH
+    scene.render.resolution_y = RENDER_HEIGHT
     scene.render.resolution_percentage = 100
-    scene.render.fps = 60
+    scene.render.fps = RENDER_FPS
     scene.render.use_motion_blur = False
 
     has_gpu, gpu_backend, gpu_name = detect_gpu_cycles()
@@ -579,7 +591,7 @@ def build_and_animate(timeline: dict):
         for k in ("root", "torso", "head", "arm_l", "arm_r", "leg_l", "leg_r"):
             _apply_bezier_auto_clamped(rig[k])
 
-    # Dynamic 60 FPS Camera Cuts across sets (Bezier glide inside shot, crisp hard cut between shots!)
+    # Dynamic 9:16 60 FPS Camera Cuts locked to YouTube Shorts Safe Zone (centered on Greyish-wolf)
     bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
     for s_idx, s in enumerate(shots):
         f0 = int(s["frame_start"])
@@ -592,82 +604,96 @@ def build_and_animate(timeline: dict):
         if focus_id not in slots:
             focus_id = "gw"
         fx, fy, fz, frot = slots[focus_id]
-        target = Vector((ox + fx, oy + fy, oz + fz + 1.48))
+        target = Vector((ox + fx, oy + fy, oz + fz + 1.40))
 
         gx, gy, gz, grot = slots["gw"]
-        gw_target = Vector((ox + gx, oy + gy, oz + gz + 1.55))
+        gw_target = Vector((ox + gx, oy + gy, oz + gz + 1.44))
         is_indoor = set_name in ("kitchen", "school_hallway")
 
         cam_preset = s.get("cam", "push_in")
+        mood = s.get("mood", "curious")
+        lens0, lens1 = 24.0, 24.0
+
         if cam_preset == "wide_establish":
+            center_t = gw_target.lerp(target, 0.35)
             if is_indoor:
-                l0 = Vector((ox - 0.85, oy - 5.1, oz + 2.15))
-                l1 = Vector((ox + 0.55, oy - 4.2, oz + 1.95))
+                l0 = Vector((ox - 0.55, oy - 5.1, oz + 2.05))
+                l1 = Vector((ox + 0.35, oy - 4.3, oz + 1.92))
             else:
-                l0 = Vector((ox - 1.8, oy - 7.8, oz + 3.1))
-                l1 = Vector((ox + 0.8, oy - 6.4, oz + 2.6))
-            lk0, lk1 = target + Vector((0, 0, 0.15)), target
+                l0 = Vector((ox - 1.2, oy - 7.6, oz + 2.85))
+                l1 = Vector((ox + 0.5, oy - 6.3, oz + 2.45))
+            lk0, lk1 = center_t + Vector((0, 0, 0.12)), center_t
         elif cam_preset == "closeup_face":
-            # Place camera cleanly in front of focused character so nobody stands in between
             fwd = Vector((math.sin(frot), -math.cos(frot), 0.0))
             side = Vector((math.cos(frot), math.sin(frot), 0.0))
-            t_face = target + Vector((0, 0, 0.45))
-            l0 = t_face + fwd * 2.45 - side * 0.40 + Vector((0, 0, 0.12))
-            l1 = t_face + fwd * 2.05 + side * 0.25 + Vector((0, 0, 0.06))
+            t_face = target + Vector((0, 0, 0.44))
+            l0 = t_face + fwd * 2.55 - side * 0.25 + Vector((0, 0, 0.10))
+            l1 = t_face + fwd * 2.25 + side * 0.15 + Vector((0, 0, 0.05))
             lk0, lk1 = t_face, t_face
+            if mood in ("reveal", "panic"):
+                lens0, lens1 = 24.0, 28.5
         elif cam_preset == "over_shoulder":
-            mid = gw_target.lerp(target, 0.45) + Vector((0, 0, 0.12))
-            l0 = gw_target + Vector((-1.65, -2.65, 0.55))
-            l1 = gw_target + Vector((-1.25, -2.25, 0.45))
+            mid = gw_target.lerp(target, 0.52) + Vector((0.10, 0, 0.08))
+            l0 = gw_target + Vector((-1.45, -2.95, 0.48))
+            l1 = gw_target + Vector((-1.10, -2.55, 0.42))
             lk0, lk1 = mid, mid
         elif cam_preset == "low_angle_hero":
-            l0 = target + Vector((-1.8, -4.4, -0.75))
-            l1 = target + Vector((1.2, -3.6, -0.55))
-            lk0, lk1 = target + Vector((0, 0, 0.65)), target + Vector((0, 0, 0.85))
+            l0 = target + Vector((-1.4, -4.4, -0.65))
+            l1 = target + Vector((0.9, -3.7, -0.45))
+            lk0, lk1 = target + Vector((0, 0, 0.55)), target + Vector((0, 0, 0.72))
+            if mood in ("reveal", "panic"):
+                lens0, lens1 = 24.0, 28.5
         elif cam_preset == "orbit_left":
-            l0 = target + Vector((-3.6, -4.2, 0.8))
-            l1 = target + Vector((-0.8, -5.2, 0.6))
+            l0 = target + Vector((-3.1, -4.4, 0.75))
+            l1 = target + Vector((-0.6, -5.2, 0.58))
             lk0, lk1 = target, target
         elif cam_preset == "chase_follow":
-            l0 = gw_target + Vector((-2.2, -4.6, 0.9))
-            l1 = gw_target + Vector((1.6, -2.2, 0.7))
-            lk0, lk1 = gw_target, gw_target + Vector((0, 1.4, 0.1))
+            l0 = gw_target + Vector((-1.6, -4.6, 0.85))
+            l1 = gw_target + Vector((1.1, -2.4, 0.68))
+            lk0, lk1 = gw_target, gw_target + Vector((0, 1.3, 0.1))
         else:  # push_in
-            dist_y = -3.9 if is_indoor else -4.6
-            l0 = target + Vector((-0.75, dist_y, 0.48))
-            l1 = target + Vector((-0.15, dist_y + 1.0, 0.32))
+            dist_y = -4.0 if is_indoor else -4.6
+            l0 = target + Vector((-0.60, dist_y, 0.45))
+            l1 = target + Vector((-0.12, dist_y + 0.95, 0.30))
             lk0, lk1 = target, target
+            if mood in ("reveal", "panic"):
+                lens0, lens1 = 24.0, 27.5
 
         cam_obj.location = l0
         cam_obj.rotation_euler = (lk0 - l0).to_track_quat("-Z", "Y").to_euler()
         cam_obj.keyframe_insert("location", frame=f0)
         cam_obj.keyframe_insert("rotation_euler", frame=f0)
+        cam_data.lens = lens0
+        cam_data.keyframe_insert("lens", frame=f0)
 
-        # Hold end of previous cut cleanly at f1 - 1 so hard cut snaps on exact boundary frame
         cam_obj.location = l1
         cam_obj.rotation_euler = (lk1 - l1).to_track_quat("-Z", "Y").to_euler()
         cam_obj.keyframe_insert("location", frame=f1 - 1)
         cam_obj.keyframe_insert("rotation_euler", frame=f1 - 1)
+        cam_data.lens = lens1
+        cam_data.keyframe_insert("lens", frame=f1 - 1)
 
     bpy.context.preferences.edit.keyframe_new_interpolation_type = prev_interp
 
-    # Smooth BEZIER AUTO_CLAMPED handles inside each camera cut while keeping cut jumps crisp
-    if cam_obj.animation_data and cam_obj.animation_data.action:
-        try:
-            import bpy_extras.anim_utils as anim_utils
+    for anim_owner in (cam_obj, cam_data):
+        if anim_owner.animation_data and anim_owner.animation_data.action:
+            try:
+                import bpy_extras.anim_utils as anim_utils
 
-            cb = anim_utils.action_get_channelbag_for_slot(cam_obj.animation_data.action, cam_obj.animation_data.action_slot)
-            if cb:
-                for fc in cb.fcurves:
-                    for idx_kp, kp in enumerate(fc.keyframe_points):
-                        if idx_kp % 2 == 0:
-                            kp.interpolation = "BEZIER"
-                            kp.handle_left_type = "AUTO_CLAMPED"
-                            kp.handle_right_type = "AUTO_CLAMPED"
-                        else:
-                            kp.interpolation = "CONSTANT"
-        except Exception:
-            pass
+                cb = anim_utils.action_get_channelbag_for_slot(
+                    anim_owner.animation_data.action, anim_owner.animation_data.action_slot
+                )
+                if cb:
+                    for fc in cb.fcurves:
+                        for idx_kp, kp in enumerate(fc.keyframe_points):
+                            if idx_kp % 2 == 0:
+                                kp.interpolation = "BEZIER"
+                                kp.handle_left_type = "AUTO_CLAMPED"
+                                kp.handle_right_type = "AUTO_CLAMPED"
+                            else:
+                                kp.interpolation = "CONSTANT"
+            except Exception:
+                pass
 
 
 def run_benchmark(scene: bpy.types.Scene, engine_used: str, total_frames: int, frames_dir: Path, engine_arg: str = "auto") -> tuple[str, int]:
@@ -724,6 +750,61 @@ def run_benchmark(scene: bpy.types.Scene, engine_used: str, total_frames: int, f
         return engine_used, cur_s
 
 
+def shot_signature(shot: dict) -> str:
+    """Compute stable hash for a shot's visual/animation parameters to support V1->V2 patching."""
+    keys = (
+        "id", "set", "mood", "cam", "sfx", "gw_expr", "gw_action",
+        "focus", "num_gw", "num_color", "num_other", "frame_start", "frame_end",
+    )
+    payload = {k: shot.get(k) for k in keys}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def write_shot_manifest(manifest_path: Path, timeline: dict, rendered_shot_ids: set[str] | None = None):
+    existing = {}
+    if manifest_path.exists():
+        try:
+            existing = json.loads(manifest_path.read_text(encoding="utf-8")).get("shots", {})
+        except Exception:
+            existing = {}
+
+    shots_map = {}
+    for s in timeline["shots"]:
+        sid = s["id"]
+        sig = shot_signature(s)
+        prev = existing.get(sid, {})
+        version = prev.get("version", 1)
+        if rendered_shot_ids is not None and sid in rendered_shot_ids and prev.get("signature") and prev.get("signature") != sig:
+            version = int(version) + 1
+        shots_map[sid] = {
+            "signature": sig,
+            "frame_start": int(s["frame_start"]),
+            "frame_end": int(s["frame_end"]),
+            "set": s["set"],
+            "cam": s.get("cam"),
+            "version": version,
+        }
+    manifest_path.write_text(
+        json.dumps({"resolution": f"{RENDER_WIDTH}x{RENDER_HEIGHT}", "fps": RENDER_FPS, "shots": shots_map}, indent=2),
+        encoding="utf-8",
+    )
+
+
+def find_changed_shots(manifest_path: Path, timeline: dict, frames_dir: Path) -> list[str]:
+    if not manifest_path.exists():
+        return [s["id"] for s in timeline["shots"]]
+    prev = json.loads(manifest_path.read_text(encoding="utf-8")).get("shots", {})
+    changed = []
+    for s in timeline["shots"]:
+        sid = s["id"]
+        sig = shot_signature(s)
+        f0, f1 = int(s["frame_start"]), int(s["frame_end"])
+        missing_frame = any(not (frames_dir / f"frame_{fr:04d}.jpg").exists() for fr in range(f0, f1))
+        if prev.get(sid, {}).get("signature") != sig or missing_frame:
+            changed.append(sid)
+    return changed
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 
@@ -736,6 +817,7 @@ def main():
 
     timeline_path = Path(get_opt("--timeline", str(WORK_DIR / "timeline.json")))
     frames_dir = Path(get_opt("--frames-dir", str(WORK_DIR / "tmp_frames")))
+    manifest_path = Path(get_opt("--manifest", str(WORK_DIR / "shot_manifest.json")))
     engine_arg = get_opt("--engine", "auto")
     samples_arg = get_opt("--samples", None)
     samples_override = int(samples_arg) if samples_arg is not None else None
@@ -747,12 +829,12 @@ def main():
 
     total_frames = int(timeline["total_frames"])
     shots = timeline["shots"]
+    shots_by_id = {s["id"]: s for s in shots}
 
     if "--preview" in argv:
         frames_dir.mkdir(parents=True, exist_ok=True)
         scene.render.image_settings.file_format = "JPEG"
         scene.render.image_settings.quality = 92
-        # Pick 5 visually diverse frames across Kitchen, School Hallway, and Town Square!
         picks = [0, 3, 5, 10, 14, len(shots) - 1]
         test_frames = []
         for pi in picks:
@@ -775,6 +857,44 @@ def main():
     if "--calibrate" in argv:
         run_benchmark(scene, engine_used, total_frames, frames_dir, engine_arg)
 
+    # Scene-level V1 -> V2 patch modes: --shots 03,07 OR --patch-changed
+    target_shot_ids: list[str] = []
+    shots_arg = get_opt("--shots", None)
+    if shots_arg:
+        for raw_id in shots_arg.split(","):
+            tok = raw_id.strip()
+            if not tok:
+                continue
+            sid = f"{int(tok):02d}" if tok.isdigit() else tok
+            if sid not in shots_by_id:
+                raise ValueError(f"Unknown shot id '{tok}' (valid: {list(shots_by_id.keys())})")
+            target_shot_ids.append(sid)
+    elif "--patch-changed" in argv:
+        target_shot_ids = find_changed_shots(manifest_path, timeline, frames_dir)
+        if not target_shot_ids:
+            print("PATCH_CHANGED: All shots match shot_manifest.json with existing frames; 0 frames to re-render.")
+            return
+
+    if target_shot_ids:
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        scene.render.image_settings.file_format = "JPEG"
+        scene.render.image_settings.quality = 92
+        t0 = time.time()
+        rendered_frames = 0
+        for sid in target_shot_ids:
+            sh = shots_by_id[sid]
+            f0 = int(sh["frame_start"])
+            f1 = int(sh["frame_end"])
+            print(f"PATCH_SHOT {sid} ({sh['set']}, frames [{f0}..{f1 - 1}])")
+            scene.frame_start = f0
+            scene.frame_end = max(f0, f1 - 1)
+            scene.render.filepath = str(frames_dir / "frame_")
+            bpy.ops.render.render(animation=True)
+            rendered_frames += max(0, f1 - f0)
+        write_shot_manifest(manifest_path, timeline, set(target_shot_ids))
+        print(f"PATCH_DONE: {len(target_shot_ids)} shots ({rendered_frames} frames) in {time.time() - t0:.1f}s")
+        return
+
     s_idx = int(get_opt("--start", "0"))
     e_idx = int(get_opt("--end", str(total_frames - 1)))
 
@@ -786,6 +906,7 @@ def main():
     scene.render.filepath = str(frames_dir / "frame_")
     t0 = time.time()
     bpy.ops.render.render(animation=True)
+    write_shot_manifest(manifest_path, timeline, set(shots_by_id.keys()))
     print(f"RENDER_RANGE_DONE [{s_idx}..{e_idx}] in {time.time() - t0:.1f}s")
 
 
