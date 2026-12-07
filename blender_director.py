@@ -51,9 +51,9 @@ SET_OFFSETS = {
 # Staged (x_rel, y_rel, z_rel, rot_z) per character role inside each set
 SET_SLOTS = {
     "kitchen": {
-        "gw": (-0.65, -0.55, 0.0, 0.18),
-        "mom": (0.35, 2.10, 0.0, -0.20),
-        "dad": (-1.75, 1.45, 0.0, 0.35),
+        "gw": (-0.45, -0.55, 0.0, 0.14),
+        "mom": (0.95, 1.95, 0.0, -0.25),
+        "dad": (-2.05, 1.55, 0.0, 0.28),
         "liam": (-2.4, -0.5, 0.0, 0.65),
         "maya": (2.2, -0.8, 0.0, -0.60),
         "teacher": (0.2, 2.2, 0.0, 0.0),
@@ -75,7 +75,7 @@ SET_SLOTS = {
     "town_square": {
         "gw": (-0.85, -2.0, 0.0, 0.18),
         "liam": (1.20, -1.4, 0.0, -0.35),
-        "maya": (-2.3, -1.2, 0.0, 0.35),
+        "maya": (-2.75, -0.85, 0.0, 0.35),
         "neighbor": (-4.0, 1.5, 0.0, 0.45),
         "shop": (3.8, 1.3, 0.0, -0.45),
         "teacher": (-3.0, 2.4, 0.0, 0.25),
@@ -316,13 +316,92 @@ def _set_pose(
     swing = math.sin(walk) * 0.65
     rig["leg_l"].rotation_euler = (swing, 0.0, 0.0)
     rig["leg_r"].rotation_euler = (-swing, 0.0, 0.0)
-    rig["arm_l"].rotation_euler = (-swing * 0.78 + arm_l_x, arm_l_y, 0.0)
-    rig["arm_r"].rotation_euler = (swing * 0.78 + arm_r_x, arm_r_y, 0.0)
+    # Negate arm_x/arm_y so positive values swing arms FORWARD (-Y) and OUTWARD rather than behind the torso
+    rig["arm_l"].rotation_euler = (-swing * 0.78 - arm_l_x, -arm_l_y, 0.0)
+    rig["arm_r"].rotation_euler = (swing * 0.78 - arm_r_x, -arm_r_y, 0.0)
     rig["torso"].rotation_euler = (torso_x, 0.0, 0.0)
     rig["head"].rotation_euler = (head_x, 0.0, head_z)
 
     for k in ("leg_l", "leg_r", "arm_l", "arm_r", "torso", "head"):
         rig[k].keyframe_insert("rotation_euler", frame=frame)
+
+
+def _dist_point_to_seg_xy(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    dx, dy = bx - ax, by - ay
+    denom = dx * dx + dy * dy
+    if denom <= 1e-8:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / denom))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict):
+    focus_id = s.get("focus", "gw")
+    if focus_id not in slots:
+        focus_id = "gw"
+    fx, fy, fz, frot = slots[focus_id]
+    target = Vector((ox + fx, oy + fy, oz + fz + 1.40))
+
+    gx, gy, gz, _ = slots["gw"]
+    gw_target = Vector((ox + gx, oy + gy, oz + gz + 1.44))
+    is_indoor = s["set"] in ("kitchen", "school_hallway")
+
+    cam_preset = s.get("cam", "push_in")
+    mood = s.get("mood", "curious")
+    lens0, lens1 = 24.0, 24.0
+
+    if cam_preset == "wide_establish":
+        center_t = gw_target.lerp(target, 0.35)
+        if is_indoor:
+            l0 = Vector((ox - 0.55, oy - 5.1, oz + 2.05))
+            l1 = Vector((ox + 0.35, oy - 4.3, oz + 1.92))
+        else:
+            l0 = Vector((ox - 1.2, oy - 7.6, oz + 2.85))
+            l1 = Vector((ox + 0.5, oy - 6.3, oz + 2.45))
+        lk0, lk1 = center_t + Vector((0, 0, 0.12)), center_t
+    elif cam_preset == "closeup_face":
+        fwd = Vector((math.sin(frot), -math.cos(frot), 0.0))
+        side = Vector((math.cos(frot), math.sin(frot), 0.0))
+        t_face = target + Vector((0, 0, 0.44))
+        l0 = t_face + fwd * 2.45 - side * 0.22 + Vector((0, 0, 0.08))
+        l1 = t_face + fwd * 2.15 + side * 0.14 + Vector((0, 0, 0.04))
+        lk0, lk1 = t_face, t_face
+        if mood in ("reveal", "panic"):
+            lens0, lens1 = 24.0, 28.5
+    elif cam_preset == "over_shoulder":
+        if focus_id != "gw":
+            side_sign = 1.0 if target.x >= gw_target.x else -1.0
+            l0 = gw_target + Vector((side_sign * 1.55, -2.25, 0.42))
+            l1 = gw_target + Vector((side_sign * 1.35, -1.95, 0.38))
+            lk0 = gw_target.lerp(target, 0.72) + Vector((0.0, 0.0, 0.08))
+            lk1 = gw_target.lerp(target, 0.78) + Vector((0.0, 0.0, 0.06))
+        else:
+            mid = gw_target.lerp(target, 0.52) + Vector((0.10, 0, 0.08))
+            l0 = gw_target + Vector((-1.45, -2.95, 0.48))
+            l1 = gw_target + Vector((-1.10, -2.55, 0.42))
+            lk0, lk1 = mid, mid
+    elif cam_preset == "low_angle_hero":
+        l0 = target + Vector((-1.4, -4.4, -0.65))
+        l1 = target + Vector((0.9, -3.7, -0.45))
+        lk0, lk1 = target + Vector((0, 0, 0.55)), target + Vector((0, 0, 0.72))
+        if mood in ("reveal", "panic"):
+            lens0, lens1 = 24.0, 28.5
+    elif cam_preset == "orbit_left":
+        l0 = target + Vector((-3.1, -4.4, 0.75))
+        l1 = target + Vector((-0.6, -5.2, 0.58))
+        lk0, lk1 = target, target
+    elif cam_preset == "chase_follow":
+        l0 = gw_target + Vector((-1.6, -4.6, 0.85))
+        l1 = gw_target + Vector((1.1, -2.4, 0.68))
+        lk0, lk1 = gw_target, gw_target + Vector((0, 1.3, 0.1))
+    else:  # push_in
+        dist_y = -4.0 if is_indoor else -4.6
+        l0 = target + Vector((-0.60, dist_y, 0.45))
+        l1 = target + Vector((-0.12, dist_y + 0.95, 0.30))
+        lk0, lk1 = target, target
+        if mood in ("reveal", "panic"):
+            lens0, lens1 = 24.0, 27.5
+    return l0, l1, lk0, lk1, lens0, lens1, focus_id, cam_preset
 
 
 def _create_floating_badge(
@@ -439,7 +518,10 @@ def build_and_animate(timeline: dict):
         ox, oy, oz = SET_OFFSETS.get(set_name, SET_OFFSETS["town_square"])
         slots = SET_SLOTS.get(set_name, SET_SLOTS["town_square"])
 
-        # Position active cast inside current set; park off-set cast members out of view
+        # Compute camera first so foreground obstructors on closeup_face / over_shoulder can be cleared automatically
+        l0, l1, lk0, lk1, _, _, focus_id, cam_preset = _compute_shot_camera(s, ox, oy, oz, slots)
+
+        # Position active cast inside current set; park off-set or camera-blocking actors cleanly
         active_members = set(SET_DEFAULT_MEMBERS.get(set_name, {"gw"}))
         if s.get("focus"):
             active_members.add(s["focus"])
@@ -447,11 +529,25 @@ def build_and_animate(timeline: dict):
             active_members.add(cid_extra)
 
         for cid, rig in rigs.items():
-            if cid not in active_members:
-                _set_pose(rig, f0, loc=(-80.0, 80.0, -30.0), rot_z=0.0)
-                continue
             sx, sy, sz, srot = slots.get(cid, (0.0, 0.0, 0.0, 0.0))
             base_loc = (ox + sx, oy + sy, oz + sz)
+            blocked = False
+            if cid in active_members and cid != focus_id and cam_preset in ("closeup_face", "over_shoulder"):
+                near_cam = min(
+                    math.hypot(base_loc[0] - l0.x, base_loc[1] - l0.y),
+                    math.hypot(base_loc[0] - l1.x, base_loc[1] - l1.y),
+                )
+                on_ray = min(
+                    _dist_point_to_seg_xy(base_loc[0], base_loc[1], l0.x, l0.y, lk0.x, lk0.y),
+                    _dist_point_to_seg_xy(base_loc[0], base_loc[1], l1.x, l1.y, lk1.x, lk1.y),
+                )
+                if near_cam < 1.75 or (cam_preset == "closeup_face" and on_ray < 1.35):
+                    blocked = True
+
+            if cid not in active_members or blocked:
+                _set_pose(rig, f0, loc=(-80.0, 80.0, -30.0), rot_z=0.0)
+                _set_pose(rig, f1 - 1, loc=(-80.0, 80.0, -30.0), rot_z=0.0)
+                continue
 
             if cid == "gw":
                 act = s.get("gw_action", "idle_look")
@@ -558,6 +654,15 @@ def build_and_animate(timeline: dict):
                     arm_r_x=1.15 if is_focused else 0.20,
                     head_z=-0.10 if is_focused else 0.08,
                 )
+                _set_pose(
+                    rig,
+                    f1 - 1,
+                    loc=base_loc,
+                    rot_z=srot,
+                    arm_l_x=0.35 if is_focused else 0.05,
+                    arm_r_x=0.55 if is_focused else 0.15,
+                    head_z=0.0,
+                )
 
         # Toggle floating 3D badges cleanly for this shot
         desired_keys: set[tuple[str, str, str]] = set()
@@ -600,64 +705,7 @@ def build_and_animate(timeline: dict):
         ox, oy, oz = SET_OFFSETS.get(set_name, SET_OFFSETS["town_square"])
         slots = SET_SLOTS.get(set_name, SET_SLOTS["town_square"])
 
-        focus_id = s.get("focus", "gw")
-        if focus_id not in slots:
-            focus_id = "gw"
-        fx, fy, fz, frot = slots[focus_id]
-        target = Vector((ox + fx, oy + fy, oz + fz + 1.40))
-
-        gx, gy, gz, grot = slots["gw"]
-        gw_target = Vector((ox + gx, oy + gy, oz + gz + 1.44))
-        is_indoor = set_name in ("kitchen", "school_hallway")
-
-        cam_preset = s.get("cam", "push_in")
-        mood = s.get("mood", "curious")
-        lens0, lens1 = 24.0, 24.0
-
-        if cam_preset == "wide_establish":
-            center_t = gw_target.lerp(target, 0.35)
-            if is_indoor:
-                l0 = Vector((ox - 0.55, oy - 5.1, oz + 2.05))
-                l1 = Vector((ox + 0.35, oy - 4.3, oz + 1.92))
-            else:
-                l0 = Vector((ox - 1.2, oy - 7.6, oz + 2.85))
-                l1 = Vector((ox + 0.5, oy - 6.3, oz + 2.45))
-            lk0, lk1 = center_t + Vector((0, 0, 0.12)), center_t
-        elif cam_preset == "closeup_face":
-            fwd = Vector((math.sin(frot), -math.cos(frot), 0.0))
-            side = Vector((math.cos(frot), math.sin(frot), 0.0))
-            t_face = target + Vector((0, 0, 0.44))
-            l0 = t_face + fwd * 2.55 - side * 0.25 + Vector((0, 0, 0.10))
-            l1 = t_face + fwd * 2.25 + side * 0.15 + Vector((0, 0, 0.05))
-            lk0, lk1 = t_face, t_face
-            if mood in ("reveal", "panic"):
-                lens0, lens1 = 24.0, 28.5
-        elif cam_preset == "over_shoulder":
-            mid = gw_target.lerp(target, 0.52) + Vector((0.10, 0, 0.08))
-            l0 = gw_target + Vector((-1.45, -2.95, 0.48))
-            l1 = gw_target + Vector((-1.10, -2.55, 0.42))
-            lk0, lk1 = mid, mid
-        elif cam_preset == "low_angle_hero":
-            l0 = target + Vector((-1.4, -4.4, -0.65))
-            l1 = target + Vector((0.9, -3.7, -0.45))
-            lk0, lk1 = target + Vector((0, 0, 0.55)), target + Vector((0, 0, 0.72))
-            if mood in ("reveal", "panic"):
-                lens0, lens1 = 24.0, 28.5
-        elif cam_preset == "orbit_left":
-            l0 = target + Vector((-3.1, -4.4, 0.75))
-            l1 = target + Vector((-0.6, -5.2, 0.58))
-            lk0, lk1 = target, target
-        elif cam_preset == "chase_follow":
-            l0 = gw_target + Vector((-1.6, -4.6, 0.85))
-            l1 = gw_target + Vector((1.1, -2.4, 0.68))
-            lk0, lk1 = gw_target, gw_target + Vector((0, 1.3, 0.1))
-        else:  # push_in
-            dist_y = -4.0 if is_indoor else -4.6
-            l0 = target + Vector((-0.60, dist_y, 0.45))
-            l1 = target + Vector((-0.12, dist_y + 0.95, 0.30))
-            lk0, lk1 = target, target
-            if mood in ("reveal", "panic"):
-                lens0, lens1 = 24.0, 27.5
+        l0, l1, lk0, lk1, lens0, lens1, _, _ = _compute_shot_camera(s, ox, oy, oz, slots)
 
         cam_obj.location = l0
         cam_obj.rotation_euler = (lk0 - l0).to_track_quat("-Z", "Y").to_euler()

@@ -1,5 +1,20 @@
 {
   "channel": "@dreamworldstales",
   "protagonist": "Greyish-wolf",
-  "episodes": []
+  "episodes": [
+    {
+      "episode_number": 1,
+      "date_ist": "2026-12-07",
+      "premise_id": "word_limit_100",
+      "title": "In This Town, Everyone Gets 100 Words A Day #Shorts",
+      "hook": "In this town, a glowing counter floats over your head and gives you only one hundred words a day.",
+      "theme": "word_counter_mystery",
+      "twist": "The Mayor rigged the Clock Tower microphone to steal unused words from citizens.",
+      "word_count": 326,
+      "shots": 20,
+      "story_hash": "46d5ca97da9c",
+      "youtube_video_id": "cH5iBkckpME",
+      "publish_at_ist": "2026-12-07T11:00:00+05:30"
+    }
+  ]
 }
