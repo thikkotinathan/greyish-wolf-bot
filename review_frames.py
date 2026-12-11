@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import win_silent  # noqa: E402,F401
+
 import argparse
 import html
 import json
@@ -41,6 +43,7 @@ def _extract_frame(ffmpeg_bin: str, video_path: Path, sec: float, out_jpg: Path)
         [ffmpeg_bin, "-y", "-ss", f"{max(0.0, sec):.3f}", "-i", str(video_path), "-frames:v", "1", "-update", "1", str(out_jpg)],
         check=True,
         capture_output=True,
+        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
     )
 
 
@@ -197,6 +200,8 @@ def run_watch_frame_verify(video_path: Path, qa_dir: Path) -> str | None:
     proc = subprocess.run(
         [
             sys.executable,
+            "-c",
+            "import sys, runpy; import win_silent; p = sys.argv[1]; sys.argv = sys.argv[1:]; runpy.run_path(p, run_name='__main__')",
             str(watch_py),
             str(video_path),
             "--engine",
@@ -210,8 +215,10 @@ def run_watch_frame_verify(video_path: Path, qa_dir: Path) -> str | None:
             "--question",
             "Verify script-to-visual action alignment, Shorts safe zone, and prop visibility",
         ],
+        cwd=str(BASE_DIR),
         capture_output=True,
         text=True,
+        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
     )
     rep = qa_dir / "watch_report.md"
     rep.write_text(proc.stdout or proc.stderr, encoding="utf-8")
@@ -236,7 +243,12 @@ def verify_video_and_timeline_sync(
         errors.append("missing_timeline_shots")
 
     if video_path and video_path.exists() and ffmpeg_bin:
-        probe = subprocess.run([ffmpeg_bin, "-i", str(video_path)], capture_output=True, text=True)
+        probe = subprocess.run(
+            [ffmpeg_bin, "-i", str(video_path)],
+            capture_output=True,
+            text=True,
+            creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
+        )
         err_txt = probe.stderr or ""
         if "Audio:" not in err_txt:
             errors.append("missing_audio_stream")
@@ -477,6 +489,7 @@ def main():
                 "--keep-temp",
             ],
             check=True,
+            creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
         )
         items = extract_frames_from_video(args.video, timeline, args.qa_dir / "shots", ffmpeg_bin)
         sync_errors = verify_video_and_timeline_sync(

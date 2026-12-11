@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import win_silent  # noqa: E402,F401
+
 import argparse
 import atexit
 import ctypes
@@ -144,7 +146,9 @@ def set_below_normal_priority():
 
 def _subprocess_flags() -> int:
     if sys.platform == "win32":
-        return int(getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", BELOW_NORMAL_PRIORITY_CLASS))
+        return int(getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", BELOW_NORMAL_PRIORITY_CLASS)) | int(
+            subprocess.CREATE_NO_WINDOW
+        )
     return 0
 
 

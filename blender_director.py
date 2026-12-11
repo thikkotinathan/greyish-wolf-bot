@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_BASE_DIR_STR = str(Path(__file__).resolve().parent)
+if _BASE_DIR_STR not in sys.path:
+    sys.path.insert(0, _BASE_DIR_STR)
+
+import win_silent  # noqa: E402,F401
+
 import hashlib
 import json
 import math
 import os
 import re
-import sys
 import time
-from pathlib import Path
 
 import bpy
 from mathutils import Euler, Matrix, Vector

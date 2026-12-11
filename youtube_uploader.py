@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import win_silent  # noqa: E402,F401
+
 import argparse
 import base64
 import datetime as dt

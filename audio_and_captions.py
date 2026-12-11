@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import win_silent  # noqa: E402,F401
+
 import argparse
 import asyncio
 import json
@@ -9,6 +11,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import time
 import wave
 from pathlib import Path
@@ -80,6 +83,7 @@ def _synth_shot_with_retry(text: str, voice: str, rate_pct: int, wav_path: Path,
                 [ffmpeg_bin, "-y", "-i", str(mp3_path), "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(wav_path)],
                 check=True,
                 capture_output=True,
+                creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
             )
             if mp3_path.exists():
                 mp3_path.unlink()
@@ -297,6 +301,7 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
         [ffmpeg_bin, "-y", "-i", str(raw_voice), "-af", af, "-ar", str(SR), "-ac", "2", str(norm_voice)],
         check=True,
         capture_output=True,
+        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
     )
 
     meta = {
@@ -546,6 +551,7 @@ def mix_master(meta: dict[str, Any], voice_path: Path, bed_path: Path, ffmpeg_bi
         ],
         check=True,
         capture_output=True,
+        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
     )
     print(f"Mastered audio (-14 LUFS) -> {out_wav}")
     return out_wav

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import win_silent  # noqa: E402,F401
+
 import argparse
 import datetime as dt
 import json
@@ -191,6 +193,8 @@ def run_watch_postmortem(video_path: Path) -> dict[str, Any]:
     proc = subprocess.run(
         [
             sys.executable,
+            "-c",
+            "import sys, runpy; import win_silent; p = sys.argv[1]; sys.argv = sys.argv[1:]; runpy.run_path(p, run_name='__main__')",
             str(WATCH_PY_PATH),
             str(video_path),
             "--engine",
@@ -204,8 +208,10 @@ def run_watch_postmortem(video_path: Path) -> dict[str, Any]:
             "--question",
             "Audit first-2s hook clarity, action motion, camera blocking, and 1:1 prop visibility",
         ],
+        cwd=str(BASE_DIR),
         capture_output=True,
         text=True,
+        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
     )
     rep = out_dir / "watch_postmortem.md"
     txt = proc.stdout or proc.stderr or ""

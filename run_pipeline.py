@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import win_silent  # noqa: E402,F401
+
 import argparse
 import json
 import os
@@ -83,6 +85,7 @@ def detect_video_codec(ffmpeg_bin: str, prefer_nvenc: bool = False) -> tuple[str
                 capture_output=True,
                 text=True,
                 timeout=10,
+                creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
             )
             if probe.returncode == 0:
                 return "h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "20"]
@@ -120,21 +123,22 @@ def run_blender_render(
     if samples is not None:
         base_cmd.extend(["--samples", str(samples)])
 
+    _win_cf = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     if preview:
-        subprocess.run(base_cmd + ["--preview"], check=True)
+        subprocess.run(base_cmd + ["--preview"], check=True, creationflags=_win_cf)
         return
 
     if benchmark:
-        subprocess.run(base_cmd + ["--benchmark"], check=True)
+        subprocess.run(base_cmd + ["--benchmark"], check=True, creationflags=_win_cf)
         return
 
     # Scene-level V1 -> V2 patch modes preserve untouched frames in work/tmp_frames
     if revise_shots:
-        subprocess.run(base_cmd + ["--shots", revise_shots], check=True)
+        subprocess.run(base_cmd + ["--shots", revise_shots], check=True, creationflags=_win_cf)
         return
 
     if patch_changed:
-        subprocess.run(base_cmd + ["--patch-changed"], check=True)
+        subprocess.run(base_cmd + ["--patch-changed"], check=True, creationflags=_win_cf)
         return
 
     timeline = json.loads((WORK_DIR / "timeline.json").read_text(encoding="utf-8"))
@@ -147,11 +151,21 @@ def run_blender_render(
     frames_dir.mkdir(parents=True, exist_ok=True)
 
     if workers <= 1:
-        subprocess.run(base_cmd + ["--calibrate", "--start", "0", "--end", str(total_frames - 1)], check=True)
+        subprocess.run(
+            base_cmd + ["--calibrate", "--start", "0", "--end", str(total_frames - 1)],
+            check=True,
+            creationflags=_win_cf,
+        )
         return
 
     # Calibrate on 10 frames first so all parallel shards use exact calibrated engine & samples
-    bench_proc = subprocess.run(base_cmd + ["--benchmark"], capture_output=True, text=True, check=True)
+    bench_proc = subprocess.run(
+        base_cmd + ["--benchmark"],
+        capture_output=True,
+        text=True,
+        check=True,
+        creationflags=_win_cf,
+    )
     print(bench_proc.stdout)
     cal_engine = engine
     cal_samples = samples
@@ -187,6 +201,7 @@ def run_blender_render(
             shard_cmd + ["--start", str(s_idx), "--end", str(e_idx)],
             stdout=lf,
             stderr=subprocess.STDOUT,
+            creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
         )
         procs.append((wi, p, lf, log_p))
         print(f"Started Blender worker #{wi}: frames [{s_idx}..{e_idx}] -> {log_p.name}")
@@ -266,10 +281,20 @@ def mux_and_burn_captions(
         out_rel,
     ]
     print(f"Muxing {fps_str} FPS video ({codec_name}) + burned captions + -14 LUFS audio -> {out_mp4}")
-    subprocess.run(cmd, cwd=str(WORK_DIR), check=True)
+    subprocess.run(
+        cmd,
+        cwd=str(WORK_DIR),
+        check=True,
+        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
+    )
 
     # Verify final MP4 metadata via ffmpeg -i (works identically without ffprobe)
-    probe = subprocess.run([ffmpeg_bin, "-i", str(out_mp4)], capture_output=True, text=True)
+    probe = subprocess.run(
+        [ffmpeg_bin, "-i", str(out_mp4)],
+        capture_output=True,
+        text=True,
+        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
+    )
     for line in probe.stderr.splitlines():
         if any(k in line for k in ("Duration:", "Stream #", "Input #")):
             print("FFMPEG VERIFY:", line.strip())
@@ -330,7 +355,11 @@ def main():
     print(f"Toolchain -> Blender: {blender_bin} | FFmpeg: {ffmpeg_bin}")
 
     if args.learn and not is_revision:
-        subprocess.run([sys.executable, str(BASE_DIR / "episode_learner.py")], check=False)
+        subprocess.run(
+            [sys.executable, str(BASE_DIR / "episode_learner.py")],
+            check=False,
+            creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
+        )
 
     script_path = WORK_DIR / "episode_script.json"
     if is_revision and script_path.exists():
@@ -406,6 +435,7 @@ def main():
                 "--strict",
             ],
             check=True,
+            creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
         )
 
     vid_id = None
