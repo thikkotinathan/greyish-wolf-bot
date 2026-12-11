@@ -14,9 +14,9 @@ from pathlib import Path
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-# Permanently locked to 9:16 Vertical YouTube Shorts (1080x1920 @ configured RENDER_FPS: 60 local / 30 CI)
-RENDER_WIDTH = 1080
-RENDER_HEIGHT = 1920
+# Permanently locked to 9:16 Vertical YouTube Shorts (1080x1920@60 local / 720x1280@30 CI)
+RENDER_WIDTH = int(os.environ.get("RENDER_WIDTH", "1080") or 1080)
+RENDER_HEIGHT = int(os.environ.get("RENDER_HEIGHT", "1920") or 1920)
 RENDER_FPS = int(round(float(os.environ.get("RENDER_FPS", "60") or 60)))
 RENDER_SAMPLES = int(os.environ["RENDER_SAMPLES"]) if os.environ.get("RENDER_SAMPLES", "").strip() else None
 SHORTS_SAFE_ZONE = {
@@ -229,12 +229,16 @@ def configure_render_engine(
     engine_arg: str = "auto",
     samples_override: int | None = None,
     render_fps: int | None = None,
+    render_width: int | None = None,
+    render_height: int | None = None,
 ) -> str:
     fps_val = int(render_fps if render_fps is not None else RENDER_FPS)
+    w_val = int(render_width if render_width is not None else RENDER_WIDTH)
+    h_val = int(render_height if render_height is not None else RENDER_HEIGHT)
     samples_val = samples_override if samples_override is not None else RENDER_SAMPLES
     scene = bpy.context.scene
-    scene.render.resolution_x = RENDER_WIDTH
-    scene.render.resolution_y = RENDER_HEIGHT
+    scene.render.resolution_x = w_val
+    scene.render.resolution_y = h_val
     scene.render.resolution_percentage = 100
     scene.render.fps = fps_val
     scene.render.use_motion_blur = False
@@ -258,7 +262,7 @@ def configure_render_engine(
         scene.cycles.glossy_bounces = 2
         scene.cycles.transmission_bounces = 2
         scene.cycles.transparent_max_bounces = 4
-        print(f"[blender_director] Render Engine: CYCLES ({scene.cycles.device} {gpu_backend or ''} {gpu_name}, fps={fps_val}, samples={scene.cycles.samples})")
+        print(f"[blender_director] Render Engine: CYCLES ({scene.cycles.device} {gpu_backend or ''} {gpu_name}, {w_val}x{h_val}@{fps_val}fps, samples={scene.cycles.samples})")
         return "CYCLES"
 
     avail = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
@@ -281,7 +285,7 @@ def configure_render_engine(
     if hasattr(ee, "use_bloom"):
         ee.use_bloom = True
     setup_bloom_compositor()
-    print(f"[blender_director] Render Engine: {eevee_id} (CPU/Headless, fps={fps_val}, samples={ee.taa_render_samples})")
+    print(f"[blender_director] Render Engine: {eevee_id} ({w_val}x{h_val}@{fps_val}fps, samples={ee.taa_render_samples})")
     return eevee_id
 
 
@@ -383,13 +387,17 @@ def _detect_camera_blockers(
                 blockers.append(f"actor:{cid}")
 
     for (env_k, pt_name), p_rig in action_props.items():
-        if env_k != set_name or (env_k, pt_name) in desired_props:
+        # Only inspect props that are ACTUALLY VISIBLE in this shot (never hidden props)
+        if env_k != set_name or (env_k, pt_name) not in desired_props:
             continue
         wp = Vector(p_rig["world_pos"])
+        # Do not flag a focal prop situated right around look_mid
+        if (wp - look_mid).length < 0.90:
+            continue
         proj = ((wp.x - cam_mid.x) * seg_vec.x + (wp.y - cam_mid.y) * seg_vec.y) / (seg_len * seg_len)
-        if 0.08 <= proj <= 0.72:
+        if 0.05 <= proj <= 0.55:
             d_ray = _dist_point_to_seg_xy(wp.x, wp.y, cam_mid.x, cam_mid.y, look_mid.x, look_mid.y)
-            if d_ray < 0.45:
+            if d_ray < 0.40:
                 blockers.append(f"prop:{pt_name}")
     return blockers
 
@@ -537,7 +545,9 @@ def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> t
         if env == "school_hallway":
             return (ox - 1.55, oy + 2.85, oz + 0.0), 0.25
         return (ox - 2.35, oy + 2.2, oz + 0.0), 0.25
-    if prop_type in ("red_button", "lever", "spaceship_console"):
+    if prop_type == "spaceship_console":
+        return (ox + 1.45, oy + 0.95, oz + 0.0), -0.45
+    if prop_type in ("red_button", "lever"):
         return (ox + fx + 0.72, oy + fy - 0.55, oz + fz + 0.85), -0.20
     if prop_type in ("phone", "laser_blaster"):
         return (ox + fx + 0.52, oy + fy - 0.52, oz + fz + 1.25), frot
@@ -607,6 +617,12 @@ def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict, 
             lk0 = Vector((pt.x - 0.25, pt.y, pt.z + 1.30))
             lk1 = Vector((pt.x - 0.10, pt.y, pt.z + 1.40))
             lens0, lens1 = 24.0, 27.5
+        elif "door" in sprops:
+            l0 = Vector((pt.x + 0.55, pt.y - 3.65, pt.z + 1.55))
+            l1 = Vector((pt.x + 0.25, pt.y - 3.10, pt.z + 1.45))
+            lk0 = Vector((pt.x + 0.35, pt.y, pt.z + 1.30))
+            lk1 = Vector((pt.x + 0.35, pt.y, pt.z + 1.35))
+            lens0, lens1 = 24.0, 27.0
         elif "lock_jaw_chip" in sprops or "signboard_0" in sprops:
             l0 = target + Vector((-0.55, -2.95, 0.38))
             l1 = target + Vector((0.12, -2.35, 0.26))
@@ -1279,6 +1295,8 @@ def write_shot_manifest(
     timeline: dict,
     rendered_shot_ids: set[str] | None = None,
     render_fps: int | None = None,
+    render_width: int | None = None,
+    render_height: int | None = None,
 ):
     existing = {}
     if manifest_path.exists():
@@ -1288,6 +1306,8 @@ def write_shot_manifest(
             existing = {}
 
     fps_val = int(render_fps if render_fps is not None else round(float(timeline.get("fps") or RENDER_FPS)))
+    w_val = int(render_width if render_width is not None else RENDER_WIDTH)
+    h_val = int(render_height if render_height is not None else RENDER_HEIGHT)
     shots_map = {}
     for s in timeline["shots"]:
         sid = s["id"]
@@ -1307,7 +1327,7 @@ def write_shot_manifest(
         }
     tmp_p = manifest_path.with_suffix(f".tmp.{os.getpid()}")
     tmp_p.write_text(
-        json.dumps({"resolution": f"{RENDER_WIDTH}x{RENDER_HEIGHT}", "fps": fps_val, "shots": shots_map}, indent=2),
+        json.dumps({"resolution": f"{w_val}x{h_val}", "fps": fps_val, "shots": shots_map}, indent=2),
         encoding="utf-8",
     )
     tmp_p.replace(manifest_path)
@@ -1336,7 +1356,7 @@ def main():
     if "--help" in argv or "-h" in argv:
         print(
             "blender_director.py -- [--timeline PATH] [--frames-dir PATH] [--manifest PATH] "
-            "[--engine auto|cycles|eevee] [--fps N] [--samples N] [--dry-build] [--preview] "
+            "[--engine auto|cycles|eevee] [--width N] [--height N] [--fps N] [--samples N] [--dry-build] [--preview] "
             "[--benchmark] [--calibrate] [--shots 01,02] [--patch-changed] [--start F --end F]"
         )
         return
@@ -1355,6 +1375,8 @@ def main():
     samples_arg = get_opt("--samples", None)
     samples_override = int(samples_arg) if samples_arg is not None else RENDER_SAMPLES
     fps_arg = get_opt("--fps", None)
+    render_width = int(get_opt("--width", str(RENDER_WIDTH)))
+    render_height = int(get_opt("--height", str(RENDER_HEIGHT)))
 
     timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
     tl_fps = float(timeline.get("fps") or RENDER_FPS)
@@ -1364,7 +1386,13 @@ def main():
 
     build_and_animate(timeline, render_fps=render_fps)
     scene = bpy.context.scene
-    engine_used = configure_render_engine(engine_arg, samples_override, render_fps=render_fps)
+    engine_used = configure_render_engine(
+        engine_arg,
+        samples_override,
+        render_fps=render_fps,
+        render_width=render_width,
+        render_height=render_height,
+    )
 
     total_frames = int(timeline["total_frames"])
     shots = timeline["shots"]
@@ -1441,7 +1469,7 @@ def main():
             scene.render.filepath = str(frames_dir / "frame_")
             bpy.ops.render.render(animation=True)
             rendered_frames += max(0, f1 - f0)
-        write_shot_manifest(manifest_path, timeline, set(target_shot_ids), render_fps=render_fps)
+        write_shot_manifest(manifest_path, timeline, set(target_shot_ids), render_fps=render_fps, render_width=render_width, render_height=render_height)
         print(f"PATCH_DONE: {len(target_shot_ids)} shots ({rendered_frames} frames) in {time.time() - t0:.1f}s")
         return
 
@@ -1456,7 +1484,7 @@ def main():
     scene.render.filepath = str(frames_dir / "frame_")
     t0 = time.time()
     bpy.ops.render.render(animation=True)
-    write_shot_manifest(manifest_path, timeline, set(shots_by_id.keys()), render_fps=render_fps)
+    write_shot_manifest(manifest_path, timeline, set(shots_by_id.keys()), render_fps=render_fps, render_width=render_width, render_height=render_height)
     print(f"RENDER_RANGE_DONE [{s_idx}..{e_idx}] in {time.time() - t0:.1f}s")
 
 

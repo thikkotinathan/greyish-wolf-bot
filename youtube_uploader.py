@@ -21,6 +21,7 @@ BASE_DIR = Path(__file__).resolve().parent
 CREDS_DIR = BASE_DIR / "credentials"
 CLIENT_SECRET_FILE = CREDS_DIR / "client_secret.json"
 TOKEN_FILE = CREDS_DIR / "token.json"
+HISTORY_PATH = BASE_DIR / "episodes" / "history.json"
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -196,27 +197,102 @@ def handle_quota_http_error(exc: HttpError, publish_at: str | None) -> dict[str,
     return None
 
 
+def is_slot_already_covered(
+    target_publish_at: str,
+    check_youtube_api: bool = True,
+    window_minutes: int = 90,
+) -> tuple[bool, str]:
+    """Check episodes/history.json and live YouTube Studio uploads so PC & CI never double-upload a 4h IST slot."""
+    try:
+        target_dt = dt.datetime.fromisoformat(target_publish_at.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+    except Exception:
+        return False, "invalid_target_timestamp"
+
+    # 1. Local/repo history check
+    if HISTORY_PATH.exists():
+        try:
+            hist = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+            for ep in hist.get("episodes", []):
+                if not ep.get("youtube_video_id"):
+                    continue
+                pub_raw = ep.get("publish_at_ist")
+                if not pub_raw:
+                    continue
+                try:
+                    ep_dt = dt.datetime.fromisoformat(str(pub_raw).replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+                except Exception:
+                    continue
+                if abs((ep_dt - target_dt).total_seconds()) <= window_minutes * 60:
+                    return True, f"history.json Episode #{ep.get('episode_number')} ({ep.get('youtube_video_id')}) at {pub_raw}"
+        except Exception:
+            pass
+
+    # 2. Live YouTube API check (catches PC uploads even before history.json is committed)
+    if not check_youtube_api:
+        return False, "open_local"
+    try:
+        creds = load_youtube_credentials(open_browser=False)
+        youtube = build("youtube", "v3", credentials=creds)
+        ch_resp = youtube.channels().list(part="contentDetails", mine=True).execute()
+        items = ch_resp.get("items", [])
+        if not items:
+            return False, "open_no_channel"
+        uploads_pl = items[0].get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
+        if not uploads_pl:
+            return False, "open_no_uploads_playlist"
+        pl_resp = youtube.playlistItems().list(part="contentDetails", playlistId=uploads_pl, maxResults=10).execute()
+        vids = [it["contentDetails"]["videoId"] for it in pl_resp.get("items", []) if it.get("contentDetails", {}).get("videoId")]
+        if not vids:
+            return False, "open_empty_uploads"
+        v_resp = youtube.videos().list(part="status,snippet", id=",".join(vids)).execute()
+        for v in v_resp.get("items", []):
+            vid = v.get("id")
+            st = v.get("status", {})
+            sn = v.get("snippet", {})
+            ts = st.get("publishAt") or sn.get("publishedAt")
+            if not ts:
+                continue
+            try:
+                v_dt = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+            except Exception:
+                continue
+            if abs((v_dt - target_dt).total_seconds()) <= window_minutes * 60:
+                return True, f"youtube video {vid} ('{sn.get('title', '')[:40]}') at {ts}"
+        return False, "open"
+    except Exception as exc:
+        print(f"[youtube_uploader] Slot check fallback ({exc}); treating slot as open.")
+        return False, f"unverified:{exc}"
+
+
 def upload_video(
     video_path: Path,
     script_path: Path,
     dry_run: bool = False,
     public_now: bool = False,
+    publish_at_override: str | None = None,
+    skip_if_covered: bool = True,
 ) -> dict[str, Any]:
     if not video_path.exists():
         raise FileNotFoundError(f"Video file not found: {video_path}")
     episode = json.loads(script_path.read_text(encoding="utf-8"))
-    publish_at = None if public_now else compute_publish_at_ist()
+    publish_at = None if public_now else (publish_at_override or compute_publish_at_ist())
     body = build_metadata(episode, publish_at, public_now=public_now)
 
     print(f"Upload target: {video_path.name} ({video_path.stat().st_size / (1024*1024):.1f} MB)")
     print(f"Title: {body['snippet']['title']}")
     print("Visibility: public (immediate)" if public_now else f"Scheduled release (next IST slot): {publish_at}")
 
+    if not public_now and publish_at and skip_if_covered:
+        covered, reason = is_slot_already_covered(publish_at, check_youtube_api=not dry_run)
+        if covered:
+            print(f"[youtube_uploader] Duplicate prevention: slot {publish_at} already covered by {reason}; skipping upload.")
+            return {"video_id": None, "publish_at": publish_at, "dry_run": dry_run, "already_covered": True, "quota_exceeded": False, "covered_reason": reason}
+
     if dry_run:
         has_secret = bool(os.environ.get("YT_CLIENT_SECRET_JSON") or CLIENT_SECRET_FILE.exists())
         has_token = bool(os.environ.get("YT_TOKEN_JSON") or TOKEN_FILE.exists())
         print(f"DRY RUN OK (YT_CLIENT_SECRET_JSON present={has_secret}, YT_TOKEN_JSON present={has_token})")
-        return {"video_id": None, "publish_at": publish_at, "dry_run": True}
+        return {"video_id": None, "publish_at": publish_at, "dry_run": True, "already_covered": False, "quota_exceeded": False}
 
     try:
         creds = load_youtube_credentials()
@@ -233,7 +309,7 @@ def upload_video(
 
         vid = response.get("id")
         print(f"Upload COMPLETE! Video ID: {vid} (https://youtube.com/shorts/{vid}), scheduled for {publish_at}")
-        return {"video_id": vid, "publish_at": publish_at, "dry_run": False, "quota_exceeded": False}
+        return {"video_id": vid, "publish_at": publish_at, "dry_run": False, "already_covered": False, "quota_exceeded": False}
     except HttpError as exc:
         handled = handle_quota_http_error(exc, publish_at)
         if handled is not None:
@@ -277,7 +353,14 @@ def main():
     parser.add_argument("--script", type=Path, default=BASE_DIR / "work" / "episode_script.json")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--public", action="store_true", help="Upload immediately as public instead of scheduling")
+    parser.add_argument("--check-slot", action="store_true", help="Check whether the next 4h IST slot is already covered")
     args = parser.parse_args()
+
+    if args.check_slot:
+        slot = compute_publish_at_ist()
+        covered, reason = is_slot_already_covered(slot, check_youtube_api=True)
+        print(f"SLOT_CHECK target={slot} status={'COVERED' if covered else 'OPEN'} reason={reason}")
+        return
 
     if args.auth:
         authenticate_and_verify(

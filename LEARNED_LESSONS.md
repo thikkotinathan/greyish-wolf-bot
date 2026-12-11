@@ -1,6 +1,6 @@
 # LEARNED_LESSONS — Greyish-wolf (@dreamworldstales) Autonomous Feedback Memory
 
-> Auto-updated by `episode_learner.py` at `2026-12-07T14:27:05.996395+05:30` | Episodes analyzed: **1**
+> Auto-updated by `episode_learner.py` at `2026-12-12T02:05:16.932271+05:30` | Episodes analyzed: **1**
 
 ## Top Winning Patterns
 - Open Frame 0 immediately with tilted dutch_hook + visual rule counter/signboard under 14 words.
@@ -23,13 +23,13 @@
 
 ## Episode Post-Mortem Log
 ### Episode #1: In This Town, Everyone Gets 100 Words A Day #Shorts (`word_limit_100` / `town_square`)
-- **Metrics:** YouTube ID `FL_O04Yehmo` | views=3, likes=2, comments=0 | tier=`pending`
-- **Drop-Off / Mistake Critique:** Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (3 views after 3.2h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (3 views after 3.2h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Metrics:** YouTube ID `FL_O04Yehmo` | views=7, likes=2, comments=0 | tier=`needs_improvement`
+- **Drop-Off / Mistake Critique:** Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (7 views after 110.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (7 views after 110.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 <!-- LEARNED_RULES_JSON_START
 {
-  "updated_at_ist": "2026-12-07T14:27:05.996395+05:30",
+  "updated_at_ist": "2026-12-12T02:05:16.932271+05:30",
   "total_episodes_analyzed": 1,
   "preferred_environments": [
     "spaceship_bridge",

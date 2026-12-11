@@ -535,7 +535,7 @@ def _expand_short_story_if_needed(story: dict[str, Any], min_shots: int = 32) ->
                   props=story["shots"][0].get("custom_props", [])[:1], pause=0.20),
             _beat(env, "push_in", "point_up", "gw", ["scared_side_glance", "talking_open"], "curious", "clock_tick",
                   f"Look! I pointed up at the glowing countdown timer ticking down fast.",
-                  props=["signboard_100"], num_gw="60", num_color="orange", pause=0.20),
+                  props=["signboard_sec60"], num_gw="60", num_color="orange", pause=0.20),
             _beat(env, "over_shoulder", "recoil", helper, ["panicked_scream", "scared_side_glance"], "panic", "gasp",
                   f"{helper.title()} pulled out a buzzing phone showing the entire sector map turning red!",
                   props=["phone"], pause=0.22),
@@ -563,7 +563,7 @@ def _expand_short_story_if_needed(story: dict[str, Any], min_shots: int = 32) ->
                   props=["food_plate"], pause=0.22),
             _beat(env, "push_in", "nod", "gw", ["happy_grin", "smirk"], "happy", "pop",
                   f"Honestly, my goggles barely stayed on my head through that crazy rescue.",
-                  props=["signboard_1"], num_gw="SAFE", num_color="green", pause=0.22),
+                  props=["signboard_safe"], num_gw="SAFE", num_color="green", pause=0.22),
         ]
         base = story["shots"]
         combined = base[:2] + pre_beats + base[2:max(3, len(base) - 2)] + mid_beats + base[max(3, len(base) - 2):max(4, len(base) - 1)] + out_beats + base[-1:]
@@ -816,13 +816,33 @@ def load_history() -> dict[str, Any]:
     return {"channel": "@dreamworldstales", "protagonist": "Greyish-wolf", "episodes": []}
 
 
+def _load_queued_episodes() -> list[dict[str, Any]]:
+    """Inspect local queue/ready/*.json so stockpiled episodes never reuse plots or numbers."""
+    queued: list[dict[str, Any]] = []
+    for sub in ("ready", "uploaded"):
+        qdir = BASE_DIR / "queue" / sub
+        if not qdir.exists():
+            continue
+        for jp in sorted(qdir.glob("*.json")):
+            try:
+                data = json.loads(jp.read_text(encoding="utf-8"))
+                ep = data.get("episode_script") if isinstance(data.get("episode_script"), dict) else data
+                if isinstance(ep, dict) and ("episode_number" in ep or "premise_id" in ep):
+                    queued.append(ep)
+            except Exception:
+                continue
+    return queued
+
+
 def generate_episode(out_path: Path | None = None, premise_override: str | None = None, episode_number_override: int | None = None) -> dict[str, Any]:
     history = load_history()
     past = history["episodes"]
-    ep_num = episode_number_override or (max((int(e.get("episode_number", 0)) for e in past), default=0) + 1)
-    used_ids = {e.get("premise_id", "") for e in past}
-    used_titles = [e.get("title", "") for e in past]
-    recent_envs = [e.get("environment_type", "") for e in past[-3:]]
+    queued = _load_queued_episodes()
+    known = past + queued
+    ep_num = episode_number_override or (max((int(e.get("episode_number", 0)) for e in known), default=0) + 1)
+    used_ids = {e.get("premise_id", "") for e in known}
+    used_titles = [e.get("title", "") for e in known]
+    recent_envs = [e.get("environment_type", "") for e in known[-3:]]
     lessons = load_learned_lessons()
 
     story = None

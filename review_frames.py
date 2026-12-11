@@ -16,6 +16,8 @@ BASE_DIR = Path(__file__).resolve().parent
 WORK_DIR = BASE_DIR / "work"
 WATCH_SCRIPTS_DIR = BASE_DIR / ".agents" / "skills" / "watch" / "scripts"
 LESSONS_PATH = BASE_DIR / "LEARNED_LESSONS.md"
+DEFAULT_RENDER_WIDTH = int(os.environ.get("RENDER_WIDTH", "1080") or 1080)
+DEFAULT_RENDER_HEIGHT = int(os.environ.get("RENDER_HEIGHT", "1920") or 1920)
 DEFAULT_RENDER_FPS = float(os.environ.get("RENDER_FPS", "60") or 60.0)
 
 # Narrative keyword -> required procedural prop(s) & active movement expectation
@@ -90,12 +92,18 @@ def compute_motion_delta(start_path: Path, end_path: Path) -> float:
         return round(sum(stat.mean) / 3.0, 2)
 
 
-def check_frame_integrity(img_path: Path) -> tuple[list[str], float, float]:
+def check_frame_integrity(
+    img_path: Path,
+    expected_w: int = DEFAULT_RENDER_WIDTH,
+    expected_h: int = DEFAULT_RENDER_HEIGHT,
+) -> tuple[list[str], float, float]:
     issues = []
     with Image.open(img_path) as im:
         w, h = im.size
-        if (w, h) != (1080, 1920):
+        if (w, h) != (int(expected_w), int(expected_h)):
             issues.append(f"wrong_resolution:{w}x{h}")
+        if h <= 0 or abs((w / float(h)) - (9.0 / 16.0)) > 0.02:
+            issues.append(f"wrong_aspect_ratio:{w}x{h}")
         gray = im.convert("L")
         stat = ImageStat.Stat(gray)
         mean_luma = round(float(stat.mean[0]), 1)
@@ -215,8 +223,10 @@ def verify_video_and_timeline_sync(
     video_path: Path | None,
     expected_fps: float | None,
     ffmpeg_bin: str | None = None,
+    expected_w: int = DEFAULT_RENDER_WIDTH,
+    expected_h: int = DEFAULT_RENDER_HEIGHT,
 ) -> list[str]:
-    """Verify timeline FPS, rendered video stream FPS, duration sync, and audio presence."""
+    """Verify timeline FPS, rendered video stream FPS, 9:16 resolution, duration sync, and audio presence."""
     errors: list[str] = []
     tl_fps = float(timeline.get("fps") or 0.0)
     target_fps = float(expected_fps if expected_fps is not None else tl_fps or DEFAULT_RENDER_FPS)
@@ -237,8 +247,8 @@ def verify_video_and_timeline_sync(
             errors.append("unreadable_video_stream")
         else:
             w, h, vfps = int(m_res.group(1)), int(m_res.group(2)), float(m_fps.group(1))
-            if (w, h) != (1080, 1920):
-                errors.append(f"wrong_video_resolution:{w}x{h}")
+            if (w, h) != (int(expected_w), int(expected_h)):
+                errors.append(f"wrong_video_resolution:{w}x{h}!=expected:{expected_w}x{expected_h}")
             if abs(vfps - target_fps) > 0.5:
                 errors.append(f"video_fps_mismatch:{vfps}!=expected:{target_fps}")
         m_dur = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err_txt)
@@ -258,6 +268,8 @@ def build_contact_sheet_and_html(
     visual_rules: dict | None = None,
     sync_errors: list[str] | None = None,
     missing_checks: list[str] | None = None,
+    expected_w: int = DEFAULT_RENDER_WIDTH,
+    expected_h: int = DEFAULT_RENDER_HEIGHT,
 ) -> tuple[Path, Path, dict]:
     qa_dir.mkdir(parents=True, exist_ok=True)
     visual_rules = visual_rules if visual_rules is not None else load_learned_visual_rules()
@@ -275,7 +287,7 @@ def build_contact_sheet_and_html(
         sh = entry["shot"]
         sid = sh["id"]
         mid_p = entry["mid"]
-        issues, mean_luma, std_luma = check_frame_integrity(mid_p)
+        issues, mean_luma, std_luma = check_frame_integrity(mid_p, expected_w=expected_w, expected_h=expected_h)
         motion_delta = compute_motion_delta(entry["start"], entry["end"])
         align_gaps = check_script_visual_alignment(sh, motion_delta, props_manifest, visual_rules=visual_rules)
         all_flags = issues + align_gaps
@@ -395,6 +407,8 @@ def main():
     parser.add_argument("--playwright", action="store_true", help="Capture Playwright visual inspection screenshot")
     parser.add_argument("--watch-verify", action="store_true", help="Also run watch local frame report")
     parser.add_argument("--auto-revise", action="store_true", help="Automatically re-render and re-mux flagged shots")
+    parser.add_argument("--width", type=int, default=DEFAULT_RENDER_WIDTH, help="Expected 9:16 width")
+    parser.add_argument("--height", type=int, default=DEFAULT_RENDER_HEIGHT, help="Expected 9:16 height")
     parser.add_argument("--fps", type=float, default=None, help="Expected FPS (defaults to RENDER_FPS env or timeline fps)")
     parser.add_argument("--strict", action="store_true", help="Exit non-zero if any visual, rig, blocker, sync, or manifest check fails")
     args = parser.parse_args()
@@ -427,7 +441,9 @@ def main():
         raise RuntimeError("No frames found to inspect (pass --video or ensure work/tmp_frames exists).")
 
     expected_fps = args.fps if args.fps is not None else float(timeline.get("fps") or DEFAULT_RENDER_FPS)
-    sync_errors = verify_video_and_timeline_sync(timeline, args.video, expected_fps, ffmpeg_bin)
+    sync_errors = verify_video_and_timeline_sync(
+        timeline, args.video, expected_fps, ffmpeg_bin, expected_w=args.width, expected_h=args.height
+    )
 
     _, html_path, summary = build_contact_sheet_and_html(
         items,
@@ -436,6 +452,8 @@ def main():
         props_manifest,
         sync_errors=sync_errors,
         missing_checks=missing_checks,
+        expected_w=args.width,
+        expected_h=args.height,
     )
 
     if args.auto_revise and summary["auto_revise_shots"] and args.video:
@@ -447,6 +465,10 @@ def main():
                 str(BASE_DIR / "run_pipeline.py"),
                 "--revise-shots",
                 rev_ids,
+                "--width",
+                str(args.width),
+                "--height",
+                str(args.height),
                 "--fps",
                 str(int(round(expected_fps))),
                 "--out-name",
@@ -457,7 +479,9 @@ def main():
             check=True,
         )
         items = extract_frames_from_video(args.video, timeline, args.qa_dir / "shots", ffmpeg_bin)
-        sync_errors = verify_video_and_timeline_sync(timeline, args.video, expected_fps, ffmpeg_bin)
+        sync_errors = verify_video_and_timeline_sync(
+            timeline, args.video, expected_fps, ffmpeg_bin, expected_w=args.width, expected_h=args.height
+        )
         _, html_path, summary = build_contact_sheet_and_html(
             items,
             timeline,
@@ -465,6 +489,8 @@ def main():
             props_manifest,
             sync_errors=sync_errors,
             missing_checks=missing_checks,
+            expected_w=args.width,
+            expected_h=args.height,
         )
 
     if args.playwright:

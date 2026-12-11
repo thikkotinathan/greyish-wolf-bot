@@ -15,15 +15,18 @@ from pathlib import Path
 
 from audio_and_captions import find_ffmpeg, run_audio_and_captions
 from story_generator import commit_episode_to_history, generate_episode
-from youtube_uploader import upload_video
+from youtube_uploader import compute_publish_at_ist, is_slot_already_covered, upload_video
 
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 EPISODES_DIR = BASE_DIR / "episodes"
 WORK_DIR = BASE_DIR / "work"
+DEFAULT_RENDER_WIDTH = int(os.environ.get("RENDER_WIDTH", "1080") or 1080)
+DEFAULT_RENDER_HEIGHT = int(os.environ.get("RENDER_HEIGHT", "1920") or 1920)
 DEFAULT_RENDER_FPS = int(round(float(os.environ.get("RENDER_FPS", "60") or 60)))
 DEFAULT_RENDER_SAMPLES = int(os.environ["RENDER_SAMPLES"]) if os.environ.get("RENDER_SAMPLES", "").strip() else None
+DEFAULT_RENDER_CHUNKS = int(os.environ.get("RENDER_CHUNKS", "1") or 1)
 
 
 def find_blender() -> str:
@@ -55,6 +58,40 @@ def slugify(text: str) -> str:
     return cleaned[:48] or "episode"
 
 
+def detect_video_codec(ffmpeg_bin: str, prefer_nvenc: bool = False) -> tuple[str, list[str]]:
+    """Return ('h264_nvenc', args) when driver supports NVENC at runtime, else cleanly fallback to libx264."""
+    if prefer_nvenc:
+        try:
+            probe = subprocess.run(
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=black:s=256x256:d=0.1",
+                    "-frames:v",
+                    "1",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:v",
+                    "h264_nvenc",
+                    "-f",
+                    "null",
+                    "-",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if probe.returncode == 0:
+                return "h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "20"]
+        except Exception:
+            pass
+    preset = "medium" if os.environ.get("CI") else "slow"
+    return "libx264", ["-c:v", "libx264", "-preset", preset, "-crf", "17"]
+
+
 def run_blender_render(
     blender_bin: str,
     engine: str,
@@ -63,6 +100,8 @@ def run_blender_render(
     benchmark: bool,
     samples: int | None,
     fps: int | None,
+    width: int | None,
+    height: int | None,
     gpu_backend: str | None,
     revise_shots: str | None = None,
     patch_changed: bool = False,
@@ -72,6 +111,10 @@ def run_blender_render(
     if gpu_backend:
         base_cmd.extend(["--gpu-backend", gpu_backend])
     base_cmd.extend(["-P", script_py, "--", "--engine", engine])
+    if width is not None:
+        base_cmd.extend(["--width", str(int(width))])
+    if height is not None:
+        base_cmd.extend(["--height", str(int(height))])
     if fps is not None:
         base_cmd.extend(["--fps", str(int(fps))])
     if samples is not None:
@@ -122,6 +165,10 @@ def run_blender_render(
     if gpu_backend:
         shard_cmd.extend(["--gpu-backend", gpu_backend])
     shard_cmd.extend(["-P", script_py, "--", "--engine", cal_engine])
+    if width is not None:
+        shard_cmd.extend(["--width", str(int(width))])
+    if height is not None:
+        shard_cmd.extend(["--height", str(int(height))])
     if fps is not None:
         shard_cmd.extend(["--fps", str(int(fps))])
     if cal_samples is not None:
@@ -163,6 +210,8 @@ def mux_and_burn_captions(
     version_tag: str | None = None,
     out_name: str | None = None,
     expected_fps: float | None = None,
+    prefer_nvenc: bool = False,
+    out_path_override: Path | None = None,
 ) -> Path:
     EPISODES_DIR.mkdir(parents=True, exist_ok=True)
     tl_fps = float(timeline.get("fps", 0))
@@ -170,7 +219,10 @@ def mux_and_burn_captions(
     if abs(tl_fps - target_fps) > 0.05:
         raise ValueError(f"FPS sync mismatch: timeline.json has {tl_fps} fps, expected {target_fps}")
     fps_str = str(int(round(target_fps)))
-    if out_name:
+    if out_path_override is not None:
+        out_mp4 = out_path_override
+        out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    elif out_name:
         out_mp4 = EPISODES_DIR / out_name
     else:
         ep_num = int(episode["episode_number"])
@@ -178,6 +230,8 @@ def mux_and_burn_captions(
         suffix = f"_{version_tag}" if version_tag else ""
         out_mp4 = EPISODES_DIR / f"ep_{ep_num:04d}_{slug}{suffix}.mp4"
     dur = float(timeline["total_duration"])
+
+    codec_name, codec_args = detect_video_codec(ffmpeg_bin, prefer_nvenc=prefer_nvenc)
 
     # Run inside WORK_DIR with relative paths so ASS drive-letter colons never break on Windows or Linux
     fonts_rel = os.path.relpath(FONTS_DIR, WORK_DIR).replace("\\", "/")
@@ -196,12 +250,7 @@ def mux_and_burn_captions(
         "master_audio.wav",
         "-vf",
         f"ass=captions.ass:fontsdir={fonts_rel}",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "medium" if os.environ.get("CI") else "slow",
-        "-crf",
-        "17",
+        *codec_args,
         "-r",
         fps_str,
         "-pix_fmt",
@@ -216,7 +265,7 @@ def mux_and_burn_captions(
         "+faststart",
         out_rel,
     ]
-    print(f"Muxing {fps_str} FPS video + burned captions + -14 LUFS audio -> {out_mp4}")
+    print(f"Muxing {fps_str} FPS video ({codec_name}) + burned captions + -14 LUFS audio -> {out_mp4}")
     subprocess.run(cmd, cwd=str(WORK_DIR), check=True)
 
     # Verify final MP4 metadata via ffmpeg -i (works identically without ffprobe)
@@ -235,12 +284,17 @@ def cleanup_temp():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Greyish-wolf (@dreamworldstales) Daily 9:16 30/60 FPS Pipeline")
+    parser = argparse.ArgumentParser(description="Greyish-wolf (@dreamworldstales) Hybrid GPU / Cloud 9:16 Pipeline")
     parser.add_argument("--engine", choices=["auto", "cycles", "eevee"], default="auto")
-    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--workers", type=int, default=DEFAULT_RENDER_CHUNKS)
+    parser.add_argument("--chunks", type=int, default=None, help="Alias for parallel render chunks (RENDER_CHUNKS)")
+    parser.add_argument("--width", type=int, default=DEFAULT_RENDER_WIDTH, help="Render width (RENDER_WIDTH)")
+    parser.add_argument("--height", type=int, default=DEFAULT_RENDER_HEIGHT, help="Render height (RENDER_HEIGHT)")
     parser.add_argument("--fps", type=int, default=DEFAULT_RENDER_FPS, help="Render FPS (defaults to RENDER_FPS env or 60)")
     parser.add_argument("--samples", type=int, default=DEFAULT_RENDER_SAMPLES, help="Render samples (defaults to RENDER_SAMPLES env)")
     parser.add_argument("--gpu-backend", type=str, default=None, help="Optional Blender --gpu-backend (e.g. opengl)")
+    parser.add_argument("--prefer-nvenc", action="store_true", help="Use h264_nvenc hardware encoder if supported, else libx264")
+    parser.add_argument("--skip-if-slot-covered", action="store_true", help="Exit cleanly if upcoming 4h IST slot was already uploaded (e.g. by PC worker)")
     parser.add_argument("--preview", action="store_true", help="Render 6 preview frames across sets and exit")
     parser.add_argument("--benchmark", action="store_true", help="Run 10-frame render speed benchmark and exit")
     parser.add_argument("--revise-shots", type=str, default=None, help="Re-render only comma-separated shots (e.g. 03,07) for V1->V2")
@@ -260,7 +314,16 @@ def main():
     parser.add_argument("--log-history", action="store_true", help="Log episode to episodes/history.json even when --skip-upload")
     args = parser.parse_args()
 
+    render_workers = int(args.chunks if args.chunks is not None else args.workers)
     is_revision = bool(args.revise_shots or args.patch_changed or args.reassemble_only)
+
+    if args.skip_if_slot_covered and not args.skip_upload and not args.dry_run_upload:
+        target_slot = compute_publish_at_ist()
+        covered, reason = is_slot_already_covered(target_slot, check_youtube_api=True)
+        if covered:
+            print(f"Skipping CI render: upcoming 4h IST slot {target_slot} is already covered ({reason}).")
+            return
+
     t0 = time.time()
     blender_bin = find_blender()
     ffmpeg_bin = find_ffmpeg()
@@ -296,11 +359,13 @@ def main():
         run_blender_render(
             blender_bin=blender_bin,
             engine=args.engine,
-            workers=args.workers,
+            workers=render_workers,
             preview=args.preview,
             benchmark=args.benchmark,
             samples=args.samples,
             fps=args.fps,
+            width=args.width,
+            height=args.height,
             gpu_backend=args.gpu_backend,
             revise_shots=args.revise_shots,
             patch_changed=args.patch_changed,
@@ -318,6 +383,7 @@ def main():
         version_tag=version_tag,
         out_name=args.out_name,
         expected_fps=float(args.fps),
+        prefer_nvenc=args.prefer_nvenc,
     )
 
     must_gate_qa = (args.verify_qa or (not args.skip_upload and not args.dry_run_upload)) and not args.skip_qa
@@ -331,6 +397,10 @@ def main():
                 str(BASE_DIR / "review_frames.py"),
                 "--video",
                 str(out_mp4),
+                "--width",
+                str(args.width),
+                "--height",
+                str(args.height),
                 "--fps",
                 str(args.fps),
                 "--strict",
@@ -341,14 +411,17 @@ def main():
     vid_id = None
     pub_at = None
     quota_exceeded = False
+    already_covered = False
     if not args.skip_upload:
         res = upload_video(out_mp4, script_path, dry_run=args.dry_run_upload)
         vid_id = res.get("video_id")
         pub_at = res.get("publish_at")
         quota_exceeded = bool(res.get("quota_exceeded"))
+        already_covered = bool(res.get("already_covered"))
 
-    if quota_exceeded:
-        print("Skipped episodes/history.json update because YouTube quota/upload limit was hit; MP4 remains available in artifacts.")
+    if quota_exceeded or already_covered:
+        reason = "slot already covered" if already_covered else "YouTube quota/upload limit"
+        print(f"Skipped episodes/history.json update ({reason}); MP4 remains available in {out_mp4}.")
     elif (not args.skip_upload and not args.dry_run_upload) or args.log_history:
         commit_episode_to_history(script_path, youtube_video_id=vid_id, publish_at=pub_at)
 

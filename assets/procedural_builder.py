@@ -358,9 +358,18 @@ def build_action_prop_rig(
 
     elif prop_type.startswith("signboard_"):
         tag = prop_type.split("_", 1)[1].upper()
+        if tag.startswith("SEC"):
+            txt_label = f"{tag[3:]} SEC!"
+            txt_mat = m_gold
+        elif tag == "SAFE":
+            txt_label = "SAFE!"
+            txt_mat = m_green
+        else:
+            txt_label = f"{tag} WORDS"
+            txt_mat = m_cyan if tag != "0" else m_red
         _box(f"{name}_Post", (0, 0.04, 1.05), (0.14, 0.14, 2.1), m_metal, root, bevel=0.02)
         _box(f"{name}_Board", (0, 0.0, 2.15), (1.35, 0.12, 0.72), m_dark, root, bevel=0.03)
-        _board_text(f"{name}_SignText", f"{tag} WORDS", (0, -0.08, 2.15), 0.19, m_cyan if tag != "0" else m_red, root)
+        _board_text(f"{name}_SignText", txt_label, (0, -0.08, 2.15), 0.19, txt_mat, root)
         rig["anim_part"] = root
 
     elif prop_type == "lock_jaw_chip":

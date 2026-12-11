@@ -8,8 +8,9 @@ __pycache__/
 *.log
 *.blend1
 
-# Generated MP4 videos (backed up as GitHub Actions artifacts, not committed to Git)
+# Generated MP4 videos & local GPU queue (backed up locally / GitHub Artifacts, never committed to Git)
 episodes/*.mp4
+queue/
 
 # Preview images
 assets/preview_*.jpg

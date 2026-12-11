@@ -16,20 +16,20 @@
       "youtube_video_id": "FL_O04Yehmo",
       "publish_at_ist": "2026-12-07T11:12:41+05:30",
       "metrics": {
-        "view_count": 3,
+        "view_count": 7,
         "like_count": 2,
         "comment_count": 0,
-        "engagement_rate_pct": 66.67,
+        "engagement_rate_pct": 28.57,
         "duration_sec": 103.0,
         "published_at": "2026-12-07T05:43:31Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-07T14:27:04.984285+05:30"
+        "metrics_updated_at_ist": "2026-12-12T02:05:16.932205+05:30"
       },
-      "performance_tier": "pending",
+      "performance_tier": "needs_improvement",
       "qa_warnings": [],
-      "post_mortem": "Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (3 views after 3.2h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (7 views after 110.9h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     }
   ]
 }

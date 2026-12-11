@@ -1,18 +1,18 @@
-name: Every-4h Greyish-wolf YouTube Shorts
+name: Every-4h Greyish-wolf Cloud Fallback Shorts
 
 on:
   schedule:
-    # 18:00 UTC = 11:30 PM IST -> renders ahead of 12:00 AM IST (00:00:00+05:30)
+    # 18:00 UTC = 11:30 PM IST -> fallback ahead of 12:00 AM IST (00:00:00+05:30)
     - cron: '0 18 * * *'
-    # 22:00 UTC = 03:30 AM IST -> renders ahead of 04:00 AM IST (04:00:00+05:30)
+    # 22:00 UTC = 03:30 AM IST -> fallback ahead of 04:00 AM IST (04:00:00+05:30)
     - cron: '0 22 * * *'
-    # 02:00 UTC = 07:30 AM IST -> renders ahead of 08:00 AM IST (08:00:00+05:30)
+    # 02:00 UTC = 07:30 AM IST -> fallback ahead of 08:00 AM IST (08:00:00+05:30)
     - cron: '0 2 * * *'
-    # 06:00 UTC = 11:30 AM IST -> renders ahead of 12:00 PM IST (12:00:00+05:30)
+    # 06:00 UTC = 11:30 AM IST -> fallback ahead of 12:00 PM IST (12:00:00+05:30)
     - cron: '0 6 * * *'
-    # 10:00 UTC = 03:30 PM IST -> renders ahead of 04:00 PM IST (16:00:00+05:30)
+    # 10:00 UTC = 03:30 PM IST -> fallback ahead of 04:00 PM IST (16:00:00+05:30)
     - cron: '0 10 * * *'
-    # 14:00 UTC = 07:30 PM IST -> renders ahead of 08:00 PM IST (20:00:00+05:30)
+    # 14:00 UTC = 07:30 PM IST -> fallback ahead of 08:00 PM IST (20:00:00+05:30)
     - cron: '0 14 * * *'
   workflow_dispatch:
     inputs:
@@ -38,8 +38,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  PYTHONUNBUFFERED: "1"
+  RENDER_WIDTH: "720"
+  RENDER_HEIGHT: "1280"
   RENDER_FPS: "30"
-  RENDER_SAMPLES: "4"
+  RENDER_SAMPLES: "2"
+  RENDER_CHUNKS: "2"
 
 jobs:
   produce-and-publish:
@@ -101,7 +105,7 @@ jobs:
 
       - name: Verify headless Blender & Mesa OpenGL
         run: |
-          xvfb-run --auto-servernum --server-args="-screen 0 1080x1920x24" \
+          xvfb-run --auto-servernum --server-args="-screen 0 720x1280x24" \
             ./blender-app/blender -b --gpu-backend opengl --version
 
       - name: Step 1 - Run autonomous Episode Learner
@@ -112,7 +116,7 @@ jobs:
         run: |
           python episode_learner.py
 
-      - name: Step 2 - Run Greyish-wolf production & upload pipeline
+      - name: Step 2 - Run Greyish-wolf 720p30 fallback render & slot-deduped upload
         env:
           BLENDER_BIN: ${{ github.workspace }}/blender-app/blender
           YT_CLIENT_SECRET_JSON: ${{ secrets.YT_CLIENT_SECRET_JSON || secrets.YOUTUBE_CLIENT_SECRET_JSON }}
@@ -123,15 +127,19 @@ jobs:
           EXTRA_FLAGS=""
           if [ "${{ inputs.skip_upload }}" = "true" ]; then
             EXTRA_FLAGS="--skip-upload --log-history"
+          else
+            EXTRA_FLAGS="--skip-if-slot-covered"
           fi
           ENGINE="${{ inputs.engine || 'eevee' }}"
-          xvfb-run --auto-servernum --server-args="-screen 0 1080x1920x24" \
+          xvfb-run --auto-servernum --server-args="-screen 0 720x1280x24" \
             python run_pipeline.py \
               --engine "$ENGINE" \
               --gpu-backend opengl \
+              --width "$RENDER_WIDTH" \
+              --height "$RENDER_HEIGHT" \
               --fps "$RENDER_FPS" \
               --samples "$RENDER_SAMPLES" \
-              --workers 2 \
+              --chunks "$RENDER_CHUNKS" \
               --verify-qa \
               $EXTRA_FLAGS
 
