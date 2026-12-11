@@ -1,4 +1,4 @@
-name: Every-4h Greyish-wolf 60 FPS YouTube Shorts
+name: Every-4h Greyish-wolf YouTube Shorts
 
 on:
   schedule:
@@ -37,10 +37,14 @@ concurrency:
   group: greyish-wolf-episode-pipeline
   cancel-in-progress: false
 
+env:
+  RENDER_FPS: "30"
+  RENDER_SAMPLES: "4"
+
 jobs:
   produce-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -108,7 +112,7 @@ jobs:
         run: |
           python episode_learner.py
 
-      - name: Step 2 - Run 60 FPS Greyish-wolf production & upload pipeline
+      - name: Step 2 - Run Greyish-wolf production & upload pipeline
         env:
           BLENDER_BIN: ${{ github.workspace }}/blender-app/blender
           YT_CLIENT_SECRET_JSON: ${{ secrets.YT_CLIENT_SECRET_JSON || secrets.YOUTUBE_CLIENT_SECRET_JSON }}
@@ -125,8 +129,9 @@ jobs:
             python run_pipeline.py \
               --engine "$ENGINE" \
               --gpu-backend opengl \
-              --samples 8 \
-              --workers 4 \
+              --fps "$RENDER_FPS" \
+              --samples "$RENDER_SAMPLES" \
+              --workers 2 \
               --verify-qa \
               $EXTRA_FLAGS
 

@@ -23,7 +23,7 @@ FONTS_DIR = ASSETS_DIR / "fonts"
 WORK_DIR = BASE_DIR / "work"
 
 SR = 48000
-FPS = 60.0
+FPS = float(os.environ.get("RENDER_FPS", "60") or 60.0)
 DEFAULT_VOICE = os.environ.get("EDGE_TTS_VOICE", "en-US-AndrewNeural")
 
 
@@ -181,7 +181,8 @@ def _align_word_events(text: str, raw_events: list[dict[str, Any]], trim_start_s
     return shifted
 
 
-def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[dict[str, Any], Path]:
+def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: float | None = None) -> tuple[dict[str, Any], Path]:
+    fps_val = float(fps if fps is not None else FPS)
     tmp_dir = WORK_DIR / "tmp_audio"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     shots_in = episode["shots"]
@@ -232,8 +233,8 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[
         assembled.append((sh, cur_t, cur_t + dur, dur, p_after, trimmed, words_rel))
         cur_t += dur + p_after
 
-    total_frames = int(np.ceil(cur_t * FPS))
-    total_dur = total_frames / FPS
+    total_frames = int(np.ceil(cur_t * fps_val))
+    total_dur = total_frames / fps_val
     total_samples = int(round(total_dur * SR))
 
     mono = np.zeros(total_samples, dtype=np.float32)
@@ -274,8 +275,8 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[
             "speech_end": round(e_t, 4),
             "shot_start": shot_start,
             "shot_end": next_start,
-            "frame_start": int(round(shot_start * FPS)),
-            "frame_end": int(round(next_start * FPS)),
+            "frame_start": int(round(shot_start * fps_val)),
+            "frame_end": int(round(next_start * fps_val)),
             "text": sh["text"],
             "words": abs_words,
         })
@@ -303,7 +304,7 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[
         "premise_id": episode.get("premise_id"),
         "environment_type": episode.get("environment_type", "kitchen"),
         "title": episode["title"],
-        "fps": FPS,
+        "fps": fps_val,
         "total_frames": total_frames,
         "total_duration": round(total_dur, 4),
         "cast": episode.get("cast", []),
@@ -311,7 +312,7 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str) -> tuple[
     }
     timeline_path = WORK_DIR / "timeline.json"
     timeline_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    print(f"Voice timeline: {total_dur:.3f}s ({total_frames} frames @ {FPS}fps, rate={rate_pct:+d}%)")
+    print(f"Voice timeline: {total_dur:.3f}s ({total_frames} frames @ {fps_val:g}fps, rate={rate_pct:+d}%)")
     return meta, norm_voice
 
 
@@ -618,11 +619,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return ass_path
 
 
-def run_audio_and_captions(script_path: Path | None = None):
+def run_audio_and_captions(script_path: Path | None = None, fps: float | None = None):
     sp = script_path or (WORK_DIR / "episode_script.json")
     episode = json.loads(sp.read_text(encoding="utf-8"))
     ffmpeg_bin = find_ffmpeg()
-    meta, vp = build_voice_and_timeline(episode, ffmpeg_bin)
+    meta, vp = build_voice_and_timeline(episode, ffmpeg_bin, fps=fps)
     bp = synth_music_and_sfx(meta)
     mix_master(meta, vp, bp, ffmpeg_bin)
     build_ass_captions(meta)
@@ -631,8 +632,9 @@ def run_audio_and_captions(script_path: Path | None = None):
 def main():
     parser = argparse.ArgumentParser(description="Greyish-wolf Audio & Captions Pipeline")
     parser.add_argument("--script", type=Path, default=WORK_DIR / "episode_script.json")
+    parser.add_argument("--fps", type=float, default=FPS)
     args = parser.parse_args()
-    run_audio_and_captions(args.script)
+    run_audio_and_captions(args.script, fps=args.fps)
 
 
 if __name__ == "__main__":

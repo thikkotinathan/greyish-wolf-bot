@@ -14,10 +14,11 @@ from pathlib import Path
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-# Permanently locked to 9:16 Vertical YouTube Shorts (1080x1920 @ 60 FPS)
+# Permanently locked to 9:16 Vertical YouTube Shorts (1080x1920 @ configured RENDER_FPS: 60 local / 30 CI)
 RENDER_WIDTH = 1080
 RENDER_HEIGHT = 1920
-RENDER_FPS = 60
+RENDER_FPS = int(round(float(os.environ.get("RENDER_FPS", "60") or 60)))
+RENDER_SAMPLES = int(os.environ["RENDER_SAMPLES"]) if os.environ.get("RENDER_SAMPLES", "").strip() else None
 SHORTS_SAFE_ZONE = {
     "top_px": 190,     # Top status/search bar
     "bottom_px": 460,  # Bottom channel/title/progress overlay (captions sit above y=1460)
@@ -224,12 +225,18 @@ def setup_bloom_compositor():
         print(f"[blender_director] Bloom compositor skipped: {exc}")
 
 
-def configure_render_engine(engine_arg: str = "auto", samples_override: int | None = None) -> str:
+def configure_render_engine(
+    engine_arg: str = "auto",
+    samples_override: int | None = None,
+    render_fps: int | None = None,
+) -> str:
+    fps_val = int(render_fps if render_fps is not None else RENDER_FPS)
+    samples_val = samples_override if samples_override is not None else RENDER_SAMPLES
     scene = bpy.context.scene
     scene.render.resolution_x = RENDER_WIDTH
     scene.render.resolution_y = RENDER_HEIGHT
     scene.render.resolution_percentage = 100
-    scene.render.fps = RENDER_FPS
+    scene.render.fps = fps_val
     scene.render.use_motion_blur = False
 
     has_gpu, gpu_backend, gpu_name = detect_gpu_cycles()
@@ -238,7 +245,7 @@ def configure_render_engine(engine_arg: str = "auto", samples_override: int | No
     if use_cycles:
         scene.render.engine = "CYCLES"
         scene.cycles.device = "GPU" if has_gpu else "CPU"
-        scene.cycles.samples = samples_override or 32
+        scene.cycles.samples = samples_val or 32
         scene.cycles.use_adaptive_sampling = True
         scene.cycles.adaptive_threshold = 0.03
         scene.cycles.use_denoising = True
@@ -251,14 +258,14 @@ def configure_render_engine(engine_arg: str = "auto", samples_override: int | No
         scene.cycles.glossy_bounces = 2
         scene.cycles.transmission_bounces = 2
         scene.cycles.transparent_max_bounces = 4
-        print(f"[blender_director] Render Engine: CYCLES ({scene.cycles.device} {gpu_backend or ''} {gpu_name}, samples={scene.cycles.samples})")
+        print(f"[blender_director] Render Engine: CYCLES ({scene.cycles.device} {gpu_backend or ''} {gpu_name}, fps={fps_val}, samples={scene.cycles.samples})")
         return "CYCLES"
 
     avail = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
     eevee_id = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in avail else "BLENDER_EEVEE"
     scene.render.engine = eevee_id
     ee = scene.eevee
-    ee.taa_render_samples = samples_override or 24
+    ee.taa_render_samples = samples_val or 24
     if hasattr(ee, "use_shadows"):
         ee.use_shadows = True
     if hasattr(ee, "shadow_resolution_scale"):
@@ -274,8 +281,117 @@ def configure_render_engine(engine_arg: str = "auto", samples_override: int | No
     if hasattr(ee, "use_bloom"):
         ee.use_bloom = True
     setup_bloom_compositor()
-    print(f"[blender_director] Render Engine: {eevee_id} (CPU/Headless, samples={ee.taa_render_samples})")
+    print(f"[blender_director] Render Engine: {eevee_id} (CPU/Headless, fps={fps_val}, samples={ee.taa_render_samples})")
     return eevee_id
+
+
+def _ensure_rigs_evaluated(rigs: dict[str, dict]) -> list[str]:
+    """Force hide_viewport=False across all character rigs, joints, children, and armatures so depsgraph always evaluates."""
+    repaired: list[str] = []
+    for cid, rig in rigs.items():
+        root_obj = rig.get("root")
+        candidates: list[bpy.types.Object] = []
+        for k in ("root", "pelvis", "torso", "head", "arm_l", "arm_r", "leg_l", "leg_r"):
+            if rig.get(k) is not None:
+                candidates.append(rig[k])
+        if root_obj is not None:
+            candidates.extend(root_obj.children_recursive)
+        seen: set[int] = set()
+        for obj in candidates:
+            if id(obj) in seen:
+                continue
+            seen.add(id(obj))
+            if getattr(obj, "hide_viewport", False):
+                obj.hide_viewport = False
+                repaired.append(f"{cid}:{obj.name}")
+    for obj in bpy.data.objects:
+        if obj.type == "ARMATURE" and obj.hide_viewport:
+            obj.hide_viewport = False
+            repaired.append(f"armature:{obj.name}")
+    if repaired:
+        print(f"[blender_director] Forced hide_viewport=False on {len(repaired)} rig objects: {repaired[:6]}")
+    return repaired
+
+
+def _rig_is_evaluated(rig: dict) -> bool:
+    for k in ("root", "torso", "head", "arm_l", "arm_r", "leg_l", "leg_r"):
+        obj = rig.get(k)
+        if obj is not None and getattr(obj, "hide_viewport", False):
+            return False
+    return True
+
+
+def _rig_has_motion_in_shot(rig: dict, f0: int, f1: int) -> bool:
+    """Return True if any joint/root keyframe changes value inside [f0..f1]."""
+    def _iter_fcurves(owner):
+        ad = getattr(owner, "animation_data", None)
+        if not ad or not ad.action:
+            return []
+        try:
+            import bpy_extras.anim_utils as anim_utils
+            cb = anim_utils.action_get_channelbag_for_slot(ad.action, ad.action_slot)
+            if cb:
+                return list(cb.fcurves)
+        except Exception:
+            pass
+        return list(getattr(ad.action, "fcurves", []))
+
+    for k in ("root", "torso", "head", "arm_l", "arm_r", "leg_l", "leg_r"):
+        obj = rig.get(k)
+        if obj is None:
+            continue
+        for fc in _iter_fcurves(obj):
+            vals = [
+                kp.co[1]
+                for kp in fc.keyframe_points
+                if (f0 - 0.5) <= kp.co[0] <= (f1 + 0.5)
+            ]
+            if len(vals) >= 2 and (max(vals) - min(vals)) > 1e-3:
+                return True
+    return False
+
+
+def _detect_camera_blockers(
+    rigs: dict[str, dict],
+    action_props: dict[tuple[str, str], dict],
+    set_name: str,
+    desired_props: set[tuple[str, str]],
+    hidden_actors: set[str],
+    focus_id: str,
+    l0: Vector,
+    l1: Vector,
+    lk0: Vector,
+    lk1: Vector,
+) -> list[str]:
+    """Identify any visible non-focus actor or un-targeted prop sitting directly on the lens sightline."""
+    blockers: list[str] = []
+    cam_mid = l0.lerp(l1, 0.5)
+    look_mid = lk0.lerp(lk1, 0.5)
+    seg_vec = look_mid - cam_mid
+    seg_len = max(0.2, seg_vec.length)
+
+    for cid, rig in rigs.items():
+        if cid == focus_id or cid in hidden_actors:
+            continue
+        r_loc = rig["root"].location
+        if r_loc.z < -5.0:
+            continue
+        proj = ((r_loc.x - cam_mid.x) * seg_vec.x + (r_loc.y - cam_mid.y) * seg_vec.y) / (seg_len * seg_len)
+        if 0.08 <= proj <= 0.78:
+            d_ray = _dist_point_to_seg_xy(r_loc.x, r_loc.y, cam_mid.x, cam_mid.y, look_mid.x, look_mid.y)
+            if d_ray < 0.65:
+                blockers.append(f"actor:{cid}")
+
+    for (env_k, pt_name), p_rig in action_props.items():
+        if env_k != set_name or (env_k, pt_name) in desired_props:
+            continue
+        wp = Vector(p_rig["world_pos"])
+        proj = ((wp.x - cam_mid.x) * seg_vec.x + (wp.y - cam_mid.y) * seg_vec.y) / (seg_len * seg_len)
+        if 0.08 <= proj <= 0.72:
+            d_ray = _dist_point_to_seg_xy(wp.x, wp.y, cam_mid.x, cam_mid.y, look_mid.x, look_mid.y)
+            if d_ray < 0.45:
+                blockers.append(f"prop:{pt_name}")
+    return blockers
 
 
 def _set_vis(obj: bpy.types.Object, frame: int, visible: bool):
@@ -588,11 +704,13 @@ def load_learned_visual_rules() -> dict:
     return {}
 
 
-def build_and_animate(timeline: dict):
+def build_and_animate(timeline: dict, render_fps: int | None = None):
     clear_scene()
+    fps_val = float(render_fps if render_fps is not None else timeline.get("fps") or RENDER_FPS)
+    fps_scale = max(0.25, fps_val / 60.0)
     visual_rules = load_learned_visual_rules()
     if visual_rules:
-        print(f"[blender_director] Enforcing {len(visual_rules)} visual rules from {LESSONS_PATH.name}")
+        print(f"[blender_director] Enforcing {len(visual_rules)} visual rules from {LESSONS_PATH.name} (fps={fps_val:g})")
     primary_env = timeline.get("environment_type") or (timeline["shots"][0].get("set") if timeline.get("shots") else "town_square")
     setup_world_and_lighting(primary_env)
 
@@ -624,6 +742,9 @@ def build_and_animate(timeline: dict):
             if cid not in SET_SLOTS[env]:
                 SET_SLOTS[env][cid] = GENERIC_FALLBACK_SLOTS[idx_c % len(GENERIC_FALLBACK_SLOTS)]
                 SET_DEFAULT_MEMBERS.setdefault(env, {"gw"}).add(cid)
+
+    # Guarantee all spawned animation rigs stay viewport-enabled (hide_viewport = False)
+    _ensure_rigs_evaluated(rigs)
 
     # Extra townspeople ONLY when town_square or school_hallway is active
     if "town_square" in used_envs:
@@ -749,15 +870,15 @@ def build_and_animate(timeline: dict):
                 plug.keyframe_insert("rotation_euler", frame=f0)
                 plug.location = (0.0, -0.62, 0.12)
                 plug.rotation_euler = (0.24, 0.0, 0.0)
-                plug.keyframe_insert("location", frame=max(f0 + 4, f_mid - 4))
-                plug.keyframe_insert("rotation_euler", frame=max(f0 + 4, f_mid - 4))
+                plug.keyframe_insert("location", frame=max(f0 + max(2, int(round(4 * fps_scale))), f_mid - max(2, int(round(4 * fps_scale)))))
+                plug.keyframe_insert("rotation_euler", frame=max(f0 + max(2, int(round(4 * fps_scale))), f_mid - max(2, int(round(4 * fps_scale)))))
                 plug.location = (0.0, -0.70, 0.04)
                 plug.rotation_euler = (0.14, 0.0, 0.0)
                 plug.keyframe_insert("location", frame=f1 - 1)
                 plug.keyframe_insert("rotation_euler", frame=f1 - 1)
                 if "led" in ws_rig:
-                    _set_vis(ws_rig["led"], max(f0 + 4, f_mid - 6), False)
-                f_sp = max(f0 + 3, f_mid - 8)
+                    _set_vis(ws_rig["led"], max(f0 + max(2, int(round(4 * fps_scale))), f_mid - max(3, int(round(6 * fps_scale)))), False)
+                f_sp = max(f0 + max(2, int(round(3 * fps_scale))), f_mid - max(3, int(round(8 * fps_scale))))
                 for si, sp in enumerate(ws_rig["fx_parts"]):
                     _set_vis(sp, f_sp, True)
                     sp.location = (0.0, -0.10, 0.04)
@@ -859,12 +980,12 @@ def build_and_animate(timeline: dict):
                 e1 = exprs[1] if len(exprs) > 1 else e0
 
                 set_face_expression(rig, f0, e0)
-                if e0 in ("neutral", "smirk", "happy_grin") and (f_mid - f0) > 22:
-                    set_face_expression(rig, f0 + 16, "talking_open")
-                    set_face_expression(rig, f0 + 24, e0)
-                if f1 - f0 > 42:
-                    set_face_expression(rig, f_mid - 8, "blink_closed")
-                    set_face_expression(rig, f_mid - 4, e1)
+                if e0 in ("neutral", "smirk", "happy_grin") and (f_mid - f0) > max(8, int(round(22 * fps_scale))):
+                    set_face_expression(rig, f0 + max(4, int(round(16 * fps_scale))), "talking_open")
+                    set_face_expression(rig, f0 + max(6, int(round(24 * fps_scale))), e0)
+                if f1 - f0 > max(16, int(round(42 * fps_scale))):
+                    set_face_expression(rig, f_mid - max(3, int(round(8 * fps_scale))), "blink_closed")
+                    set_face_expression(rig, f_mid - max(1, int(round(4 * fps_scale))), e1)
                 else:
                     set_face_expression(rig, f_mid, e1)
 
@@ -897,7 +1018,7 @@ def build_and_animate(timeline: dict):
                         _set_pose(
                             rig, fr, loc=(lx, ly, base_loc[2]),
                             rot_z=math.radians(168 if dir_y > 0 else 0),
-                            walk=frac * (f1 - f0) * 0.22,
+                            walk=frac * ((f1 - f0) / fps_scale) * 0.22,
                             torso_x=-0.16 if gw_act == "sprint_forward" else -0.06,
                             scale_mult=sc_m,
                         )
@@ -997,19 +1118,32 @@ def build_and_animate(timeline: dict):
                 sp.keyframe_insert("location", frame=f1 - 2)
                 _set_vis(sp, f1, False)
 
+        focus_rig = rigs.get(focus_id, gw)
+        cam_blockers = _detect_camera_blockers(
+            rigs, action_props, set_name, desired_props, set(hidden_actors), focus_id, l0, l1, lk0, lk1
+        )
         props_manifest[sid] = {
             "set": set_name,
             "camera_move": cam_preset,
             "focus": focus_id,
             "gw_action": gw_act,
+            "fps": int(round(fps_val)),
             "visible_props": [pt for pt in shot_props if (set_name, pt) in action_props],
             "hidden_actors": hidden_actors,
+            "rig_evaluated": _rig_is_evaluated(focus_rig),
+            "rig_pose_moving": _rig_has_motion_in_shot(focus_rig, f0, f1),
+            "camera_blockers": cam_blockers,
             "learned_visual_rules": sorted(visual_rules.keys()),
         }
 
-    # Save props manifest alongside timeline for Script-to-Visual QA alignment check
+    _ensure_rigs_evaluated(rigs)
+
+    # Save props manifest atomically alongside timeline for Script-to-Visual QA alignment check
     try:
-        (WORK_DIR / "props_manifest.json").write_text(json.dumps(props_manifest, indent=2), encoding="utf-8")
+        pm_p = WORK_DIR / "props_manifest.json"
+        pm_tmp = pm_p.with_suffix(f".tmp.{os.getpid()}")
+        pm_tmp.write_text(json.dumps(props_manifest, indent=2), encoding="utf-8")
+        pm_tmp.replace(pm_p)
     except Exception:
         pass
 
@@ -1044,8 +1178,8 @@ def build_and_animate(timeline: dict):
         cam_data.lens = lens0
         cam_data.keyframe_insert("lens", frame=f0)
 
-        if cam_preset == "whip_pan" and (f1 - f0) > 16:
-            f_whip = f0 + 9
+        if cam_preset == "whip_pan" and (f1 - f0) > max(8, int(round(16 * fps_scale))):
+            f_whip = f0 + max(4, int(round(9 * fps_scale)))
             cam_obj.location = l0.lerp(l1, 0.35)
             # Snap swiftly from an 18 deg side angle into target!
             eul_side = _camera_euler(l0, lk0 + Vector((-1.4, 0.0, 0.0)), 0.0)
@@ -1117,13 +1251,14 @@ def run_benchmark(scene: bpy.types.Scene, engine_used: str, total_frames: int, f
         scene.cycles.samples = new_s
         return engine_used, new_s
     cur_s = scene.eevee.taa_render_samples
-    budget_min = 18.0 if os.environ.get("CI") else 65.0
+    budget_min = 24.0 if os.environ.get("CI") else 65.0
     if est_total_min > budget_min:
-        target_min = 12.0 if os.environ.get("CI") else 55.0
-        min_samples = 6 if os.environ.get("CI") else 12
+        target_min = 14.0 if os.environ.get("CI") else 55.0
+        min_samples = 2 if os.environ.get("CI") else 12
         new_s = max(min_samples, int(cur_s * (target_min / max(1.0, est_total_min))))
-        scene.eevee.taa_render_samples = new_s
-        print(f"AUTO-CALIBRATED EEVEE samples: {cur_s} -> {new_s}")
+        if new_s != cur_s:
+            scene.eevee.taa_render_samples = new_s
+            print(f"AUTO-CALIBRATED EEVEE samples: {cur_s} -> {new_s}")
         return engine_used, new_s
     return engine_used, cur_s
 
@@ -1139,7 +1274,12 @@ def shot_signature(shot: dict) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
-def write_shot_manifest(manifest_path: Path, timeline: dict, rendered_shot_ids: set[str] | None = None):
+def write_shot_manifest(
+    manifest_path: Path,
+    timeline: dict,
+    rendered_shot_ids: set[str] | None = None,
+    render_fps: int | None = None,
+):
     existing = {}
     if manifest_path.exists():
         try:
@@ -1147,6 +1287,7 @@ def write_shot_manifest(manifest_path: Path, timeline: dict, rendered_shot_ids: 
         except Exception:
             existing = {}
 
+    fps_val = int(render_fps if render_fps is not None else round(float(timeline.get("fps") or RENDER_FPS)))
     shots_map = {}
     for s in timeline["shots"]:
         sid = s["id"]
@@ -1166,7 +1307,7 @@ def write_shot_manifest(manifest_path: Path, timeline: dict, rendered_shot_ids: 
         }
     tmp_p = manifest_path.with_suffix(f".tmp.{os.getpid()}")
     tmp_p.write_text(
-        json.dumps({"resolution": f"{RENDER_WIDTH}x{RENDER_HEIGHT}", "fps": RENDER_FPS, "shots": shots_map}, indent=2),
+        json.dumps({"resolution": f"{RENDER_WIDTH}x{RENDER_HEIGHT}", "fps": fps_val, "shots": shots_map}, indent=2),
         encoding="utf-8",
     )
     tmp_p.replace(manifest_path)
@@ -1195,7 +1336,7 @@ def main():
     if "--help" in argv or "-h" in argv:
         print(
             "blender_director.py -- [--timeline PATH] [--frames-dir PATH] [--manifest PATH] "
-            "[--engine auto|cycles|eevee] [--samples N] [--dry-build] [--preview] "
+            "[--engine auto|cycles|eevee] [--fps N] [--samples N] [--dry-build] [--preview] "
             "[--benchmark] [--calibrate] [--shots 01,02] [--patch-changed] [--start F --end F]"
         )
         return
@@ -1212,12 +1353,18 @@ def main():
     manifest_path = Path(get_opt("--manifest", str(WORK_DIR / "shot_manifest.json"))).resolve()
     engine_arg = get_opt("--engine", "auto")
     samples_arg = get_opt("--samples", None)
-    samples_override = int(samples_arg) if samples_arg is not None else None
+    samples_override = int(samples_arg) if samples_arg is not None else RENDER_SAMPLES
+    fps_arg = get_opt("--fps", None)
 
     timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
-    build_and_animate(timeline)
+    tl_fps = float(timeline.get("fps") or RENDER_FPS)
+    render_fps = int(round(float(fps_arg))) if fps_arg is not None else int(round(tl_fps))
+    if fps_arg is not None and abs(tl_fps - render_fps) > 0.05:
+        raise ValueError(f"Timeline FPS mismatch: timeline.json has {tl_fps} fps, requested --fps {render_fps}")
+
+    build_and_animate(timeline, render_fps=render_fps)
     scene = bpy.context.scene
-    engine_used = configure_render_engine(engine_arg, samples_override)
+    engine_used = configure_render_engine(engine_arg, samples_override, render_fps=render_fps)
 
     total_frames = int(timeline["total_frames"])
     shots = timeline["shots"]
@@ -1294,7 +1441,7 @@ def main():
             scene.render.filepath = str(frames_dir / "frame_")
             bpy.ops.render.render(animation=True)
             rendered_frames += max(0, f1 - f0)
-        write_shot_manifest(manifest_path, timeline, set(target_shot_ids))
+        write_shot_manifest(manifest_path, timeline, set(target_shot_ids), render_fps=render_fps)
         print(f"PATCH_DONE: {len(target_shot_ids)} shots ({rendered_frames} frames) in {time.time() - t0:.1f}s")
         return
 
@@ -1309,7 +1456,7 @@ def main():
     scene.render.filepath = str(frames_dir / "frame_")
     t0 = time.time()
     bpy.ops.render.render(animation=True)
-    write_shot_manifest(manifest_path, timeline, set(shots_by_id.keys()))
+    write_shot_manifest(manifest_path, timeline, set(shots_by_id.keys()), render_fps=render_fps)
     print(f"RENDER_RANGE_DONE [{s_idx}..{e_idx}] in {time.time() - t0:.1f}s")
 
 

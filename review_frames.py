@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import subprocess
 import sys
@@ -15,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent
 WORK_DIR = BASE_DIR / "work"
 WATCH_SCRIPTS_DIR = BASE_DIR / ".agents" / "skills" / "watch" / "scripts"
 LESSONS_PATH = BASE_DIR / "LEARNED_LESSONS.md"
+DEFAULT_RENDER_FPS = float(os.environ.get("RENDER_FPS", "60") or 60.0)
 
 # Narrative keyword -> required procedural prop(s) & active movement expectation
 ALIGNMENT_RULES: list[tuple[str, tuple[str, ...]]] = [
@@ -145,9 +147,15 @@ def check_script_visual_alignment(
             if not any(p in vis_props for p in req_any):
                 gaps.append(f"missing_prop:{'/'.join(req_any)}")
 
-    # 2. Check main focused speaker wasn't accidentally culled off-frame
+    # 2. Check main focused speaker & active rig evaluation (hide_viewport = False)
     if props_manifest and focus in hidden_actors:
         gaps.append(f"focus_actor_hidden:{focus}")
+    if "rig_evaluated" in m_entry and not m_entry["rig_evaluated"]:
+        gaps.append("rig_hidden_in_viewport")
+    if not is_freeze and m_entry.get("rig_pose_moving") is False:
+        gaps.append("static_frozen_rig")
+    if m_entry.get("camera_blockers"):
+        gaps.append(f"camera_blocking_geometry:{','.join(m_entry['camera_blockers'])}")
 
     # 3. Check Frame 0 hook rule from LEARNED_LESSONS.md
     if vr.get("always_dutch_hook_frame0") and sid == "01":
@@ -202,12 +210,54 @@ def run_watch_frame_verify(video_path: Path, qa_dir: Path) -> str | None:
     return str(rep)
 
 
+def verify_video_and_timeline_sync(
+    timeline: dict,
+    video_path: Path | None,
+    expected_fps: float | None,
+    ffmpeg_bin: str | None = None,
+) -> list[str]:
+    """Verify timeline FPS, rendered video stream FPS, duration sync, and audio presence."""
+    errors: list[str] = []
+    tl_fps = float(timeline.get("fps") or 0.0)
+    target_fps = float(expected_fps if expected_fps is not None else tl_fps or DEFAULT_RENDER_FPS)
+    if abs(tl_fps - target_fps) > 0.05:
+        errors.append(f"timeline_fps_mismatch:{tl_fps}!=expected:{target_fps}")
+    if len(timeline.get("shots") or []) == 0:
+        errors.append("missing_timeline_shots")
+
+    if video_path and video_path.exists() and ffmpeg_bin:
+        probe = subprocess.run([ffmpeg_bin, "-i", str(video_path)], capture_output=True, text=True)
+        err_txt = probe.stderr or ""
+        if "Audio:" not in err_txt:
+            errors.append("missing_audio_stream")
+        vid_line = next((line for line in err_txt.splitlines() if "Video:" in line), "")
+        m_res = re.search(r",\s*(\d{3,4})x(\d{3,4})\b", vid_line)
+        m_fps = re.search(r",\s*(\d+(?:\.\d+)?)\s+fps\b", vid_line)
+        if not vid_line or not m_res or not m_fps:
+            errors.append("unreadable_video_stream")
+        else:
+            w, h, vfps = int(m_res.group(1)), int(m_res.group(2)), float(m_fps.group(1))
+            if (w, h) != (1080, 1920):
+                errors.append(f"wrong_video_resolution:{w}x{h}")
+            if abs(vfps - target_fps) > 0.5:
+                errors.append(f"video_fps_mismatch:{vfps}!=expected:{target_fps}")
+        m_dur = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err_txt)
+        if m_dur:
+            vid_sec = int(m_dur.group(1)) * 3600 + int(m_dur.group(2)) * 60 + float(m_dur.group(3))
+            tl_sec = float(timeline.get("total_duration") or 0.0)
+            if tl_sec > 0 and abs(vid_sec - tl_sec) > 1.5:
+                errors.append(f"audio_video_duration_desync:{vid_sec:.2f}s!={tl_sec:.2f}s")
+    return errors
+
+
 def build_contact_sheet_and_html(
     items: list[dict],
     timeline: dict,
     qa_dir: Path,
     props_manifest: dict,
     visual_rules: dict | None = None,
+    sync_errors: list[str] | None = None,
+    missing_checks: list[str] | None = None,
 ) -> tuple[Path, Path, dict]:
     qa_dir.mkdir(parents=True, exist_ok=True)
     visual_rules = visual_rules if visual_rules is not None else load_learned_visual_rules()
@@ -293,11 +343,15 @@ body {{ font-family: system-ui, sans-serif; background:#11141b; color:#eef2f8; m
     html_path = qa_dir / "qa_review.html"
     html_path.write_text(html_doc, encoding="utf-8")
 
+    sync_errs = list(sync_errors or [])
+    miss_errs = list(missing_checks or [])
     summary = {
         "total_shots": len(items),
         "flagged_count": len(flagged_ids),
         "auto_revise_shots": flagged_ids,
-        "all_ok": len(flagged_ids) == 0,
+        "sync_errors": sync_errs,
+        "missing_visual_checks": miss_errs,
+        "all_ok": (len(flagged_ids) == 0 and not sync_errs and not miss_errs),
         "learned_rules_checked": sorted(visual_rules.keys()),
         "shots": report,
     }
@@ -305,7 +359,10 @@ body {{ font-family: system-ui, sans-serif; background:#11141b; color:#eef2f8; m
     (qa_dir / "qa_alignment_report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"Saved QA contact sheet  -> {sheet_path}")
     print(f"Saved QA HTML board     -> {html_path}")
-    print(f"Script-to-Visual QA     -> {len(items) - len(flagged_ids)}/{len(items)} clean, flagged={flagged_ids}")
+    print(
+        f"Script-to-Visual QA     -> {len(items) - len(flagged_ids)}/{len(items)} clean, "
+        f"flagged={flagged_ids}, sync_errors={sync_errs}, missing_checks={miss_errs}"
+    )
     return sheet_path, html_path, summary
 
 
@@ -338,18 +395,27 @@ def main():
     parser.add_argument("--playwright", action="store_true", help="Capture Playwright visual inspection screenshot")
     parser.add_argument("--watch-verify", action="store_true", help="Also run watch local frame report")
     parser.add_argument("--auto-revise", action="store_true", help="Automatically re-render and re-mux flagged shots")
+    parser.add_argument("--fps", type=float, default=None, help="Expected FPS (defaults to RENDER_FPS env or timeline fps)")
+    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any visual, rig, blocker, sync, or manifest check fails")
     args = parser.parse_args()
 
     if not args.timeline.exists():
         raise FileNotFoundError(f"Timeline missing: {args.timeline}")
     timeline = json.loads(args.timeline.read_text(encoding="utf-8"))
     props_manifest_p = WORK_DIR / "props_manifest.json"
-    props_manifest = json.loads(props_manifest_p.read_text(encoding="utf-8")) if props_manifest_p.exists() else {}
+    missing_checks: list[str] = []
+    if props_manifest_p.exists():
+        props_manifest = json.loads(props_manifest_p.read_text(encoding="utf-8"))
+    else:
+        props_manifest = {}
+        missing_checks.append("missing_props_manifest")
 
+    ffmpeg_bin = None
     if args.video:
         from audio_and_captions import find_ffmpeg
 
-        items = extract_frames_from_video(args.video, timeline, args.qa_dir / "shots", find_ffmpeg())
+        ffmpeg_bin = find_ffmpeg()
+        items = extract_frames_from_video(args.video, timeline, args.qa_dir / "shots", ffmpeg_bin)
         if args.watch_verify:
             w_rep = run_watch_frame_verify(args.video, args.qa_dir)
             if w_rep:
@@ -360,7 +426,17 @@ def main():
     if not items:
         raise RuntimeError("No frames found to inspect (pass --video or ensure work/tmp_frames exists).")
 
-    _, html_path, summary = build_contact_sheet_and_html(items, timeline, args.qa_dir, props_manifest)
+    expected_fps = args.fps if args.fps is not None else float(timeline.get("fps") or DEFAULT_RENDER_FPS)
+    sync_errors = verify_video_and_timeline_sync(timeline, args.video, expected_fps, ffmpeg_bin)
+
+    _, html_path, summary = build_contact_sheet_and_html(
+        items,
+        timeline,
+        args.qa_dir,
+        props_manifest,
+        sync_errors=sync_errors,
+        missing_checks=missing_checks,
+    )
 
     if args.auto_revise and summary["auto_revise_shots"] and args.video:
         rev_ids = ",".join(summary["auto_revise_shots"])
@@ -371,6 +447,8 @@ def main():
                 str(BASE_DIR / "run_pipeline.py"),
                 "--revise-shots",
                 rev_ids,
+                "--fps",
+                str(int(round(expected_fps))),
                 "--out-name",
                 args.video.name,
                 "--skip-upload",
@@ -378,12 +456,27 @@ def main():
             ],
             check=True,
         )
-        from audio_and_captions import find_ffmpeg
-        items = extract_frames_from_video(args.video, timeline, args.qa_dir / "shots", find_ffmpeg())
-        _, html_path, summary = build_contact_sheet_and_html(items, timeline, args.qa_dir, props_manifest)
+        items = extract_frames_from_video(args.video, timeline, args.qa_dir / "shots", ffmpeg_bin)
+        sync_errors = verify_video_and_timeline_sync(timeline, args.video, expected_fps, ffmpeg_bin)
+        _, html_path, summary = build_contact_sheet_and_html(
+            items,
+            timeline,
+            args.qa_dir,
+            props_manifest,
+            sync_errors=sync_errors,
+            missing_checks=missing_checks,
+        )
 
     if args.playwright:
         capture_playwright_qa(html_path, args.qa_dir / "qa_safezone_check.png")
+
+    if args.strict and not summary["all_ok"]:
+        print(
+            f"[review_frames] STRICT QA FAILED: flagged={summary['auto_revise_shots']} "
+            f"sync_errors={summary['sync_errors']} missing_checks={summary['missing_visual_checks']}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,8 @@ ASSETS_DIR = BASE_DIR / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 EPISODES_DIR = BASE_DIR / "episodes"
 WORK_DIR = BASE_DIR / "work"
+DEFAULT_RENDER_FPS = int(round(float(os.environ.get("RENDER_FPS", "60") or 60)))
+DEFAULT_RENDER_SAMPLES = int(os.environ["RENDER_SAMPLES"]) if os.environ.get("RENDER_SAMPLES", "").strip() else None
 
 
 def find_blender() -> str:
@@ -60,6 +62,7 @@ def run_blender_render(
     preview: bool,
     benchmark: bool,
     samples: int | None,
+    fps: int | None,
     gpu_backend: str | None,
     revise_shots: str | None = None,
     patch_changed: bool = False,
@@ -69,6 +72,8 @@ def run_blender_render(
     if gpu_backend:
         base_cmd.extend(["--gpu-backend", gpu_backend])
     base_cmd.extend(["-P", script_py, "--", "--engine", engine])
+    if fps is not None:
+        base_cmd.extend(["--fps", str(int(fps))])
     if samples is not None:
         base_cmd.extend(["--samples", str(samples)])
 
@@ -117,6 +122,8 @@ def run_blender_render(
     if gpu_backend:
         shard_cmd.extend(["--gpu-backend", gpu_backend])
     shard_cmd.extend(["-P", script_py, "--", "--engine", cal_engine])
+    if fps is not None:
+        shard_cmd.extend(["--fps", str(int(fps))])
     if cal_samples is not None:
         shard_cmd.extend(["--samples", str(cal_samples)])
 
@@ -155,10 +162,14 @@ def mux_and_burn_captions(
     timeline: dict,
     version_tag: str | None = None,
     out_name: str | None = None,
+    expected_fps: float | None = None,
 ) -> Path:
     EPISODES_DIR.mkdir(parents=True, exist_ok=True)
-    if float(timeline.get("fps", 0)) != 60.0:
-        raise ValueError(f"Format lock violation: expected 60.0 fps, got {timeline.get('fps')}")
+    tl_fps = float(timeline.get("fps", 0))
+    target_fps = float(expected_fps if expected_fps is not None else tl_fps or DEFAULT_RENDER_FPS)
+    if abs(tl_fps - target_fps) > 0.05:
+        raise ValueError(f"FPS sync mismatch: timeline.json has {tl_fps} fps, expected {target_fps}")
+    fps_str = str(int(round(target_fps)))
     if out_name:
         out_mp4 = EPISODES_DIR / out_name
     else:
@@ -176,7 +187,7 @@ def mux_and_burn_captions(
         ffmpeg_bin,
         "-y",
         "-framerate",
-        "60",
+        fps_str,
         "-start_number",
         "0",
         "-i",
@@ -192,7 +203,7 @@ def mux_and_burn_captions(
         "-crf",
         "17",
         "-r",
-        "60",
+        fps_str,
         "-pix_fmt",
         "yuv420p",
         "-c:a",
@@ -205,7 +216,7 @@ def mux_and_burn_captions(
         "+faststart",
         out_rel,
     ]
-    print(f"Muxing 60 FPS video + burned captions + -14 LUFS audio -> {out_mp4}")
+    print(f"Muxing {fps_str} FPS video + burned captions + -14 LUFS audio -> {out_mp4}")
     subprocess.run(cmd, cwd=str(WORK_DIR), check=True)
 
     # Verify final MP4 metadata via ffmpeg -i (works identically without ffprobe)
@@ -224,10 +235,11 @@ def cleanup_temp():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Greyish-wolf (@dreamworldstales) Daily 9:16 60 FPS Pipeline")
+    parser = argparse.ArgumentParser(description="Greyish-wolf (@dreamworldstales) Daily 9:16 30/60 FPS Pipeline")
     parser.add_argument("--engine", choices=["auto", "cycles", "eevee"], default="auto")
     parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--samples", type=int, default=None)
+    parser.add_argument("--fps", type=int, default=DEFAULT_RENDER_FPS, help="Render FPS (defaults to RENDER_FPS env or 60)")
+    parser.add_argument("--samples", type=int, default=DEFAULT_RENDER_SAMPLES, help="Render samples (defaults to RENDER_SAMPLES env)")
     parser.add_argument("--gpu-backend", type=str, default=None, help="Optional Blender --gpu-backend (e.g. opengl)")
     parser.add_argument("--preview", action="store_true", help="Render 6 preview frames across sets and exit")
     parser.add_argument("--benchmark", action="store_true", help="Run 10-frame render speed benchmark and exit")
@@ -241,7 +253,8 @@ def main():
     parser.add_argument("--episode-number", type=int, default=None, help="Optional episode number override")
     parser.add_argument("--skip-upload", action="store_true", help="Build full MP4 without uploading to YouTube")
     parser.add_argument("--dry-run-upload", action="store_true", help="Validate YouTube upload payload without uploading")
-    parser.add_argument("--verify-qa", action="store_true", help="Run review_frames QA check on output MP4 before upload")
+    parser.add_argument("--verify-qa", action="store_true", help="Run strict review_frames QA gate before upload")
+    parser.add_argument("--skip-qa", action="store_true", help="Bypass strict pre-upload QA check (debug only)")
     parser.add_argument("--learn", action="store_true", help="Run episode_learner before story generation")
     parser.add_argument("--keep-temp", action="store_true", help="Do not delete tmp_frames/tmp_audio after mux")
     parser.add_argument("--log-history", action="store_true", help="Log episode to episodes/history.json even when --skip-upload")
@@ -267,10 +280,17 @@ def main():
             episode_number_override=args.episode_number,
         )
 
-    if not is_revision or args.rebuild_audio or not (WORK_DIR / "timeline.json").exists():
-        run_audio_and_captions(script_path)
+    timeline_p = WORK_DIR / "timeline.json"
+    prev_tl_fps = None
+    if timeline_p.exists():
+        try:
+            prev_tl_fps = float(json.loads(timeline_p.read_text(encoding="utf-8")).get("fps", 0))
+        except Exception:
+            prev_tl_fps = None
+    if not is_revision or args.rebuild_audio or not timeline_p.exists() or (prev_tl_fps is not None and abs(prev_tl_fps - float(args.fps)) > 0.05):
+        run_audio_and_captions(script_path, fps=float(args.fps))
 
-    timeline = json.loads((WORK_DIR / "timeline.json").read_text(encoding="utf-8"))
+    timeline = json.loads(timeline_p.read_text(encoding="utf-8"))
 
     if not args.reassemble_only:
         run_blender_render(
@@ -280,6 +300,7 @@ def main():
             preview=args.preview,
             benchmark=args.benchmark,
             samples=args.samples,
+            fps=args.fps,
             gpu_backend=args.gpu_backend,
             revise_shots=args.revise_shots,
             patch_changed=args.patch_changed,
@@ -290,10 +311,32 @@ def main():
         return
 
     version_tag = args.version or ("v2" if is_revision else None)
-    out_mp4 = mux_and_burn_captions(ffmpeg_bin, episode, timeline, version_tag=version_tag, out_name=args.out_name)
+    out_mp4 = mux_and_burn_captions(
+        ffmpeg_bin,
+        episode,
+        timeline,
+        version_tag=version_tag,
+        out_name=args.out_name,
+        expected_fps=float(args.fps),
+    )
 
-    if args.verify_qa:
-        subprocess.run([sys.executable, str(BASE_DIR / "review_frames.py"), "--video", str(out_mp4)], check=False)
+    must_gate_qa = (args.verify_qa or (not args.skip_upload and not args.dry_run_upload)) and not args.skip_qa
+    if must_gate_qa:
+        props_manifest_p = WORK_DIR / "props_manifest.json"
+        if not props_manifest_p.exists():
+            raise RuntimeError(f"Pre-upload safeguard failed: missing visual check manifest ({props_manifest_p})")
+        subprocess.run(
+            [
+                sys.executable,
+                str(BASE_DIR / "review_frames.py"),
+                "--video",
+                str(out_mp4),
+                "--fps",
+                str(args.fps),
+                "--strict",
+            ],
+            check=True,
+        )
 
     vid_id = None
     pub_at = None
