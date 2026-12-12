@@ -22,12 +22,16 @@ from scipy.signal import butter, sosfilt
 
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
+AUDIO_ASSETS_DIR = ASSETS_DIR / "audio"
 FONTS_DIR = ASSETS_DIR / "fonts"
 WORK_DIR = BASE_DIR / "work"
 
 SR = 48000
 FPS = float(os.environ.get("RENDER_FPS", "60") or 60.0)
 DEFAULT_VOICE = os.environ.get("EDGE_TTS_VOICE", "en-US-AndrewNeural")
+BG_MUSIC_URL = "https://youtu.be/hmrcPwb7rxE"
+DEFAULT_BG_MUSIC_PATH = AUDIO_ASSETS_DIR / "in_this_town_bg.mp3"
+BG_MUSIC_RELATIVE_DB = float(os.environ.get("BG_MUSIC_RELATIVE_DB", "-18.0") or -18.0)
 
 
 def find_ffmpeg() -> str:
@@ -119,6 +123,22 @@ def read_wav_mono(path: Path) -> tuple[np.ndarray, int]:
     return arr, sr
 
 
+def read_wav_stereo(path: Path) -> tuple[np.ndarray, int]:
+    """Read a 16-bit PCM WAV file into an (N, 2) float32 array in [-1, 1]."""
+    with wave.open(str(path), "rb") as w:
+        sr = w.getframerate()
+        ch = w.getnchannels()
+        n = w.getnframes()
+        raw = w.readframes(n)
+    arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    if ch == 1:
+        stereo = np.stack([arr, arr], axis=1)
+    else:
+        arr = arr.reshape(-1, ch)
+        stereo = arr[:, :2].copy()
+    return stereo, sr
+
+
 def write_wav_stereo(path: Path, stereo: np.ndarray, sr: int = SR):
     clipped = np.clip(stereo, -0.999, 0.999)
     pcm = (clipped * 32767.0).astype(np.int16)
@@ -127,6 +147,162 @@ def write_wav_stereo(path: Path, stereo: np.ndarray, sr: int = SR):
         w.setsampwidth(2)
         w.setframerate(sr)
         w.writeframes(pcm.tobytes())
+
+
+def resolve_bg_music_path(
+    bg_music_path: Path | None = None,
+    ffmpeg_bin: str | None = None,
+    allow_download: bool = True,
+) -> Path | None:
+    """Locate assets/audio/in_this_town_bg.{mp3,wav}, optionally fetching from YouTube if absent."""
+    candidates: list[Path] = []
+    if bg_music_path is not None:
+        candidates.append(Path(bg_music_path))
+    env_bg = os.environ.get("BG_MUSIC_PATH", "").strip()
+    if env_bg:
+        candidates.append(Path(env_bg))
+    candidates.extend([DEFAULT_BG_MUSIC_PATH, AUDIO_ASSETS_DIR / "in_this_town_bg.wav"])
+
+    for cand in candidates:
+        if cand.is_file() and cand.stat().st_size > 0:
+            return cand
+
+    if allow_download:
+        yt_dlp_bin = shutil.which("yt-dlp")
+        if yt_dlp_bin:
+            AUDIO_ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+            ff = ffmpeg_bin or find_ffmpeg()
+            out_tpl = str(AUDIO_ASSETS_DIR / "in_this_town_bg.%(ext)s")
+            win_cf = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+            for fmt in ("234/bestaudio", "bestaudio"):
+                try:
+                    subprocess.run(
+                        [
+                            yt_dlp_bin,
+                            "--no-playlist",
+                            "-f",
+                            fmt,
+                            "-x",
+                            "--audio-format",
+                            "mp3",
+                            "--audio-quality",
+                            "2",
+                            "--ffmpeg-location",
+                            str(Path(ff).parent),
+                            "-o",
+                            out_tpl,
+                            BG_MUSIC_URL,
+                        ],
+                        check=True,
+                        capture_output=True,
+                        timeout=90,
+                        creationflags=win_cf,
+                    )
+                    if DEFAULT_BG_MUSIC_PATH.is_file() and DEFAULT_BG_MUSIC_PATH.stat().st_size > 0:
+                        return DEFAULT_BG_MUSIC_PATH
+                except Exception:
+                    continue
+
+    print(
+        f"Background music not found at {DEFAULT_BG_MUSIC_PATH}; falling back to procedural synth music.",
+        flush=True,
+    )
+    return None
+
+
+def _load_bg_music_stereo(bg_path: Path, n_samp: int, ffmpeg_bin: str) -> np.ndarray:
+    """Decode, loop/trim cleanly with crossfades, and add subtle fade-in/fade-out for episode length."""
+    tmp_dir = WORK_DIR / "tmp_audio"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    decoded_wav = tmp_dir / "bg_decoded.wav"
+    subprocess.run(
+        [
+            ffmpeg_bin,
+            "-y",
+            "-i",
+            str(bg_path),
+            "-vn",
+            "-ar",
+            str(SR),
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            str(decoded_wav),
+        ],
+        check=True,
+        capture_output=True,
+        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
+    )
+    src, sr_in = read_wav_stereo(decoded_wav)
+    if sr_in != SR:
+        left = resample_linear(src[:, 0], sr_in, SR)
+        right = resample_linear(src[:, 1], sr_in, SR)
+        src = np.stack([left, right], axis=1)
+
+    if len(src) == 0:
+        return np.zeros((n_samp, 2), dtype=np.float32)
+
+    # Trim negligible digital zero padding at start/end so loop boundaries stay tight
+    peak_env = np.max(np.abs(src), axis=1)
+    nz = np.where(peak_env > 0.002)[0]
+    if len(nz) > 0:
+        s0 = max(0, int(nz[0]) - int(SR * 0.03))
+        e0 = min(len(src), int(nz[-1]) + int(SR * 0.05))
+        if e0 - s0 > SR:
+            src = src[s0:e0].copy()
+
+    if len(src) >= n_samp:
+        track = src[:n_samp].copy()
+    else:
+        xfade = min(int(SR * 0.50), max(1, len(src) // 6))
+        pieces: list[np.ndarray] = [src.copy()]
+        cur_len = len(src)
+        while cur_len < n_samp:
+            prev = pieces[-1]
+            nxt = src.copy()
+            if xfade > 1 and len(prev) > xfade and len(nxt) > xfade:
+                t = np.linspace(0.0, 1.0, xfade, dtype=np.float32)[:, None]
+                fade_out_w = np.cos(0.5 * np.pi * t)
+                fade_in_w = np.sin(0.5 * np.pi * t)
+                prev[-xfade:] = prev[-xfade:] * fade_out_w + nxt[:xfade] * fade_in_w
+                pieces.append(nxt[xfade:])
+                cur_len += len(nxt) - xfade
+            else:
+                pieces.append(nxt)
+                cur_len += len(nxt)
+        track = np.concatenate(pieces, axis=0)[:n_samp].copy()
+
+    fade_in = min(int(SR * 0.80), n_samp // 8)
+    fade_out = min(int(SR * 1.20), n_samp // 6)
+    if fade_in > 0:
+        track[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)[:, None]
+    if fade_out > 0:
+        track[-fade_out:] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)[:, None]
+    return track
+
+
+def _measure_active_voice_rms(voice_path: Path | None, meta: dict[str, Any]) -> float:
+    """Measure RMS amplitude of normalized narration over active speech regions."""
+    if voice_path is None or not Path(voice_path).is_file():
+        return 0.15
+    try:
+        stereo, _ = read_wav_stereo(Path(voice_path))
+        mono = 0.5 * (stereo[:, 0] + stereo[:, 1])
+        n = len(mono)
+        if n == 0:
+            return 0.15
+        mask = np.zeros(n, dtype=bool)
+        for s in meta.get("shots", []):
+            i0 = max(0, int(round(float(s["speech_start"]) * SR)))
+            i1 = min(n, int(round(float(s["speech_end"]) * SR)))
+            if i1 > i0:
+                mask[i0:i1] = True
+        samples = mono[mask] if mask.any() else mono
+        rms = float(np.sqrt(np.mean(np.square(samples, dtype=np.float64))))
+        return max(0.02, rms)
+    except Exception:
+        return 0.15
 
 
 def resample_linear(x: np.ndarray, sr_in: int, sr_out: int) -> np.ndarray:
@@ -339,14 +515,11 @@ def _lowpass(sig: np.ndarray, cutoff_hz: float) -> np.ndarray:
     return sosfilt(sos, sig).astype(np.float32)
 
 
-def synth_music_and_sfx(meta: dict[str, Any]) -> Path:
-    rng = np.random.default_rng(1000 + int(meta.get("episode_number", 1)))
+def _synth_procedural_music(meta: dict[str, Any], n_samp: int, rng: np.random.Generator) -> np.ndarray:
+    """Procedural fallback music bed if assets/audio/in_this_town_bg.mp3 is unavailable."""
     total_dur = meta["total_duration"]
-    n_samp = int(round(total_dur * SR))
     shots = meta["shots"]
-
     music = np.zeros((n_samp, 2), dtype=np.float32)
-    sfx = np.zeros((n_samp, 2), dtype=np.float32)
 
     def mood_at(sec: float) -> str:
         for s in shots:
@@ -410,6 +583,28 @@ def synth_music_and_sfx(meta: dict[str, Any]) -> Path:
             btt = np.linspace(0, 0.40, int(SR * 0.40), dtype=np.float32)
             bass = np.tanh(1.5 * np.sin(2 * np.pi * bass_f * btt)) * np.exp(-btt * 4.5)
             _add_stereo(music, bt, bass, gain=0.26)
+    return music
+
+
+def synth_music_and_sfx(
+    meta: dict[str, Any],
+    ffmpeg_bin: str | None = None,
+    voice_path: Path | None = None,
+    bg_music_path: Path | None = None,
+) -> Path:
+    rng = np.random.default_rng(1000 + int(meta.get("episode_number", 1)))
+    total_dur = meta["total_duration"]
+    n_samp = int(round(total_dur * SR))
+    shots = meta["shots"]
+    ff = ffmpeg_bin or find_ffmpeg()
+
+    resolved_bg = resolve_bg_music_path(bg_music_path=bg_music_path, ffmpeg_bin=ff)
+    if resolved_bg is not None:
+        music = _load_bg_music_stereo(resolved_bg, n_samp, ff)
+    else:
+        music = _synth_procedural_music(meta, n_samp, rng)
+
+    sfx = np.zeros((n_samp, 2), dtype=np.float32)
 
     # Synced Foley SFX per shot cue
     for s in shots:
@@ -501,7 +696,7 @@ def synth_music_and_sfx(meta: dict[str, Any]) -> Path:
             thud = (np.sin(2 * np.pi * (110 * np.exp(-dt_arr * 14) + 42) * dt_arr) + 0.35 * _lowpass(rng.normal(0, 1, len(dt_arr)).astype(np.float32), 1100.0)) * np.exp(-dt_arr * 13)
             _add_stereo(sfx, t0 + 0.04, thud, gain=0.58)
 
-    # Smooth ducking under speech
+    # Smooth ducking under speech calibrated at BG_MUSIC_RELATIVE_DB (-18 dB) vs narration
     speech_mask = np.zeros(n_samp, dtype=np.float32)
     for s in shots:
         i0 = max(0, int((s["speech_start"] - 0.08) * SR))
@@ -509,13 +704,35 @@ def synth_music_and_sfx(meta: dict[str, Any]) -> Path:
         speech_mask[i0:i1] = 1.0
     win = int(SR * 0.24)
     smooth = np.convolve(speech_mask, np.ones(win, dtype=np.float32) / win, mode="same")
-    duck = 0.44 - 0.26 * np.clip(smooth, 0.0, 1.0)
+    # Hold exact 1.0x gain during active speech and breathe subtly (+1.4 dB) during brief pauses
+    duck_curve = 1.18 - 0.18 * np.clip(smooth, 0.0, 1.0)
+    music_ducked = music * duck_curve[:, None]
 
-    bed = music * duck[:, None] * 0.36 + sfx * 0.55
+    voice_rms = _measure_active_voice_rms(voice_path, meta)
+    target_bg_rms = voice_rms * (10.0 ** (BG_MUSIC_RELATIVE_DB / 20.0))
+    active_sel = speech_mask > 0.5
+    if active_sel.any():
+        cur_bg_rms = float(np.sqrt(np.mean(np.square(music_ducked[active_sel], dtype=np.float64))))
+    else:
+        cur_bg_rms = float(np.sqrt(np.mean(np.square(music_ducked, dtype=np.float64))))
+    if cur_bg_rms > 1e-6:
+        music_ducked = music_ducked * np.float32(target_bg_rms / cur_bg_rms)
+    music_ducked = np.clip(music_ducked, -0.35, 0.35)
+
+    bg_label = resolved_bg.name if resolved_bg is not None else "procedural_synth"
+    print(
+        f"Background music: {bg_label} "
+        f"(voice_rms={20.0 * np.log10(max(voice_rms, 1e-6)):.1f} dBFS, "
+        f"bg_rms={20.0 * np.log10(max(target_bg_rms, 1e-6)):.1f} dBFS, "
+        f"rel={BG_MUSIC_RELATIVE_DB:+.1f} dB)"
+    )
+
+    bed = music_ducked + sfx * 0.50
     fade_out = min(len(bed), int(SR * 0.30))
     bed[-fade_out:] *= np.linspace(1, 0, fade_out, dtype=np.float32)[:, None]
 
     bed_path = WORK_DIR / "tmp_audio/music_sfx.wav"
+    bed_path.parent.mkdir(parents=True, exist_ok=True)
     write_wav_stereo(bed_path, bed)
     return bed_path
 
@@ -526,7 +743,7 @@ def mix_master(meta: dict[str, Any], voice_path: Path, bed_path: Path, ffmpeg_bi
     fc = (
         f"[0:a]aresample=48000,apad=whole_dur={dur}[v];"
         f"[1:a]aresample=48000,atrim=0:{dur}[b];"
-        "[v][b]amix=inputs=2:duration=first:weights=1.0 0.90:normalize=0,"
+        "[v][b]amix=inputs=2:duration=first:weights=1.0 1.0:normalize=0,"
         f"loudnorm=I=-14:TP=-1.5:LRA=7,alimiter=limit=0.92:attack=3:release=50,atrim=0:{dur}[out]"
     )
     subprocess.run(
@@ -625,12 +842,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return ass_path
 
 
-def run_audio_and_captions(script_path: Path | None = None, fps: float | None = None):
+def run_audio_and_captions(
+    script_path: Path | None = None,
+    fps: float | None = None,
+    bg_music_path: Path | None = None,
+):
     sp = script_path or (WORK_DIR / "episode_script.json")
     episode = json.loads(sp.read_text(encoding="utf-8"))
     ffmpeg_bin = find_ffmpeg()
     meta, vp = build_voice_and_timeline(episode, ffmpeg_bin, fps=fps)
-    bp = synth_music_and_sfx(meta)
+    bp = synth_music_and_sfx(meta, ffmpeg_bin=ffmpeg_bin, voice_path=vp, bg_music_path=bg_music_path)
     mix_master(meta, vp, bp, ffmpeg_bin)
     build_ass_captions(meta)
 
@@ -639,8 +860,9 @@ def main():
     parser = argparse.ArgumentParser(description="Greyish-wolf Audio & Captions Pipeline")
     parser.add_argument("--script", type=Path, default=WORK_DIR / "episode_script.json")
     parser.add_argument("--fps", type=float, default=FPS)
+    parser.add_argument("--bg-music", type=Path, default=None, help="Optional path to background music audio file")
     args = parser.parse_args()
-    run_audio_and_captions(args.script, fps=args.fps)
+    run_audio_and_captions(args.script, fps=args.fps, bg_music_path=args.bg_music)
 
 
 if __name__ == "__main__":
