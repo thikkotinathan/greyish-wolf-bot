@@ -366,8 +366,12 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
     tmp_dir = WORK_DIR / "tmp_audio"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     shots_in = episode["shots"]
+    end_gag = episode.get("end_gag") or {}
+    gag_dur = float(end_gag.get("duration_sec") or 0.0) if end_gag.get("enabled") else 0.0
+    est_min = max(76.0, 95.0 - gag_dur)
+    est_max = max(86.0, 108.0 - gag_dur)
 
-    # First pass at +8% energetic storytelling cadence; auto-calibrate rate if out of 95..110s target
+    # First pass at +8% energetic storytelling cadence; auto-calibrate rate if out of target window
     rate_pct = 8
     clips = []
     for attempt in range(2):
@@ -386,19 +390,20 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
             clips.append((sh, trimmed, dur, words_rel))
 
         total_est = raw_sum + 0.35
-        if 95.0 <= total_est <= 108.0 or attempt == 1:
+        if est_min <= total_est <= est_max or attempt == 1:
             break
         # Calibrate speaking speed slightly if story was naturally faster/slower
-        if total_est < 95.0:
+        if total_est < est_min:
             rate_pct = -4
         else:
             rate_pct = 16
 
-    # Scale pauses gently so total duration lands inside [95.0, 108.0]s cleanly
+    # Scale pauses gently so total story + optional end-gag lands cleanly inside ~95-108s
     speech_total = sum(c[2] for c in clips)
     pauses = [float(c[0].get("pause", 0.45)) for c in clips]
     pause_sum = sum(pauses)
-    desired_min, desired_max = 95.5, 107.5
+    desired_min = max(76.0, 95.5 - gag_dur)
+    desired_max = max(86.0, 107.5 - gag_dur)
     cur_total = 0.25 + speech_total + pause_sum
     if cur_total < desired_min and pause_sum > 0:
         scale = min(1.85, (desired_min - 0.25 - speech_total) / pause_sum)
@@ -406,6 +411,8 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
     elif cur_total > desired_max and pause_sum > 0:
         scale = max(0.35, (desired_max - 0.25 - speech_total) / pause_sum)
         pauses = [max(0.12, p * scale) for p in pauses]
+    if end_gag.get("enabled") and pauses:
+        pauses[-1] = min(pauses[-1], 0.08)
 
     cur_t = 0.25
     assembled = []
@@ -488,6 +495,7 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
         "fps": fps_val,
         "total_frames": total_frames,
         "total_duration": round(total_dur, 4),
+        "end_gag": end_gag,
         "cast": episode.get("cast", []),
         "shots": shot_timeline,
     }

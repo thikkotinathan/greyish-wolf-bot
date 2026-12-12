@@ -218,6 +218,118 @@ def run_blender_render(
         raise RuntimeError("One or more parallel Blender render workers failed.")
 
 
+def _infer_render_size(render_width: int | None, render_height: int | None) -> tuple[int, int]:
+    if render_width and render_height:
+        return int(render_width), int(render_height)
+    first_frame = WORK_DIR / "tmp_frames" / "frame_0000.jpg"
+    if first_frame.is_file():
+        try:
+            from PIL import Image
+
+            with Image.open(first_frame) as im:
+                return int(im.width), int(im.height)
+        except Exception:
+            pass
+    return int(DEFAULT_RENDER_WIDTH), int(DEFAULT_RENDER_HEIGHT)
+
+
+def resolve_clean_gag_clip(
+    gag_cfg: dict,
+    width: int,
+    height: int,
+    fps: float,
+    ffmpeg_bin: str,
+) -> Path | None:
+    """Locate or prepare clean caption-free gag clip (preferring exact matching resolution/FPS)."""
+    if not gag_cfg or not gag_cfg.get("enabled"):
+        return None
+    gags_dir = ASSETS_DIR / "gags"
+    clean_720 = gags_dir / "backrooms_crab_rave_clean_720p30.mp4"
+    clean_1080 = gags_dir / "backrooms_crab_rave_clean.mp4"
+    raw_mp4 = gags_dir / "backrooms_crab_rave_raw.mp4"
+
+    if width == 720 and height == 1280 and abs(fps - 30.0) <= 0.5 and clean_720.is_file() and clean_720.stat().st_size > 0:
+        return clean_720
+    if clean_1080.is_file() and clean_1080.stat().st_size > 0:
+        return clean_1080
+    cfg_rel = gag_cfg.get("clip_path")
+    if cfg_rel and (BASE_DIR / str(cfg_rel)).is_file():
+        return BASE_DIR / str(cfg_rel)
+
+    win_cf = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    if not raw_mp4.is_file():
+        yt_dlp_bin = shutil.which("yt-dlp")
+        if yt_dlp_bin:
+            gags_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                subprocess.run(
+                    [
+                        yt_dlp_bin,
+                        "--no-playlist",
+                        "-f",
+                        "232+234/bestvideo+bestaudio/best",
+                        "--merge-output-format",
+                        "mp4",
+                        "--ffmpeg-location",
+                        str(Path(ffmpeg_bin).parent),
+                        "-o",
+                        str(gags_dir / "backrooms_crab_rave_raw.%(ext)s"),
+                        "https://youtu.be/sBCcDXbyPt4",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    timeout=90,
+                    creationflags=win_cf,
+                )
+            except Exception:
+                pass
+    if raw_mp4.is_file():
+        gags_dir.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [
+                ffmpeg_bin,
+                "-y",
+                "-ss",
+                "5.70",
+                "-t",
+                "5.20",
+                "-i",
+                str(raw_mp4),
+                "-vf",
+                "crop=304:540:208:368,scale=1080:1920:flags=lanczos,setsar=1,fps=60",
+                "-af",
+                "loudnorm=I=-14:TP=-1.5:LRA=7,aresample=48000,afade=t=in:st=0:d=0.05,afade=t=out:st=4.90:d=0.30",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "slow",
+                "-crf",
+                "17",
+                "-r",
+                "60",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-b:a",
+                "192k",
+                "-movflags",
+                "+faststart",
+                str(clean_1080),
+            ],
+            check=True,
+            capture_output=True,
+            creationflags=win_cf,
+        )
+        if clean_1080.is_file():
+            return clean_1080
+    return None
+
+
 def mux_and_burn_captions(
     ffmpeg_bin: str,
     episode: dict,
@@ -227,6 +339,8 @@ def mux_and_burn_captions(
     expected_fps: float | None = None,
     prefer_nvenc: bool = False,
     out_path_override: Path | None = None,
+    render_width: int | None = None,
+    render_height: int | None = None,
 ) -> Path:
     EPISODES_DIR.mkdir(parents=True, exist_ok=True)
     tl_fps = float(timeline.get("fps", 0))
@@ -246,11 +360,16 @@ def mux_and_burn_captions(
         out_mp4 = EPISODES_DIR / f"ep_{ep_num:04d}_{slug}{suffix}.mp4"
     dur = float(timeline["total_duration"])
 
+    w_val, h_val = _infer_render_size(render_width, render_height)
+    gag_cfg = episode.get("end_gag") or timeline.get("end_gag") or {}
+    gag_clip = resolve_clean_gag_clip(gag_cfg, w_val, h_val, target_fps, ffmpeg_bin)
+    story_target = out_mp4.with_name(f".pre_gag_{out_mp4.name}") if gag_clip is not None else out_mp4
+
     codec_name, codec_args = detect_video_codec(ffmpeg_bin, prefer_nvenc=prefer_nvenc)
 
     # Run inside WORK_DIR with relative paths so ASS drive-letter colons never break on Windows or Linux
     fonts_rel = os.path.relpath(FONTS_DIR, WORK_DIR).replace("\\", "/")
-    out_rel = os.path.relpath(out_mp4, WORK_DIR).replace("\\", "/")
+    story_rel = os.path.relpath(story_target, WORK_DIR).replace("\\", "/")
 
     cmd = [
         ffmpeg_bin,
@@ -272,21 +391,71 @@ def mux_and_burn_captions(
         "yuv420p",
         "-c:a",
         "aac",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
         "-b:a",
         "192k",
         "-t",
         f"{dur:.4f}",
         "-movflags",
         "+faststart",
-        out_rel,
+        story_rel,
     ]
-    print(f"Muxing {fps_str} FPS video ({codec_name}) + burned captions + -14 LUFS audio -> {out_mp4}")
+    print(f"Muxing {fps_str} FPS video ({codec_name}) + burned captions + -14 LUFS audio -> {story_target}")
+    win_cf = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     subprocess.run(
         cmd,
         cwd=str(WORK_DIR),
         check=True,
-        creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
+        creationflags=win_cf,
     )
+
+    if gag_clip is not None and story_target != out_mp4:
+        print(f"Appending clean caption-free gag clip ({gag_clip.name}) -> {out_mp4}")
+        fc = (
+            f"[0:v]scale={w_val}:{h_val}:flags=lanczos,setsar=1,fps={fps_str},format=yuv420p[v0];"
+            f"[1:v]scale={w_val}:{h_val}:flags=lanczos:force_original_aspect_ratio=increase,"
+            f"crop={w_val}:{h_val},setsar=1,fps={fps_str},format=yuv420p[v1];"
+            "[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a0];"
+            "[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a1];"
+            "[v0][a0][v1][a1]concat=n=2:v=1:a=1[outv][outa]"
+        )
+        concat_cmd = [
+            ffmpeg_bin,
+            "-y",
+            "-i",
+            str(story_target),
+            "-i",
+            str(gag_clip),
+            "-filter_complex",
+            fc,
+            "-map",
+            "[outv]",
+            "-map",
+            "[outa]",
+            *codec_args,
+            "-r",
+            fps_str,
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            str(out_mp4),
+        ]
+        try:
+            subprocess.run(concat_cmd, cwd=str(BASE_DIR), check=True, creationflags=win_cf)
+        finally:
+            story_target.unlink(missing_ok=True)
 
     # Verify final MP4 metadata via ffmpeg -i (works identically without ffprobe)
     probe = subprocess.run(
@@ -413,6 +582,8 @@ def main():
         out_name=args.out_name,
         expected_fps=float(args.fps),
         prefer_nvenc=args.prefer_nvenc,
+        render_width=args.width,
+        render_height=args.height,
     )
 
     must_gate_qa = (args.verify_qa or (not args.skip_upload and not args.dry_run_upload)) and not args.skip_qa

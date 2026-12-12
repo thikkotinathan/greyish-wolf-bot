@@ -267,6 +267,9 @@ def verify_video_and_timeline_sync(
         if m_dur:
             vid_sec = int(m_dur.group(1)) * 3600 + int(m_dur.group(2)) * 60 + float(m_dur.group(3))
             tl_sec = float(timeline.get("total_duration") or 0.0)
+            gag_cfg = timeline.get("end_gag") or {}
+            if gag_cfg.get("enabled"):
+                tl_sec += float(gag_cfg.get("duration_sec") or 0.0)
             if tl_sec > 0 and abs(vid_sec - tl_sec) > 1.5:
                 errors.append(f"audio_video_duration_desync:{vid_sec:.2f}s!={tl_sec:.2f}s")
     return errors

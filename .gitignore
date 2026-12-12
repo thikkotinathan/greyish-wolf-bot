@@ -11,6 +11,7 @@ __pycache__/
 # Generated MP4 videos & local GPU queue (backed up locally / GitHub Artifacts, never committed to Git)
 episodes/*.mp4
 queue/
+assets/gags/*_raw.mp4
 
 # Preview images
 assets/preview_*.jpg

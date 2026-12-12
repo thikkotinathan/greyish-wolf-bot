@@ -18,6 +18,18 @@ HISTORY_PATH = EPISODES_DIR / "history.json"
 WORK_DIR = BASE_DIR / "work"
 LESSONS_PATH = BASE_DIR / "LEARNED_LESSONS.md"
 
+GAG_CLIP_1080P60 = "assets/gags/backrooms_crab_rave_clean.mp4"
+GAG_CLIP_720P30 = "assets/gags/backrooms_crab_rave_clean_720p30.mp4"
+GAG_CLIP_DURATION_SEC = 5.22
+SURREAL_GAG_ENVS = {
+    "underwater_lab",
+    "haunted_park",
+    "gravity_city",
+    "shrink_school",
+    "spaceship_bridge",
+    "billionaire_bunker",
+}
+
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 VALID_ENVIRONMENTS = {
@@ -514,10 +526,10 @@ def _sync_beat_visuals(sh: dict[str, Any]):
     sh["custom_props"] = props
 
 
-def _split_long_shot(sh: dict[str, Any], alt_idx: int) -> list[dict[str, Any]]:
-    """Split a long (>=10 word) beat into two rapid Gneef-paced camera cuts without adding words."""
+def _split_long_shot(sh: dict[str, Any], alt_idx: int, min_words: int = 10) -> list[dict[str, Any]]:
+    """Split a long multi-clause beat into two rapid Gneef-paced camera cuts without adding words."""
     words = sh.get("text", "").split()
-    if len(words) < 10:
+    if len(words) < min_words:
         return [sh]
     mid = len(words) // 2
     split_idx = mid
@@ -606,13 +618,15 @@ def _expand_short_story_if_needed(story: dict[str, Any], min_shots: int = 32) ->
         story["shots"] = combined
 
     # Enforce Gneef >=min_shots cut pacing by splitting multi-clause shots cleanly when needed
-    if len(story["shots"]) < min_shots:
+    for min_w in (10, 8):
+        if len(story["shots"]) >= min_shots:
+            break
         paced: list[dict[str, Any]] = []
         need = min_shots - len(story["shots"])
         alt = 0
         for sh in story["shots"]:
-            if need > 0 and len(sh.get("text", "").split()) >= 10:
-                halves = _split_long_shot(sh, alt)
+            if need > 0 and len(sh.get("text", "").split()) >= min_w:
+                halves = _split_long_shot(sh, alt, min_words=min_w)
                 if len(halves) == 2:
                     paced.extend(halves)
                     need -= 1
@@ -870,7 +884,129 @@ def _load_queued_episodes() -> list[dict[str, Any]]:
     return queued
 
 
-def generate_episode(out_path: Path | None = None, premise_override: str | None = None, episode_number_override: int | None = None) -> dict[str, Any]:
+def maybe_attach_end_gag(
+    ep_num: int,
+    story: dict[str, Any],
+    gag_override: bool | None = None,
+) -> dict[str, Any]:
+    """Attach the clean Backrooms Crab Rave gag on ~28.6% of episodes when ending connects naturally."""
+    env = str(story.get("environment_type") or "kitchen")
+    shots = list(story.get("shots") or [])
+    combined_txt = (
+        f"{story.get('hook', '')} {story.get('twist', '')} "
+        + " ".join(str(s.get("text", "")) for s in shots)
+    ).lower()
+    keyword_fit = bool(
+        re.search(
+            r"\b(?:glitch|glitched|dream|hallucination|trapdoor|portal|party|dance|rave|weird room|void|warp|illusion|nightmare)\b",
+            combined_txt,
+        )
+    )
+    naturally_connected = (env in SURREAL_GAG_ENVS) or keyword_fit
+
+    if gag_override is False:
+        story["end_gag"] = {"enabled": False, "type": None}
+        return story
+
+    if gag_override is True:
+        should_enable = True
+        if not naturally_connected:
+            env = "haunted_park"
+            naturally_connected = True
+    else:
+        should_enable = (ep_num >= 5) and ((ep_num % 7) in (0, 5))
+
+    if not (should_enable and naturally_connected and shots):
+        story["end_gag"] = {"enabled": False, "type": None}
+        return story
+
+    transitions: dict[str, tuple[str, str, str]] = {
+        "haunted_park": (
+            "trapdoor_into_weird_rooms",
+            "Suddenly a yellow trapdoor snapped open beneath my sneakers—dropping me straight through the carnival floor!",
+            "Wait why is everything buzzing yellow, and who invited a whole rave down here?!",
+        ),
+        "gravity_city": (
+            "surreal_reality_glitch",
+            "One reality glitch flipped the street door sideways straight into an endless buzzing yellow hallway!",
+            "Hold on, am I still dreaming or is there literally a weird dance party down there?!",
+        ),
+        "shrink_school": (
+            "trapdoor_into_weird_rooms",
+            "My sneakers slipped right through a hidden floor trapdoor into bright yellow office rooms!",
+            "Wait a second, why is heavy rave music blasting from around that corner?!",
+        ),
+        "underwater_lab": (
+            "dream_hallucination_trapdoor",
+            "Resetting that airlock door glitched the floor open into weird buzzing yellow rooms!",
+            "Am I hallucinating from low oxygen or is someone throwing a rave down here?!",
+        ),
+        "spaceship_bridge": (
+            "warp_glitch_hallucination",
+            "That hyperdrive glitch dropped me right through an airlock door into endless yellow carpet!",
+            "No way this hallucination has guys in yellow suits throwing a rave?!",
+        ),
+        "billionaire_bunker": (
+            "bizarre_dance_party_twist",
+            "The vault reset dropped me straight through a trapdoor into buzzing yellow rooms!",
+            "Hold everything—why is there a bizarre dance party happening down this hallway?!",
+        ),
+    }
+    reason, line1, line2 = transitions.get(
+        env,
+        (
+            "surreal_glitch_trapdoor",
+            "Wait—the exit door glitched wide open into endless buzzing yellow rooms!",
+            "Am I hallucinating right now, or why is rave music blasting down the hall?!",
+        ),
+    )
+
+    cut_beats = [
+        _beat(
+            env,
+            "dutch_hook",
+            "recoil",
+            "gw",
+            ["wide_eyed_shock", "panicked_scream"],
+            "reveal",
+            "whoosh",
+            line1,
+            props=["door"],
+            pause=0.14,
+        ),
+        _beat(
+            env,
+            "crash_zoom",
+            "wide_eyed",
+            "gw",
+            ["scared_side_glance", "wide_eyed_shock"],
+            "panic",
+            "bass_drop",
+            line2,
+            props=["door"],
+            pause=0.08,
+        ),
+    ]
+    story["shots"] = (shots[:-1] + cut_beats) if len(shots) >= 4 else (shots + cut_beats)
+    story["end_gag"] = {
+        "enabled": True,
+        "type": "backrooms_crab_rave",
+        "clip_path": GAG_CLIP_1080P60,
+        "clip_path_720p30": GAG_CLIP_720P30,
+        "duration_sec": GAG_CLIP_DURATION_SEC,
+        "connection_reason": reason,
+        "transition_lines": [line1, line2],
+        "no_captions_on_gag": True,
+    }
+    return story
+
+
+def generate_episode(
+    out_path: Path | None = None,
+    premise_override: str | None = None,
+    episode_number_override: int | None = None,
+    gag_override: bool | None = None,
+) -> dict[str, Any]:
     history = load_history()
     past = history["episodes"]
     queued = _load_queued_episodes()
@@ -911,6 +1047,7 @@ def generate_episode(out_path: Path | None = None, premise_override: str | None 
 
     min_shots = int((lessons.get("pacing_targets") or {}).get("min_shots", 32))
     story = _expand_short_story_if_needed(story, min_shots=min_shots)
+    story = maybe_attach_end_gag(ep_num, story, gag_override=gag_override)
     if lessons and (lessons.get("hook_directives") or {}).get("open_on_dutch_hook", True) and story.get("shots"):
         story["shots"][0]["camera_move"] = "dutch_hook"
         story["shots"][0]["cam"] = "dutch_hook"
@@ -1006,15 +1143,18 @@ def main():
     parser.add_argument("--out", type=Path, default=WORK_DIR / "episode_script.json")
     parser.add_argument("--premise", type=str, default=None, help="Optional premise_id override (e.g. word_limit_100)")
     parser.add_argument("--episode-number", type=int, default=None)
+    parser.add_argument("--gag", action="store_true", help="Force-enable end-of-story Backrooms gag if connected")
+    parser.add_argument("--no-gag", action="store_true", help="Disable end-of-story gag")
     parser.add_argument("--commit-history", action="store_true")
     parser.add_argument("--video-id", type=str, default=None)
     parser.add_argument("--publish-at", type=str, default=None)
     args = parser.parse_args()
 
+    gag_ov = True if args.gag else (False if args.no_gag else None)
     if args.commit_history:
         commit_episode_to_history(args.out, args.video_id, args.publish_at)
     else:
-        generate_episode(args.out, premise_override=args.premise, episode_number_override=args.episode_number)
+        generate_episode(args.out, premise_override=args.premise, episode_number_override=args.episode_number, gag_override=gag_ov)
 
 
 if __name__ == "__main__":
