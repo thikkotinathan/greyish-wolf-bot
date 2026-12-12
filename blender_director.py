@@ -977,7 +977,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
             sx, sy, sz, srot = slots.get(cid, (0.0, 0.0, 0.0, 0.0))
             base_loc = (ox + sx, oy + sy, oz + sz)
             blocked = False
-            if cid in active_members and cid != focus_id and cam_preset in ("closeup_face", "over_shoulder", "prop_insert", "crash_zoom", "whip_pan"):
+            if cid in active_members and cid != focus_id:
                 near_cam = min(
                     math.hypot(base_loc[0] - l0.x, base_loc[1] - l0.y),
                     math.hypot(base_loc[0] - l1.x, base_loc[1] - l1.y),
@@ -986,8 +986,19 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                     _dist_point_to_seg_xy(base_loc[0], base_loc[1], l0.x, l0.y, lk0.x, lk0.y),
                     _dist_point_to_seg_xy(base_loc[0], base_loc[1], l1.x, l1.y, lk1.x, lk1.y),
                 )
-                min_near = 1.90 if visual_rules.get("avoid_camera_obstruction", True) else 1.75
-                if near_cam < min_near or (cam_preset in ("closeup_face", "prop_insert", "crash_zoom") and on_ray < 1.35):
+                cam_mid = l0.lerp(l1, 0.5)
+                look_mid = lk0.lerp(lk1, 0.5)
+                seg_vec = look_mid - cam_mid
+                seg_len_sq = max(0.04, seg_vec.x * seg_vec.x + seg_vec.y * seg_vec.y)
+                proj = ((base_loc[0] - cam_mid.x) * seg_vec.x + (base_loc[1] - cam_mid.y) * seg_vec.y) / seg_len_sq
+                ray_mid = _dist_point_to_seg_xy(base_loc[0], base_loc[1], cam_mid.x, cam_mid.y, look_mid.x, look_mid.y)
+                tight_cut = cam_preset in ("closeup_face", "over_shoulder", "prop_insert", "crash_zoom", "whip_pan")
+                min_near = (1.90 if tight_cut else 1.55) if visual_rules.get("avoid_camera_obstruction", True) else 1.55
+                if (
+                    near_cam < min_near
+                    or (cam_preset in ("closeup_face", "prop_insert", "crash_zoom") and on_ray < 1.35)
+                    or (0.04 <= proj <= 0.84 and ray_mid < 0.85)
+                ):
                     blocked = True
 
             if cid not in active_members or blocked:

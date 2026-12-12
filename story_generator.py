@@ -480,6 +480,40 @@ DYNAMIC_UNIVERSES = [
 ]
 
 
+def _sync_beat_visuals(sh: dict[str, Any]):
+    """Ensure split shot props & actions stay aligned 1:1 with spoken keywords for strict QA."""
+    txt = str(sh.get("text", "")).lower()
+    props = list(sh.get("custom_props") or [])
+    env = str(sh.get("environment_type") or sh.get("set") or "")
+
+    keyword_props: list[tuple[str, str]] = [
+        (r"\b(?:unplug|unplugged|plug|cord|socket|outlet|cable)\b", "wall_socket_cord"),
+        (r"\b(?:ruler|shrink|inch)\b", "giant_ruler"),
+        (r"\b(?:lever|dial)\b", "lever"),
+        (r"\b(?:button|switch)\b", "spaceship_console" if "spaceship" in env else "red_button"),
+        (r"\b(?:door|doors|airlock|hatch)\b", "door"),
+        (r"\b(?:phone|trivia|riddles)\b", "phone"),
+        (r"\b(?:laser|blaster)\b", "laser_blaster"),
+        (r"\b(?:alarm clock)\b", "alarm_clock"),
+        (r"\b(?:toast|plate|pie|pizza|breakfast)\b", "food_plate"),
+    ]
+    for pat, pname in keyword_props:
+        if re.search(pat, txt) and pname not in props:
+            props.append(pname)
+
+    if re.search(r"\b(?:unplug|unplugged|plug|cord|socket|outlet|cable)\b", txt):
+        if "wall_socket_cord" in props:
+            props.remove("wall_socket_cord")
+            props.insert(0, "wall_socket_cord")
+        if sh.get("gw_action") not in ("grab_plug", "pull_plug", "yank", "point_prop", "lean_in"):
+            sh["gw_action"] = "pull_plug"
+        if re.search(r"\b(?:unplug|unplugged|yank|yanked|pull|pulled)\b", txt):
+            sh["gw_action"] = "pull_plug"
+            sh["camera_move"] = "prop_insert"
+            sh["cam"] = "prop_insert"
+    sh["custom_props"] = props
+
+
 def _split_long_shot(sh: dict[str, Any], alt_idx: int) -> list[dict[str, Any]]:
     """Split a long (>=10 word) beat into two rapid Gneef-paced camera cuts without adding words."""
     words = sh.get("text", "").split()
@@ -516,6 +550,8 @@ def _split_long_shot(sh: dict[str, Any], alt_idx: int) -> list[dict[str, Any]]:
             new_cam = "crash_zoom" if alt_idx % 2 == 0 else "closeup_face"
         s2["camera_move"] = new_cam
         s2["cam"] = new_cam
+    _sync_beat_visuals(s1)
+    _sync_beat_visuals(s2)
     return [s1, s2]
 
 
