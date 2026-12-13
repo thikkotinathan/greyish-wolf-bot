@@ -25,7 +25,7 @@
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T21:21:51.751311+05:30"
+        "metrics_updated_at_ist": "2026-12-13T21:44:52.306444+05:30"
       },
       "performance_tier": "needs_improvement",
       "qa_warnings": [],
@@ -59,10 +59,10 @@
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T21:21:51.751330+05:30"
+        "metrics_updated_at_ist": "2026-12-13T21:44:52.306463+05:30"
       },
       "performance_tier": "needs_improvement",
-      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 26.2h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 26.3h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     },
     {
       "episode_number": 3,
@@ -81,19 +81,52 @@
       "youtube_video_id": "_Qr291vDFus",
       "publish_at_ist": "2026-12-13T12:00:00+05:30",
       "metrics": {
-        "view_count": 122,
+        "view_count": 150,
         "like_count": 4,
         "comment_count": 0,
-        "engagement_rate_pct": 3.28,
+        "engagement_rate_pct": 2.67,
         "duration_sec": 70.0,
         "published_at": "2026-12-13T06:30:29Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T21:21:51.751337+05:30"
+        "metrics_updated_at_ist": "2026-12-13T21:44:52.306473+05:30"
       },
       "performance_tier": "needs_improvement",
-      "post_mortem": "Low early reach (122 views after 10.2h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "Low early reach (150 views after 10.3h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.67% rate); increase mid-video comedic beat + shocking twist payoff."
+    },
+    {
+      "episode_number": 4,
+      "date_ist": "2026-12-13",
+      "premise_id": "robocats_factory",
+      "environment_type": "town_square",
+      "title": "In This Town, Everyone Has A Cat Until One Vanished #Shorts",
+      "hook": "In this town, everyone has a cat and no one sleeps alone.",
+      "theme": "robocats_underground_factory",
+      "twist": "My loyal cat Lust broke free of underground factory control to save us, but the man behind the microphone was still out there.",
+      "word_count": 248,
+      "shots": 28,
+      "story_hash": "725f429e46fa",
+      "learned_lessons_applied": true,
+      "qa_warnings": [
+        "flagged_shots:04"
+      ],
+      "youtube_video_id": "FZ7h5PnylvQ",
+      "publish_at_ist": "2026-12-14T00:00:00+05:30",
+      "metrics": {
+        "view_count": 280,
+        "like_count": 6,
+        "comment_count": 1,
+        "engagement_rate_pct": 2.5,
+        "duration_sec": 79.0,
+        "published_at": "2026-12-13T18:30:03Z",
+        "average_view_percentage": null,
+        "average_view_duration_sec": null,
+        "analytics_source": "youtube_data_api_v3",
+        "metrics_updated_at_ist": "2026-12-13T21:44:52.306481+05:30"
+      },
+      "performance_tier": "needs_improvement",
+      "post_mortem": "Logged QA alignment warnings: flagged_shots:04. Low engagement (6 likes / 2.50% rate); increase mid-video comedic beat + shocking twist payoff."
     }
   ],
   "slot_events": [
@@ -121,21 +154,21 @@
       "slot_ist": "2026-12-13T00:00:00+05:30",
       "status": "skipped_missed",
       "source": "slot_audit",
-      "recorded_at_ist": "2026-12-13T10:48:23.739728+05:30",
+      "recorded_at_ist": "2026-12-13T22:13:11.972502+05:30",
       "error_reason": "missed_window_offline_or_ci_timeout"
     },
     {
       "slot_ist": "2026-12-13T04:00:00+05:30",
       "status": "skipped_missed",
       "source": "slot_audit",
-      "recorded_at_ist": "2026-12-13T10:48:23.747414+05:30",
+      "recorded_at_ist": "2026-12-13T22:13:11.992252+05:30",
       "error_reason": "missed_window_offline_or_ci_timeout"
     },
     {
       "slot_ist": "2026-12-13T08:00:00+05:30",
       "status": "skipped_missed",
       "source": "slot_audit",
-      "recorded_at_ist": "2026-12-13T10:48:23.756676+05:30",
+      "recorded_at_ist": "2026-12-13T22:13:12.002063+05:30",
       "error_reason": "missed_window_offline_or_ci_timeout"
     },
     {
@@ -145,6 +178,28 @@
       "recorded_at_ist": "2026-12-13T10:46:51.940283+05:30",
       "episode_number": 3,
       "video_id": "_Qr291vDFus"
+    },
+    {
+      "slot_ist": "2026-12-13T16:00:00+05:30",
+      "status": "skipped_missed",
+      "source": "slot_audit",
+      "recorded_at_ist": "2026-12-13T22:13:12.009669+05:30",
+      "error_reason": "missed_window_offline_or_ci_timeout"
+    },
+    {
+      "slot_ist": "2026-12-13T20:00:00+05:30",
+      "status": "skipped_missed",
+      "source": "slot_audit",
+      "recorded_at_ist": "2026-12-13T22:13:12.016550+05:30",
+      "error_reason": "missed_window_offline_or_ci_timeout"
+    },
+    {
+      "slot_ist": "2026-12-14T00:00:00+05:30",
+      "status": "filled",
+      "source": "commit_history",
+      "recorded_at_ist": "2026-12-13T20:27:36.598462+05:30",
+      "episode_number": 4,
+      "video_id": "FZ7h5PnylvQ"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # LEARNED_LESSONS — Greyish-wolf (@dreamworldstales) Autonomous Feedback Memory
 
-> Auto-updated by `episode_learner.py` at `2026-12-13T22:14:33.925736+05:30` | Episodes analyzed: **3**
+> Auto-updated by `episode_learner.py` at `2026-12-13T22:15:54.930903+05:30` | Episodes analyzed: **4**
 
 ## Top Winning Patterns
 - Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 5s.
@@ -14,6 +14,7 @@
 - Open Shot 01 with 'In this town, ...' rule hook (<=15 words) on Frame 0 dutch_hook.
 - Open immediately on oversized rule prop/counter + high-contrast stakes in Frame 0.
 - Enforce zero floating 3D text, UV-locked 2D graphic face plates (no protruding eyeballs), dense simple-shape PBR worlds, 1:1 prop visibility, and measurable motion delta.
+- Deliver sharper comedic twist at 75% mark and punchy cutoff line.
 
 ## Enforced Rules for Story, Blender & QA
 - **Preferred Environments:** town_square, school_hallway, kitchen, haunted_park, shrink_school, gravity_city
@@ -30,19 +31,25 @@
 ### Episode #2: Trapped On A Broken Spaceship With An Alien Best Friend #Shorts (`spaceship_alien_friend` / `spaceship_bridge`)
 - **Metrics:** YouTube ID `-i0KX398ifM` | views=10, likes=1, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (32 shots).
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 26.2h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 26.2h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 26.3h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 26.3h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #3: In This Town, Nobody Beats Level 10 At The Arcade #Shorts (`arcade_basement_glitch` / `haunted_park`)
-- **Metrics:** YouTube ID `_Qr291vDFus` | views=122, likes=4, comments=0 | tier=`needs_improvement`
+- **Metrics:** YouTube ID `_Qr291vDFus` | views=150, likes=4, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (22 shots). Punchy 'In this town' hook (14 words).
-- **Drop-Off / Mistake Critique:** Low early reach (122 views after 10.2h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** Low early reach (122 views after 10.2h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** Low early reach (150 views after 10.3h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.67% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Low early reach (150 views after 10.3h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.67% rate); increase mid-video comedic beat + shocking twist payoff.
+
+### Episode #4: In This Town, Everyone Has A Cat Until One Vanished #Shorts (`robocats_factory` / `town_square`)
+- **Metrics:** YouTube ID `FZ7h5PnylvQ` | views=280, likes=6, comments=1 | tier=`needs_improvement`
+- **What Worked:** Crisp Gneef-grade cut pacing (28 shots). Punchy 'In this town' hook (12 words).
+- **Drop-Off / Mistake Critique:** Logged QA alignment warnings: flagged_shots:04. Low engagement (6 likes / 2.50% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Logged QA alignment warnings: flagged_shots:04. Low engagement (6 likes / 2.50% rate); increase mid-video comedic beat + shocking twist payoff.
 
 <!-- LEARNED_RULES_JSON_START
 {
-  "updated_at_ist": "2026-12-13T22:14:33.925736+05:30",
-  "total_episodes_analyzed": 3,
+  "updated_at_ist": "2026-12-13T22:15:54.930903+05:30",
+  "total_episodes_analyzed": 4,
   "preferred_environments": [
     "town_square",
     "school_hallway",
@@ -57,7 +64,8 @@
   "recent_premises": [
     "word_limit_100",
     "spaceship_alien_friend",
-    "arcade_basement_glitch"
+    "arcade_basement_glitch",
+    "robocats_factory"
   ],
   "hook_directives": {
     "open_on_dutch_hook": true,
@@ -101,7 +109,8 @@
     "Never leave narration action nouns without matching animated 3D primitive props or flat untextured surfaces.",
     "Open Shot 01 with 'In this town, ...' rule hook (<=15 words) on Frame 0 dutch_hook.",
     "Open immediately on oversized rule prop/counter + high-contrast stakes in Frame 0.",
-    "Enforce zero floating 3D text, UV-locked 2D graphic face plates (no protruding eyeballs), dense simple-shape PBR worlds, 1:1 prop visibility, and measurable motion delta."
+    "Enforce zero floating 3D text, UV-locked 2D graphic face plates (no protruding eyeballs), dense simple-shape PBR worlds, 1:1 prop visibility, and measurable motion delta.",
+    "Deliver sharper comedic twist at 75% mark and punchy cutoff line."
   ]
 }
 LEARNED_RULES_JSON_END -->
