@@ -484,7 +484,13 @@ def run_learning_cycle(
 
     if not dry_run:
         EPISODES_DIR.mkdir(parents=True, exist_ok=True)
-        HISTORY_PATH.write_text(json.dumps(history, indent=2), encoding="utf-8")
+        # Preserve any concurrent slot_events updates before writing atomically
+        latest = load_history()
+        if isinstance(latest.get("slot_events"), list):
+            history["slot_events"] = latest["slot_events"]
+        tmp_hist = HISTORY_PATH.with_suffix(f".tmp.{os.getpid()}")
+        tmp_hist.write_text(json.dumps(history, indent=2), encoding="utf-8")
+        tmp_hist.replace(HISTORY_PATH)
         LESSONS_PATH.write_text(md_text, encoding="utf-8")
         print(
             f"[episode_learner] Updated {LESSONS_PATH.name} & {HISTORY_PATH.name} "

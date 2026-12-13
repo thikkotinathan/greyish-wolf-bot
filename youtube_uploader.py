@@ -9,6 +9,9 @@ import base64
 import datetime as dt
 import json
 import os
+import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -24,11 +27,16 @@ CREDS_DIR = BASE_DIR / "credentials"
 CLIENT_SECRET_FILE = CREDS_DIR / "client_secret.json"
 TOKEN_FILE = CREDS_DIR / "token.json"
 HISTORY_PATH = BASE_DIR / "episodes" / "history.json"
+WORK_DIR = BASE_DIR / "work"
+QUOTA_STATE_FILE = WORK_DIR / "upload_quota_state.json"
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 PUBLISH_SLOTS_IST = [(0, 0), (4, 0), (8, 0), (12, 0), (16, 0), (20, 0)]
 MIN_LEAD_MINUTES = 15
+MAX_PRESCHEDULE_HOURS = 24
+QUOTA_COOLDOWN_MINUTES = 60
+_HISTORY_LOCK = threading.Lock()
 
 
 def _decode_json_env(var_name: str) -> dict[str, Any] | None:
@@ -67,6 +75,170 @@ def compute_publish_at_ist(
         tzinfo=IST,
     )
     return tomorrow_first.isoformat()
+
+
+def iter_upcoming_slots_ist(
+    now_ist: dt.datetime | None = None,
+    min_lead_minutes: int = MIN_LEAD_MINUTES,
+    horizon_hours: int = MAX_PRESCHEDULE_HOURS,
+) -> list[str]:
+    """Return ordered 4h IST slot ISO timestamps from min_lead_minutes up to horizon_hours ahead."""
+    now = now_ist.astimezone(IST) if now_ist else dt.datetime.now(IST)
+    cutoff = now + dt.timedelta(minutes=min_lead_minutes)
+    horizon_end = now + dt.timedelta(hours=horizon_hours)
+    out: list[str] = []
+    for day_offset in (0, 1, 2):
+        d = now.date() + dt.timedelta(days=day_offset)
+        for hour, minute in PUBLISH_SLOTS_IST:
+            cand = dt.datetime.combine(d, dt.time(hour, minute, 0), tzinfo=IST)
+            if cutoff <= cand <= horizon_end:
+                out.append(cand.isoformat())
+    return out
+
+
+def iter_recent_slots_ist(now_ist: dt.datetime | None = None, lookback_hours: int = 24) -> list[str]:
+    """Return ordered 4h IST slots that occurred in the trailing lookback_hours window."""
+    now = now_ist.astimezone(IST) if now_ist else dt.datetime.now(IST)
+    start = now - dt.timedelta(hours=lookback_hours)
+    out: list[str] = []
+    for day_offset in (-2, -1, 0):
+        d = now.date() + dt.timedelta(days=day_offset)
+        for hour, minute in PUBLISH_SLOTS_IST:
+            cand = dt.datetime.combine(d, dt.time(hour, minute, 0), tzinfo=IST)
+            if start <= cand <= now:
+                out.append(cand.isoformat())
+    return out
+
+
+def get_oauth_client_info() -> dict[str, str | None]:
+    """Return non-secret OAuth project_id and client_id metadata (never exposing secrets/tokens)."""
+    client_data = _decode_json_env("YT_CLIENT_SECRET_JSON") or _decode_json_env("YOUTUBE_CLIENT_SECRET_JSON")
+    if not client_data and CLIENT_SECRET_FILE.exists():
+        try:
+            client_data = json.loads(CLIENT_SECRET_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            client_data = None
+    token_data = _decode_json_env("YT_TOKEN_JSON") or _decode_json_env("YOUTUBE_TOKEN_JSON")
+    if not token_data and TOKEN_FILE.exists():
+        try:
+            token_data = json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            token_data = None
+    blk = ((client_data or {}).get("installed") or (client_data or {}).get("web") or {})
+    return {
+        "project_id": blk.get("project_id"),
+        "client_id": blk.get("client_id") or (token_data or {}).get("client_id"),
+        "token_client_id": (token_data or {}).get("client_id"),
+    }
+
+
+def _load_history_dict() -> dict[str, Any]:
+    if HISTORY_PATH.exists():
+        try:
+            data = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                data.setdefault("episodes", [])
+                data.setdefault("slot_events", [])
+                return data
+        except Exception:
+            pass
+    return {"channel": "@dreamworldstales", "protagonist": "Greyish-wolf", "episodes": [], "slot_events": []}
+
+
+def _save_history_dict(data: dict[str, Any]):
+    HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = HISTORY_PATH.with_suffix(f".tmp.{os.getpid()}.{threading.get_ident()}")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    tmp.replace(HISTORY_PATH)
+
+
+def record_slot_event(
+    slot_ist: str,
+    status: str,
+    source: str = "youtube_uploader",
+    episode_number: int | None = None,
+    video_id: str | None = None,
+    error_reason: str | None = None,
+):
+    """Record or update a 4h IST slot status (filled|attempted|quota_blocked|skipped_missed) atomically."""
+    if not slot_ist:
+        return
+    with _HISTORY_LOCK:
+        hist = _load_history_dict()
+        events: list[dict[str, Any]] = list(hist.get("slot_events") or [])
+        entry: dict[str, Any] = {
+            "slot_ist": slot_ist,
+            "status": status,
+            "source": source,
+            "recorded_at_ist": dt.datetime.now(IST).isoformat(),
+        }
+        if episode_number is not None:
+            entry["episode_number"] = int(episode_number)
+        if video_id:
+            entry["video_id"] = str(video_id)
+        if error_reason:
+            entry["error_reason"] = str(error_reason)[:240]
+
+        replaced = False
+        for idx, prev in enumerate(events):
+            if prev.get("slot_ist") == slot_ist:
+                # Never overwrite a confirmed 'filled' entry with a non-filled fallback note
+                if prev.get("status") == "filled" and status != "filled":
+                    replaced = True
+                    break
+                events[idx] = entry
+                replaced = True
+                break
+        if not replaced:
+            events.append(entry)
+        events.sort(key=lambda e: str(e.get("slot_ist", "")))
+        hist["slot_events"] = events[-60:]
+        _save_history_dict(hist)
+
+
+def save_quota_blocked(reason: str, slot_ist: str | None = None, cooldown_minutes: int = QUOTA_COOLDOWN_MINUTES):
+    """Persist quota cooldown window so worker avoids hammering Google API while retaining queue."""
+    try:
+        WORK_DIR.mkdir(parents=True, exist_ok=True)
+        now = dt.datetime.now(IST)
+        retry_dt = now + dt.timedelta(minutes=cooldown_minutes)
+        payload = {
+            "quota_blocked": True,
+            "reason": reason,
+            "slot_ist": slot_ist,
+            "blocked_at_ist": now.isoformat(),
+            "retry_after_ist": retry_dt.isoformat(),
+        }
+        tmp = QUOTA_STATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        tmp.replace(QUOTA_STATE_FILE)
+    except Exception:
+        pass
+
+
+def get_quota_cooldown_remaining() -> tuple[bool, str | None, int]:
+    """Return (is_blocked, reason, remaining_minutes) if a recent quota/uploadLimit cooldown is active."""
+    if not QUOTA_STATE_FILE.exists():
+        return False, None, 0
+    try:
+        data = json.loads(QUOTA_STATE_FILE.read_text(encoding="utf-8"))
+        if not data.get("quota_blocked"):
+            return False, None, 0
+        retry_dt = dt.datetime.fromisoformat(str(data["retry_after_ist"]))
+        now = dt.datetime.now(IST)
+        rem_sec = (retry_dt - now).total_seconds()
+        if rem_sec <= 0:
+            return False, None, 0
+        return True, data.get("reason"), max(1, int(round(rem_sec / 60.0)))
+    except Exception:
+        return False, None, 0
+
+
+def clear_quota_blocked():
+    try:
+        QUOTA_STATE_FILE.unlink(missing_ok=True)
+    except Exception:
+        pass
 
 
 def load_youtube_credentials(open_browser: bool = True) -> Credentials:
@@ -199,10 +371,39 @@ def handle_quota_http_error(exc: HttpError, publish_at: str | None) -> dict[str,
     return None
 
 
+def fetch_live_youtube_uploads() -> tuple[list[dict[str, Any]], str | None]:
+    """Fetch recent channel uploads once via YouTube Data API v3; return (items, error_reason)."""
+    try:
+        creds = load_youtube_credentials(open_browser=False)
+        youtube = build("youtube", "v3", credentials=creds)
+        ch_resp = youtube.channels().list(part="contentDetails", mine=True).execute()
+        items = ch_resp.get("items", [])
+        if not items:
+            return [], "no_channel"
+        uploads_pl = items[0].get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
+        if not uploads_pl:
+            return [], "no_uploads_playlist"
+        pl_resp = youtube.playlistItems().list(part="contentDetails", playlistId=uploads_pl, maxResults=25).execute()
+        vids = [it["contentDetails"]["videoId"] for it in pl_resp.get("items", []) if it.get("contentDetails", {}).get("videoId")]
+        if not vids:
+            return [], None
+        v_resp = youtube.videos().list(part="status,snippet", id=",".join(vids)).execute()
+        return list(v_resp.get("items", [])), None
+    except HttpError as exc:
+        q = handle_quota_http_error(exc, None)
+        if q is not None:
+            save_quota_blocked(str(q.get("error_reason") or "quotaExceeded"))
+            return [], f"quota:{q.get('error_reason')}"
+        return [], str(exc)
+    except Exception as exc:
+        return [], str(exc)
+
+
 def is_slot_already_covered(
     target_publish_at: str,
     check_youtube_api: bool = True,
     window_minutes: int = 90,
+    live_videos: list[dict[str, Any]] | None = None,
 ) -> tuple[bool, str]:
     """Check episodes/history.json and live YouTube Studio uploads so PC & CI never double-upload a 4h IST slot."""
     try:
@@ -230,40 +431,103 @@ def is_slot_already_covered(
             pass
 
     # 2. Live YouTube API check (catches PC uploads even before history.json is committed)
-    if not check_youtube_api:
-        return False, "open_local"
-    try:
-        creds = load_youtube_credentials(open_browser=False)
-        youtube = build("youtube", "v3", credentials=creds)
-        ch_resp = youtube.channels().list(part="contentDetails", mine=True).execute()
-        items = ch_resp.get("items", [])
-        if not items:
-            return False, "open_no_channel"
-        uploads_pl = items[0].get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
-        if not uploads_pl:
-            return False, "open_no_uploads_playlist"
-        pl_resp = youtube.playlistItems().list(part="contentDetails", playlistId=uploads_pl, maxResults=10).execute()
-        vids = [it["contentDetails"]["videoId"] for it in pl_resp.get("items", []) if it.get("contentDetails", {}).get("videoId")]
-        if not vids:
-            return False, "open_empty_uploads"
-        v_resp = youtube.videos().list(part="status,snippet", id=",".join(vids)).execute()
-        for v in v_resp.get("items", []):
-            vid = v.get("id")
-            st = v.get("status", {})
-            sn = v.get("snippet", {})
-            ts = st.get("publishAt") or sn.get("publishedAt")
-            if not ts:
-                continue
-            try:
-                v_dt = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
-            except Exception:
-                continue
-            if abs((v_dt - target_dt).total_seconds()) <= window_minutes * 60:
-                return True, f"youtube video {vid} ('{sn.get('title', '')[:40]}') at {ts}"
-        return False, "open"
-    except Exception as exc:
-        print(f"[youtube_uploader] Slot check fallback ({exc}); treating slot as open.")
-        return False, f"unverified:{exc}"
+    if live_videos is None:
+        if not check_youtube_api:
+            return False, "open_local"
+        live_videos, err_reason = fetch_live_youtube_uploads()
+        if err_reason:
+            print(f"[youtube_uploader] Slot check fallback ({err_reason}); treating slot as open.")
+            return False, f"unverified:{err_reason}"
+
+    for v in live_videos:
+        vid = v.get("id")
+        st = v.get("status", {})
+        sn = v.get("snippet", {})
+        # Only match explicit scheduled publishAt or actually-public publishedAt (not abandoned private drafts)
+        ts = st.get("publishAt") or (sn.get("publishedAt") if st.get("privacyStatus") == "public" else None)
+        if not ts:
+            continue
+        try:
+            v_dt = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+        except Exception:
+            continue
+        if abs((v_dt - target_dt).total_seconds()) <= window_minutes * 60:
+            return True, f"youtube video {vid} ('{sn.get('title', '')[:40]}') at {ts}"
+    return False, "open"
+
+
+def find_next_open_slot_ist(
+    now_ist: dt.datetime | None = None,
+    min_lead_minutes: int = MIN_LEAD_MINUTES,
+    horizon_hours: int = MAX_PRESCHEDULE_HOURS,
+    check_youtube_api: bool = True,
+    window_minutes: int = 90,
+) -> tuple[str | None, list[dict[str, str]], str | None]:
+    """Return (next_open_slot_iso, covered_slots, quota_error) across upcoming 4h IST slots."""
+    live_videos: list[dict[str, Any]] | None = None
+    quota_err: str | None = None
+    if check_youtube_api:
+        live_videos, err = fetch_live_youtube_uploads()
+        if err and err.startswith("quota:"):
+            quota_err = err
+            live_videos = []
+        elif err:
+            live_videos = None
+
+    covered_list: list[dict[str, str]] = []
+    for slot_iso in iter_upcoming_slots_ist(now_ist=now_ist, min_lead_minutes=min_lead_minutes, horizon_hours=horizon_hours):
+        covered, reason = is_slot_already_covered(
+            slot_iso,
+            check_youtube_api=False if live_videos is not None else check_youtube_api,
+            window_minutes=window_minutes,
+            live_videos=live_videos,
+        )
+        if covered:
+            covered_list.append({"slot_ist": slot_iso, "reason": reason})
+            continue
+        return slot_iso, covered_list, quota_err
+    return None, covered_list, quota_err
+
+
+def sync_slot_ledger(now_ist: dt.datetime | None = None, check_youtube_api: bool = True) -> list[dict[str, Any]]:
+    """Audit recent 24h + next 24h 4h IST slots against history.json & live YouTube, logging missed past slots."""
+    now = now_ist.astimezone(IST) if now_ist else dt.datetime.now(IST)
+    live_videos: list[dict[str, Any]] | None = None
+    if check_youtube_api:
+        live_videos, err = fetch_live_youtube_uploads()
+        if err:
+            live_videos = []
+
+    hist = _load_history_dict()
+    event_map = {e.get("slot_ist"): e for e in (hist.get("slot_events") or []) if e.get("slot_ist")}
+    all_slots = iter_recent_slots_ist(now, lookback_hours=24) + iter_upcoming_slots_ist(now, horizon_hours=24)
+
+    ledger: list[dict[str, Any]] = []
+    for slot_iso in dict.fromkeys(all_slots):
+        slot_dt = dt.datetime.fromisoformat(slot_iso)
+        covered, reason = is_slot_already_covered(
+            slot_iso,
+            check_youtube_api=False,
+            live_videos=live_videos,
+        )
+        ev = event_map.get(slot_iso)
+        if covered:
+            if not ev or ev.get("status") != "filled":
+                record_slot_event(slot_iso, "filled", source="youtube_live_audit", error_reason=None)
+            ledger.append({"slot_ist": slot_iso, "status": "filled", "detail": reason})
+        elif slot_dt < now + dt.timedelta(minutes=MIN_LEAD_MINUTES):
+            if ev and ev.get("status") in ("quota_blocked", "attempted"):
+                ledger.append({"slot_ist": slot_iso, "status": ev["status"], "detail": ev.get("error_reason", "")})
+            else:
+                reason_miss = "missed_window_offline_or_ci_timeout"
+                record_slot_event(slot_iso, "skipped_missed", source="slot_audit", error_reason=reason_miss)
+                ledger.append({"slot_ist": slot_iso, "status": "skipped_missed", "detail": reason_miss})
+        else:
+            if ev and ev.get("status") == "quota_blocked":
+                ledger.append({"slot_ist": slot_iso, "status": "quota_blocked", "detail": ev.get("error_reason", "")})
+            else:
+                ledger.append({"slot_ist": slot_iso, "status": "open", "detail": "ready_to_schedule"})
+    return ledger
 
 
 def upload_video(
@@ -287,6 +551,7 @@ def upload_video(
     if not public_now and publish_at and skip_if_covered:
         covered, reason = is_slot_already_covered(publish_at, check_youtube_api=not dry_run)
         if covered:
+            record_slot_event(publish_at, "filled", source="duplicate_prevent")
             print(f"[youtube_uploader] Duplicate prevention: slot {publish_at} already covered by {reason}; skipping upload.")
             return {"video_id": None, "publish_at": publish_at, "dry_run": dry_run, "already_covered": True, "quota_exceeded": False, "covered_reason": reason}
 
@@ -296,27 +561,70 @@ def upload_video(
         print(f"DRY RUN OK (YT_CLIENT_SECRET_JSON present={has_secret}, YT_TOKEN_JSON present={has_token})")
         return {"video_id": None, "publish_at": publish_at, "dry_run": True, "already_covered": False, "quota_exceeded": False}
 
-    try:
-        creds = load_youtube_credentials()
-        youtube = build("youtube", "v3", credentials=creds)
+    if not public_now:
+        q_active, q_reason, q_mins = get_quota_cooldown_remaining()
+        if q_active:
+            if publish_at:
+                record_slot_event(publish_at, "quota_blocked", source="quota_cooldown", episode_number=episode.get("episode_number"), error_reason=q_reason)
+            print(f"[youtube_uploader] Quota cooldown active ({q_reason}, {q_mins}m left); keeping file in queue safely.")
+            return {"video_id": None, "publish_at": publish_at, "dry_run": False, "already_covered": False, "quota_exceeded": True, "error_reason": q_reason}
 
-        media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
-        request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+    if publish_at:
+        record_slot_event(publish_at, "attempted", source="upload_start", episode_number=episode.get("episode_number"))
 
-        response = None
-        while response is None:
-            status, response = request.next_chunk()
-            if status:
-                print(f"Upload progress: {int(status.progress() * 100)}%")
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        try:
+            creds = load_youtube_credentials()
+            youtube = build("youtube", "v3", credentials=creds)
 
-        vid = response.get("id")
-        print(f"Upload COMPLETE! Video ID: {vid} (https://youtube.com/shorts/{vid}), scheduled for {publish_at}")
-        return {"video_id": vid, "publish_at": publish_at, "dry_run": False, "already_covered": False, "quota_exceeded": False}
-    except HttpError as exc:
-        handled = handle_quota_http_error(exc, publish_at)
-        if handled is not None:
-            return handled
-        raise
+            media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
+            request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+
+            response = None
+            while response is None:
+                status, response = request.next_chunk()
+                if status:
+                    print(f"Upload progress: {int(status.progress() * 100)}%")
+
+            vid = response.get("id")
+            clear_quota_blocked()
+            if publish_at:
+                record_slot_event(publish_at, "filled", source="upload_complete", episode_number=episode.get("episode_number"), video_id=vid)
+            print(f"Upload COMPLETE! Video ID: {vid} (https://youtube.com/shorts/{vid}), scheduled for {publish_at}")
+            return {"video_id": vid, "publish_at": publish_at, "dry_run": False, "already_covered": False, "quota_exceeded": False}
+        except HttpError as exc:
+            handled = handle_quota_http_error(exc, publish_at)
+            if handled is not None:
+                save_quota_blocked(str(handled.get("error_reason") or "quotaExceeded"), slot_ist=publish_at)
+                if publish_at:
+                    record_slot_event(publish_at, "quota_blocked", source="upload_http_error", episode_number=episode.get("episode_number"), error_reason=handled.get("error_reason"))
+                return handled
+            last_exc = exc
+            http_status = getattr(getattr(exc, "resp", None), "status", 0)
+            if http_status in (500, 502, 503, 504) and attempt < 2:
+                time.sleep(3 * (attempt + 1))
+                continue
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(3 * (attempt + 1))
+                continue
+            break
+
+    err_msg = str(last_exc) if last_exc else "unknown_upload_error"
+    if publish_at:
+        record_slot_event(publish_at, "attempted", source="upload_transient_error", episode_number=episode.get("episode_number"), error_reason=err_msg)
+    print(f"[youtube_uploader] WARNING: transient upload failure for {video_path.name} ({err_msg}); keeping video in queue.")
+    return {
+        "video_id": None,
+        "publish_at": publish_at,
+        "dry_run": False,
+        "already_covered": False,
+        "quota_exceeded": False,
+        "transient_error": err_msg,
+    }
 
 
 def authenticate_and_verify(open_browser: bool = True, expected_channel_id: str | None = None) -> dict[str, Any]:
@@ -356,7 +664,18 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--public", action="store_true", help="Upload immediately as public instead of scheduling")
     parser.add_argument("--check-slot", action="store_true", help="Check whether the next 4h IST slot is already covered")
+    parser.add_argument("--diagnostics", action="store_true", help="Audit 4h IST slot ledger and OAuth client info")
     args = parser.parse_args()
+
+    if args.diagnostics:
+        info = get_oauth_client_info()
+        ledger = sync_slot_ledger(check_youtube_api=not args.dry_run)
+        next_open, _, qerr = find_next_open_slot_ist(check_youtube_api=not args.dry_run)
+        print(f"OAUTH_CLIENT: project_id={info.get('project_id')} client_id={info.get('client_id')}")
+        print(f"NEXT_OPEN_SLOT: {next_open} quota_err={qerr}")
+        for row in ledger:
+            print(f"  SLOT {row['slot_ist']} -> {row['status']} ({row['detail']})")
+        return
 
     if args.check_slot:
         slot = compute_publish_at_ist()

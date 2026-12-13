@@ -613,17 +613,21 @@ def main():
     pub_at = None
     quota_exceeded = False
     already_covered = False
+    res_transient_error = None
     if not args.skip_upload:
         res = upload_video(out_mp4, script_path, dry_run=args.dry_run_upload)
         vid_id = res.get("video_id")
         pub_at = res.get("publish_at")
         quota_exceeded = bool(res.get("quota_exceeded"))
         already_covered = bool(res.get("already_covered"))
+        res_transient_error = res.get("transient_error")
 
-    if quota_exceeded or already_covered:
+    if not quota_exceeded and not already_covered and res_transient_error:
+        print(f"Preserved retry state without logging failed upload ({res_transient_error}); MP4 remains available in {out_mp4}.")
+    elif quota_exceeded or already_covered:
         reason = "slot already covered" if already_covered else "YouTube quota/upload limit"
         print(f"Skipped episodes/history.json update ({reason}); MP4 remains available in {out_mp4}.")
-    elif (not args.skip_upload and not args.dry_run_upload) or args.log_history:
+    elif (not args.skip_upload and not args.dry_run_upload and vid_id) or args.log_history:
         commit_episode_to_history(script_path, youtube_video_id=vid_id, publish_at=pub_at)
 
     # Preserve frame cache during revisions or when --keep-temp is passed

@@ -461,7 +461,7 @@ CURATED_STORIES: list[dict[str, Any]] = [
                   props=["laser_blaster"], pause=0.24),
             _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "happy_grin"], "triumph", "unplug",
                   "I dove beneath the beams and yanked the bunker breaker cord straight out of the wall!",
-                  props=["wall_socket_cord", "treasure_gold"], pause=0.28),
+                  props=["wall_socket_cord", "beam_stream", "treasure_gold"], pause=0.28),
             _beat("billionaire_bunker", "crash_zoom", "shrug", "gw", ["smirk", "happy_grin"], "triumph", "pop_ding",
                   "Lasers shut off instantly—and yes, I grabbed one gold donut for the bus ride.",
                   props=["food_plate", "door"], pause=0.95),
@@ -500,6 +500,7 @@ def _sync_beat_visuals(sh: dict[str, Any]):
 
     keyword_props: list[tuple[str, str]] = [
         (r"\b(?:unplug|unplugged|plug|cord|socket|outlet|cable)\b", "wall_socket_cord"),
+        (r"\b(?:mic|microphone|beam|beams)\b", "beam_stream"),
         (r"\b(?:ruler|shrink|inch)\b", "giant_ruler"),
         (r"\b(?:lever|dial)\b", "lever"),
         (r"\b(?:button|switch)\b", "spaceship_console" if "spaceship" in env else "red_button"),
@@ -1062,6 +1063,7 @@ def generate_episode(
         sh["camera_move"] = cm
         sh["cam"] = cm
         sh["custom_props"] = list(sh.get("custom_props") or [])
+        _sync_beat_visuals(sh)
         if not isinstance(sh.get("exact_character_action"), dict):
             sh["exact_character_action"] = {
                 "actor": "gw",
@@ -1134,7 +1136,15 @@ def commit_episode_to_history(script_path: Path | None = None, youtube_video_id:
         "publish_at_ist": publish_at,
     }
     history["episodes"].append(entry)
-    HISTORY_PATH.write_text(json.dumps(history, indent=2), encoding="utf-8")
+    tmp_hist = HISTORY_PATH.with_suffix(f".tmp.{os.getpid()}")
+    tmp_hist.write_text(json.dumps(history, indent=2), encoding="utf-8")
+    tmp_hist.replace(HISTORY_PATH)
+    if youtube_video_id and publish_at:
+        try:
+            from youtube_uploader import record_slot_event
+            record_slot_event(publish_at, "filled", source="commit_history", episode_number=ep["episode_number"], video_id=youtube_video_id)
+        except Exception:
+            pass
     print(f"Logged Episode #{entry['episode_number']} ({entry['premise_id']}) -> {HISTORY_PATH}")
 
 

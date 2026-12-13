@@ -1,6 +1,6 @@
 # LEARNED_LESSONS — Greyish-wolf (@dreamworldstales) Autonomous Feedback Memory
 
-> Auto-updated by `episode_learner.py` at `2026-12-12T02:05:16.932271+05:30` | Episodes analyzed: **1**
+> Auto-updated by `episode_learner.py` at `2026-12-13T08:52:20.493010+05:30` | Episodes analyzed: **2**
 
 ## Top Winning Patterns
 - Open Frame 0 immediately with tilted dutch_hook + visual rule counter/signboard under 14 words.
@@ -14,6 +14,7 @@
 - Keep >=32 distinct camera cuts under 2.5s per shot.
 - Enforce <=14-word rule+stakes hook on Frame 0 dutch_hook.
 - Open immediately on oversized rule prop/counter + high-contrast stakes in Frame 0.
+- Ensure 100% 1:1 prop visibility, unobstructed 3/4 blocking, and measurable non-freeze motion delta.
 
 ## Enforced Rules for Story, Blender & QA
 - **Preferred Environments:** spaceship_bridge, shrink_school, underwater_lab, billionaire_bunker, gravity_city, town_square
@@ -23,14 +24,20 @@
 
 ## Episode Post-Mortem Log
 ### Episode #1: In This Town, Everyone Gets 100 Words A Day #Shorts (`word_limit_100` / `town_square`)
-- **Metrics:** YouTube ID `FL_O04Yehmo` | views=7, likes=2, comments=0 | tier=`needs_improvement`
-- **Drop-Off / Mistake Critique:** Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (7 views after 110.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (7 views after 110.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Metrics:** YouTube ID `FL_O04Yehmo` | views=8, likes=2, comments=0 | tier=`needs_improvement`
+- **Drop-Off / Mistake Critique:** Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (8 views after 141.6h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (8 views after 141.6h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+
+### Episode #2: Trapped On A Broken Spaceship With An Alien Best Friend #Shorts (`spaceship_alien_friend` / `spaceship_bridge`)
+- **Metrics:** YouTube ID `-i0KX398ifM` | views=5, likes=1, comments=0 | tier=`needs_improvement`
+- **What Worked:** Strong Gneef-grade cut pacing (32 shots).
+- **Drop-Off / Mistake Critique:** First-2-second hook too wordy (16 words); tighten opener under 14 words with Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (5 views after 12.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-2-second hook too wordy (16 words); tighten opener under 14 words with Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (5 views after 12.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 <!-- LEARNED_RULES_JSON_START
 {
-  "updated_at_ist": "2026-12-12T02:05:16.932271+05:30",
-  "total_episodes_analyzed": 1,
+  "updated_at_ist": "2026-12-13T08:52:20.493010+05:30",
+  "total_episodes_analyzed": 2,
   "preferred_environments": [
     "spaceship_bridge",
     "shrink_school",
@@ -41,7 +48,8 @@
   ],
   "avoid_environments": [],
   "recent_premises": [
-    "word_limit_100"
+    "word_limit_100",
+    "spaceship_alien_friend"
   ],
   "hook_directives": {
     "open_on_dutch_hook": true,
@@ -77,7 +85,8 @@
     "Never place camera rays behind characters, furniture, or props obscuring Greyish-wolf or text.",
     "Keep >=32 distinct camera cuts under 2.5s per shot.",
     "Enforce <=14-word rule+stakes hook on Frame 0 dutch_hook.",
-    "Open immediately on oversized rule prop/counter + high-contrast stakes in Frame 0."
+    "Open immediately on oversized rule prop/counter + high-contrast stakes in Frame 0.",
+    "Ensure 100% 1:1 prop visibility, unobstructed 3/4 blocking, and measurable non-freeze motion delta."
   ]
 }
 LEARNED_RULES_JSON_END -->

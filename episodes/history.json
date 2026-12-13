@@ -16,20 +16,96 @@
       "youtube_video_id": "FL_O04Yehmo",
       "publish_at_ist": "2026-12-07T11:12:41+05:30",
       "metrics": {
-        "view_count": 7,
+        "view_count": 8,
         "like_count": 2,
         "comment_count": 0,
-        "engagement_rate_pct": 28.57,
+        "engagement_rate_pct": 25.0,
         "duration_sec": 103.0,
         "published_at": "2026-12-07T05:43:31Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-12T02:05:16.932205+05:30"
+        "metrics_updated_at_ist": "2026-12-13T08:52:20.492903+05:30"
       },
       "performance_tier": "needs_improvement",
       "qa_warnings": [],
-      "post_mortem": "Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (7 views after 110.9h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "Slow shot pacing (20 shots, est ~5.09s/cut vs Gneef target 1.5-2.5s / >=32 shots). First-2-second hook too wordy (19 words); tighten opener under 14 words with Frame 0 dutch_hook. Low early reach (8 views after 141.6h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+    },
+    {
+      "episode_number": 2,
+      "date_ist": "2026-12-12",
+      "premise_id": "spaceship_alien_friend",
+      "environment_type": "spaceship_bridge",
+      "title": "Trapped On A Broken Spaceship With An Alien Best Friend #Shorts",
+      "hook": "Five kids woke up trapped on a drifting spaceship\u2014and my new best friend had green antennae.",
+      "theme": "alien_spaceship_escape",
+      "twist": "The ship's autopilot wasn't rescuing us\u2014an evil robot captain locked the bridge until Zorp unplugged its core cord.",
+      "word_count": 240,
+      "shots": 32,
+      "story_hash": "14fae88ec94b",
+      "learned_lessons_applied": true,
+      "qa_warnings": [
+        "flagged_shots:13"
+      ],
+      "youtube_video_id": "-i0KX398ifM",
+      "publish_at_ist": "2026-12-12T20:00:00+05:30",
+      "metrics": {
+        "view_count": 5,
+        "like_count": 1,
+        "comment_count": 0,
+        "engagement_rate_pct": 20.0,
+        "duration_sec": 90.0,
+        "published_at": "2026-12-12T14:30:29Z",
+        "average_view_percentage": null,
+        "average_view_duration_sec": null,
+        "analytics_source": "youtube_data_api_v3",
+        "metrics_updated_at_ist": "2026-12-13T08:52:20.492922+05:30"
+      },
+      "performance_tier": "needs_improvement",
+      "post_mortem": "First-2-second hook too wordy (16 words); tighten opener under 14 words with Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (5 views after 12.9h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+    }
+  ],
+  "slot_events": [
+    {
+      "slot_ist": "2026-12-12T12:00:00+05:30",
+      "status": "skipped_missed",
+      "source": "slot_audit",
+      "recorded_at_ist": "2026-12-13T09:21:12.830797+05:30",
+      "error_reason": "missed_window_offline_or_ci_timeout"
+    },
+    {
+      "slot_ist": "2026-12-12T16:00:00+05:30",
+      "status": "skipped_missed",
+      "source": "slot_audit",
+      "recorded_at_ist": "2026-12-13T09:21:12.837245+05:30",
+      "error_reason": "missed_window_offline_or_ci_timeout"
+    },
+    {
+      "slot_ist": "2026-12-12T20:00:00+05:30",
+      "status": "filled",
+      "source": "youtube_live_audit",
+      "recorded_at_ist": "2026-12-13T09:21:12.844494+05:30"
+    },
+    {
+      "slot_ist": "2026-12-13T00:00:00+05:30",
+      "status": "skipped_missed",
+      "source": "slot_audit",
+      "recorded_at_ist": "2026-12-13T09:21:12.851064+05:30",
+      "error_reason": "missed_window_offline_or_ci_timeout"
+    },
+    {
+      "slot_ist": "2026-12-13T04:00:00+05:30",
+      "status": "skipped_missed",
+      "source": "slot_audit",
+      "recorded_at_ist": "2026-12-13T09:21:12.857965+05:30",
+      "error_reason": "missed_window_offline_or_ci_timeout"
+    },
+    {
+      "slot_ist": "2026-12-13T08:00:00+05:30",
+      "status": "skipped_missed",
+      "source": "slot_audit",
+      "recorded_at_ist": "2026-12-13T09:21:12.864225+05:30",
+      "error_reason": "missed_window_offline_or_ci_timeout"
     }
   ]
 }
