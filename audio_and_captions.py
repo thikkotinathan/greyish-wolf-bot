@@ -368,12 +368,12 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
     shots_in = episode["shots"]
     end_gag = episode.get("end_gag") or {}
     gag_dur = float(end_gag.get("duration_sec") or 0.0) if end_gag.get("enabled") else 0.0
-    # Strict 35-50s total Short runtime (including optional ~5.2s end gag)
-    est_min = max(29.0, 35.5 - gag_dur)
-    est_max = max(35.0, 48.0 - gag_dur)
+    # Strict >= 1 minute (62-85s total Short runtime, including optional ~5.2s end gag)
+    est_min = max(57.0, 62.5 - gag_dur)
+    est_max = max(72.0, 84.0 - gag_dur)
 
-    # First pass at +8% energetic storytelling cadence; auto-calibrate rate if out of target window
-    rate_pct = 8
+    # First pass at +5% energetic storytelling cadence; auto-calibrate rate if outside 62-85s window
+    rate_pct = 5
     clips = []
     for attempt in range(2):
         clips = []
@@ -387,30 +387,30 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
             trimmed, trim_s = trim_silence(arr, SR)
             dur = len(trimmed) / float(SR)
             words_rel = _align_word_events(sh["text"], raw_words, trim_s, dur)
-            raw_sum += dur + float(sh.get("pause", 0.16))
+            raw_sum += dur + float(sh.get("pause", 0.18))
             clips.append((sh, trimmed, dur, words_rel))
 
         total_est = raw_sum + 0.25
         if est_min <= total_est <= est_max or attempt == 1:
             break
-        # Calibrate speaking speed naturally if story was faster or slower than 35-50s total
+        # Calibrate speaking speed naturally so total story + optional gag fits cleanly in 62-85s
         if total_est < est_min:
-            ratio = total_est / max(1.0, est_min + 1.5)
-            rate_pct = max(-14, int(round((100.0 + rate_pct) * ratio - 100.0)))
+            ratio = total_est / max(1.0, est_min + 2.0)
+            rate_pct = max(-15, int(round((100.0 + rate_pct) * ratio - 100.0)))
         else:
-            ratio = total_est / max(1.0, est_max - 1.5)
-            rate_pct = min(24, int(round((100.0 + rate_pct) * ratio - 100.0)))
+            ratio = total_est / max(1.0, est_max - 2.0)
+            rate_pct = min(22, int(round((100.0 + rate_pct) * ratio - 100.0)))
 
-    # Scale pauses gently so total story + optional end-gag lands cleanly inside 35-50s
+    # Scale pauses gently so total story + optional end-gag lands cleanly inside 62-85s (>=60s guaranteed)
     speech_total = sum(c[2] for c in clips)
-    pauses = [float(c[0].get("pause", 0.16)) for c in clips]
+    pauses = [float(c[0].get("pause", 0.18)) for c in clips]
     pause_sum = sum(pauses)
-    desired_min = max(29.5, 36.0 - gag_dur)
-    desired_max = max(35.0, 48.5 - gag_dur)
+    desired_min = max(57.5, 62.5 - gag_dur)
+    desired_max = max(72.0, 85.0 - gag_dur)
     cur_total = 0.20 + speech_total + pause_sum
     if cur_total < desired_min and pause_sum > 0:
-        scale = min(1.75, (desired_min - 0.20 - speech_total) / pause_sum)
-        pauses = [max(0.12, p * scale) for p in pauses]
+        scale = min(2.20, (desired_min - 0.20 - speech_total) / pause_sum)
+        pauses = [max(0.14, p * scale) for p in pauses]
     elif cur_total > desired_max and pause_sum > 0:
         scale = max(0.35, (desired_max - 0.20 - speech_total) / pause_sum)
         pauses = [max(0.10, p * scale) for p in pauses]

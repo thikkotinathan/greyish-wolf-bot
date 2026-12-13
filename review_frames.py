@@ -272,8 +272,8 @@ def verify_video_and_timeline_sync(
         float(gag_cfg_tl.get("duration_sec") or 0.0) if gag_cfg_tl.get("enabled") else 0.0
     )
     if len(timeline.get("shots") or []) >= 12 and total_expected_tl > 0.0:
-        if total_expected_tl < 33.0 or total_expected_tl > 52.0:
-            errors.append(f"duration_out_of_35_50s_target:{total_expected_tl:.2f}s")
+        if total_expected_tl < 60.0 or total_expected_tl > 90.0:
+            errors.append(f"duration_out_of_60_90s_target:{total_expected_tl:.2f}s")
 
     if video_path and video_path.exists() and ffmpeg_bin:
         probe = subprocess.run(

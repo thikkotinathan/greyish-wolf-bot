@@ -40,10 +40,10 @@ DEFAULT_VISUAL_RULES = {
 }
 
 DEFAULT_PACING_TARGETS = {
-    "min_shots": 16,
-    "max_sec_per_cut": 2.6,
-    "target_words_min": 95,
-    "target_words_max": 155,
+    "min_shots": 22,
+    "max_sec_per_cut": 3.4,
+    "target_words_min": 160,
+    "target_words_max": 235,
     "max_hook_words": 15,
 }
 
@@ -288,17 +288,17 @@ def critique_episode(
     low_views = (age_hours >= 6.0 and views < max(500.0, avg_views * 0.65)) or (views < 100 and age_hours >= 3.0)
     low_eng = views >= 25 and eng < 3.0
     low_ret = ret is not None and float(ret) < 65.0
-    needs_postmortem = bool(low_views or low_eng or low_ret or prior_qa_warnings or shots_count < 15 or hook_words > 15)
+    needs_postmortem = bool(low_views or low_eng or low_ret or prior_qa_warnings or shots_count < 20 or hook_words > 15)
 
     findings: list[str] = []
     strengths: list[str] = []
     directives: list[str] = []
 
-    if shots_count and shots_count < 15:
-        avg_cut = round((word_count / 3.0) / max(1, shots_count), 2) if word_count else 3.0
-        findings.append(f"Slow shot pacing ({shots_count} shots, est ~{avg_cut}s/cut vs 35-50s Gneef target <=2.6s/cut / >=16 shots).")
-        directives.append("Keep >=16 distinct camera cuts under 2.6s per shot across a 35-50s standalone arc.")
-    elif shots_count >= 16:
+    if shots_count and shots_count < 20:
+        avg_cut = round((word_count / 2.8) / max(1, shots_count), 2) if word_count else 3.2
+        findings.append(f"Slow shot pacing ({shots_count} shots, est ~{avg_cut}s/cut vs 62-85s Gneef target >=22 shots).")
+        directives.append("Keep 22-28 distinct camera cuts across a 62-85s standalone arc.")
+    elif shots_count >= 22:
         strengths.append(f"Crisp Gneef-grade cut pacing ({shots_count} shots).")
 
     if hook_words > 15:
@@ -358,8 +358,8 @@ def build_learned_rules(diagnostics: list[dict[str, Any]], history_eps: list[dic
     avoid_envs = [d["environment_type"] for d in diagnostics if d.get("performance_tier") == "needs_improvement" and d.get("environment_type") and d["environment_type"] not in preferred_envs]
 
     winning_tropes = [
-        "Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 3s.",
-        "Keep 16-22 snappy shots averaging 1.8-2.5s per cut across a tight 35-50s standalone cause-and-effect arc.",
+        "Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 5s.",
+        "Keep 22-28 snappy shots averaging 2.2-3.2s per cut across a full 62-85s standalone cause-and-effect arc.",
         "Include literal 1:1 animated physical props (unplugging cords, holding chalkboards, pulling switches) matching narration lines.",
     ]
     avoid_tropes = [
@@ -408,7 +408,7 @@ def render_learned_lessons_md(rules: dict[str, Any], diagnostics: list[dict[str,
         "## Enforced Rules for Story, Blender & QA",
         f"- **Preferred Environments:** {', '.join(rules['preferred_environments'])}",
         f"- **Hook Rule:** Frame 0 `dutch_hook` with `<= {rules['hook_directives']['max_hook_words']}` spoken words stating universe rule + stakes under 2 seconds.",
-        f"- **Cut Pacing:** >= `{rules['pacing_targets']['min_shots']}` shots (`<= {rules['pacing_targets']['max_sec_per_cut']}s` avg cut), `{rules['pacing_targets']['target_words_min']}–{rules['pacing_targets']['target_words_max']}` spoken words (35–50s standalone runtime).",
+        f"- **Cut Pacing:** >= `{rules['pacing_targets']['min_shots']}` shots (`<= {rules['pacing_targets']['max_sec_per_cut']}s` avg cut), `{rules['pacing_targets']['target_words_min']}–{rules['pacing_targets']['target_words_max']}` spoken words (62–85s standalone runtime).",
         f"- **Blender Visual Enforcement:** `min_motion_delta_non_freeze={rules['visual_enforcements']['min_motion_delta_non_freeze']}`, articulated 3D faces (zero curved decals), zero floating 3D text, full procedural PBR world textures, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.",
         "",
         "## Episode Post-Mortem Log",

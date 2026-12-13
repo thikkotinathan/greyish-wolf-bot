@@ -1,10 +1,10 @@
 # LEARNED_LESSONS — Greyish-wolf (@dreamworldstales) Autonomous Feedback Memory
 
-> Auto-updated by `episode_learner.py` at `2026-12-13T09:31:43.900392+05:30` | Episodes analyzed: **2**
+> Auto-updated by `episode_learner.py` at `2026-12-13T10:13:03.450590+05:30` | Episodes analyzed: **2**
 
 ## Top Winning Patterns
-- Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 3s.
-- Keep 16-22 snappy shots averaging 1.8-2.5s per cut across a tight 35-50s standalone cause-and-effect arc.
+- Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 5s.
+- Keep 22-28 snappy shots averaging 2.2-3.2s per cut across a full 62-85s standalone cause-and-effect arc.
 - Include literal 1:1 animated physical props (unplugging cords, holding chalkboards, pulling switches) matching narration lines.
 
 ## Mistakes & Drop-Off Causes to Eliminate
@@ -18,25 +18,24 @@
 ## Enforced Rules for Story, Blender & QA
 - **Preferred Environments:** town_square, school_hallway, kitchen, haunted_park, shrink_school, gravity_city
 - **Hook Rule:** Frame 0 `dutch_hook` with `<= 14` spoken words stating universe rule + stakes under 2 seconds.
-- **Cut Pacing:** >= `16` shots (`<= 2.6s` avg cut), `95–155` spoken words (35–50s standalone runtime).
+- **Cut Pacing:** >= `22` shots (`<= 3.4s` avg cut), `160–235` spoken words (62–85s standalone runtime).
 - **Blender Visual Enforcement:** `min_motion_delta_non_freeze=0.7`, articulated 3D faces (zero curved decals), zero floating 3D text, full procedural PBR world textures, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.
 
 ## Episode Post-Mortem Log
 ### Episode #1: In This Town, Everyone Gets 100 Words A Day #Shorts (`word_limit_100` / `town_square`)
 - **Metrics:** YouTube ID `FL_O04Yehmo` | views=8, likes=2, comments=0 | tier=`needs_improvement`
-- **What Worked:** Crisp Gneef-grade cut pacing (20 shots).
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (8 views after 142.3h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (8 views after 142.3h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (8 views after 143.0h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (8 views after 143.0h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #2: Trapped On A Broken Spaceship With An Alien Best Friend #Shorts (`spaceship_alien_friend` / `spaceship_bridge`)
 - **Metrics:** YouTube ID `-i0KX398ifM` | views=7, likes=1, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (32 shots).
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (7 views after 13.5h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (7 views after 13.5h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (7 views after 14.2h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (7 views after 14.2h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 <!-- LEARNED_RULES_JSON_START
 {
-  "updated_at_ist": "2026-12-13T09:31:43.900392+05:30",
+  "updated_at_ist": "2026-12-13T10:13:03.450590+05:30",
   "total_episodes_analyzed": 2,
   "preferred_environments": [
     "town_square",
@@ -59,10 +58,10 @@
     "state_rule_and_stakes_under_2s": true
   },
   "pacing_targets": {
-    "min_shots": 16,
-    "max_sec_per_cut": 2.6,
-    "target_words_min": 95,
-    "target_words_max": 155,
+    "min_shots": 22,
+    "max_sec_per_cut": 3.4,
+    "target_words_min": 160,
+    "target_words_max": 235,
     "max_hook_words": 15
   },
   "visual_enforcements": {
@@ -79,8 +78,8 @@
     "require_world_pbr_textures": true
   },
   "winning_tropes": [
-    "Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 3s.",
-    "Keep 16-22 snappy shots averaging 1.8-2.5s per cut across a tight 35-50s standalone cause-and-effect arc.",
+    "Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 5s.",
+    "Keep 22-28 snappy shots averaging 2.2-3.2s per cut across a full 62-85s standalone cause-and-effect arc.",
     "Include literal 1:1 animated physical props (unplugging cords, holding chalkboards, pulling switches) matching narration lines."
   ],
   "avoid_tropes": [
