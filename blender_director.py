@@ -45,6 +45,7 @@ from character_builder import (  # noqa: E402
     make_pbr_mat,
     reset_caches,
     set_face_expression,
+    set_face_mouth_open,
 )
 from procedural_builder import (  # noqa: E402
     UNIVERSE_OFFSETS,
@@ -199,6 +200,15 @@ def setup_world_and_lighting(env_primary: str = "town_square"):
     bpy.context.collection.objects.link(fill_o)
     fill_o.location = (120.0, -8.0, 10.0)
 
+    rim_d = bpy.data.lights.new("BackRimLight", type="AREA")
+    rim_d.energy = 65.0
+    rim_d.size = 14.0
+    rim_d.color = (1.0, 0.94, 0.86)
+    rim_o = bpy.data.objects.new("BackRimLight", rim_d)
+    bpy.context.collection.objects.link(rim_o)
+    rim_o.location = (120.0, 10.0, 7.5)
+    rim_o.rotation_euler = Euler((math.radians(125), 0.0, 0.0), "XYZ")
+
 
 def setup_bloom_compositor():
     scene = bpy.context.scene
@@ -280,7 +290,7 @@ def configure_render_engine(
     if hasattr(ee, "use_shadows"):
         ee.use_shadows = True
     if hasattr(ee, "shadow_resolution_scale"):
-        ee.shadow_resolution_scale = 0.75
+        ee.shadow_resolution_scale = 1.0
     if hasattr(ee, "use_fast_gi"):
         ee.use_fast_gi = True
     elif hasattr(ee, "use_gtao"):
@@ -462,6 +472,7 @@ def _set_pose(
     head_z: float = 0.0,
     jump_z: float = 0.0,
     scale_mult: float | None = None,
+    squash_z: float = 1.0,
 ):
     if loc is not None:
         rig["root"].location = (loc[0], loc[1], loc[2] + jump_z)
@@ -469,9 +480,11 @@ def _set_pose(
     if rot_z is not None:
         rig["root"].rotation_euler = (0.0, 0.0, rot_z)
         rig["root"].keyframe_insert("rotation_euler", frame=frame)
-    if scale_mult is not None:
-        s_val = float(rig.get("base_scale", 1.0)) * float(scale_mult)
-        rig["root"].scale = (s_val, s_val, s_val)
+    if scale_mult is not None or abs(squash_z - 1.0) > 0.001:
+        base_s = float(rig.get("base_scale", 1.0)) * float(scale_mult if scale_mult is not None else 1.0)
+        sq = max(0.84, min(1.18, float(squash_z)))
+        xy_mult = 1.0 / math.sqrt(sq)
+        rig["root"].scale = (base_s * xy_mult, base_s * xy_mult, base_s * sq)
         rig["root"].keyframe_insert("scale", frame=frame)
 
     swing = math.sin(walk) * 0.65
@@ -486,27 +499,52 @@ def _set_pose(
         rig[k].keyframe_insert("rotation_euler", frame=frame)
 
 
-def _create_floating_badge(
-    parent_head: bpy.types.Object,
-    name: str,
-    text_str: str,
-    color_rgba: tuple[float, float, float, float],
-    z_off: float = 1.15,
-) -> bpy.types.Object:
-    bpy.ops.object.text_add(location=(0.0, 0.0, z_off), rotation=(math.radians(90), 0.0, 0.0))
-    obj = bpy.context.active_object
-    obj.name = name
-    obj.data.body = text_str
-    obj.data.size = 0.50
-    obj.data.extrude = 0.045
-    obj.data.bevel_depth = 0.008
-    obj.data.align_x = "CENTER"
-    obj.data.align_y = "CENTER"
-    mat = make_pbr_mat(f"BadgeMat_{name}_{text_str}", color_rgba, rough=0.30, emit_strength=0.68)
-    obj.data.materials.append(mat)
-    obj.parent = parent_head
-    _set_vis(obj, 0, False)
-    return obj
+def _animate_speech_and_blinks(
+    rig: dict,
+    s: dict,
+    f0: int,
+    f1: int,
+    fps_val: float,
+    e0: str,
+    e1: str,
+    look_x: float = 0.0,
+    is_speaker: bool = True,
+):
+    """Drive 3D facial expressions, focal pupil look tracking, blinks & syllable speech mouth sync."""
+    f_mid = (f0 + f1) // 2
+    set_face_expression(rig, f0, e0, look_x=look_x, interp="BEZIER")
+
+    # Add brisk natural eye blink only on long shots (>= 1.6s) early at ~25% so mid-shot reaction stays bright and open
+    blink_len = max(2, int(round(0.055 * fps_val)))
+    dur_fr = f1 - f0
+    if dur_fr >= max(24, int(round(1.6 * fps_val))):
+        b_fr = f0 + int(round(dur_fr * 0.22))
+        b_end = b_fr + blink_len * 2
+        if b_fr > f0 + 3 and b_end < f_mid - max(4, int(round(0.10 * fps_val))):
+            set_face_expression(rig, b_fr, e0, look_x=look_x, interp="CONSTANT")
+            set_face_expression(rig, b_fr + blink_len, "blink_closed", look_x=look_x, interp="CONSTANT")
+            set_face_expression(rig, b_end, e0, look_x=look_x, interp="CONSTANT")
+    if f_mid > f0 + 4:
+        set_face_expression(rig, f_mid, e1, look_x=look_x, interp="BEZIER")
+
+    # Sync mouth cavity open/close dynamically to exact spoken word timestamps
+    words = s.get("words") or []
+    if is_speaker and words:
+        last_kf = f0 - 10
+        step_min = max(2, int(round(0.07 * fps_val)))
+        for wi, w in enumerate(words):
+            wf0 = max(f0 + 1, min(f1 - 3, int(round(float(w.get("start", 0.0)) * fps_val))))
+            wf1 = max(wf0 + 2, min(f1 - 1, int(round(float(w.get("end", 0.0)) * fps_val))))
+            wf_mid = (wf0 + wf1) // 2
+            if wf_mid - last_kf < step_min:
+                continue
+            wlen = len(re.sub(r"[^a-zA-Z]", "", str(w.get("word", ""))))
+            op = 0.48 + 0.38 * (min(6, max(1, wlen)) / 6.0)
+            w_mult = 0.90 if wi % 2 == 0 else 1.06
+            set_face_mouth_open(rig, wf_mid, op, width_mult=w_mult)
+            if wf1 < f1 - 2 and (wf1 - wf_mid) >= 2:
+                set_face_mouth_open(rig, wf1, 0.22, width_mult=0.92)
+            last_kf = wf_mid
 
 
 def _dist_point_to_seg_xy(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
@@ -630,7 +668,7 @@ def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict, 
             lk0 = Vector((pt.x + 0.35, pt.y, pt.z + 1.30))
             lk1 = Vector((pt.x + 0.35, pt.y, pt.z + 1.35))
             lens0, lens1 = 24.0, 27.0
-        elif "lock_jaw_chip" in sprops or "signboard_0" in sprops:
+        elif "lock_jaw_chip" in sprops:
             l0 = target + Vector((-0.55, -2.95, 0.38))
             l1 = target + Vector((0.12, -2.35, 0.26))
             lk0 = target + Vector((0.10, 0.0, 0.32))
@@ -798,22 +836,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                 _set_vis_tree(rig["root"], 0, False)
                 action_props[key] = rig
 
-    # Floating 3D counter badges above heads
-    badges: dict[tuple[str, str, str], bpy.types.Object] = {}
-    for s in shots:
-        if s.get("num_gw"):
-            col_key = s.get("num_color", "cyan")
-            k = ("gw", str(s["num_gw"]), col_key)
-            if k not in badges:
-                badges[k] = _create_floating_badge(gw["head"], f"Badge_gw_{len(badges)}", str(s["num_gw"]), NUM_COLORS.get(col_key, NUM_COLORS["cyan"]))
-        for cid, val in (s.get("num_other") or {}).items():
-            if cid in rigs:
-                k = (cid, str(val), "gold")
-                if k not in badges:
-                    z_top = 1.48 if cid in ("mayor", "alien") else 1.15
-                    badges[k] = _create_floating_badge(rigs[cid]["head"], f"Badge_{cid}_{len(badges)}", str(val), NUM_COLORS["gold"], z_off=z_top)
-
-    # Climax sparkles
+    # Climax sparkles (zero floating mid-air 3D badges)
     m_spark = make_pbr_mat("SparkGold", (1.0, 0.72, 0.14, 1.0), emit_strength=2.2)
     sparks = []
     for si in range(8):
@@ -831,14 +854,6 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
     bpy.context.collection.objects.link(cam_obj)
     bpy.context.scene.camera = cam_obj
 
-    # Keep all floating 3D word badges camera-facing so text never reads backwards
-    if visual_rules.get("billboard_badges_to_cam", True):
-        for b_obj in badges.values():
-            tr = b_obj.constraints.new("TRACK_TO")
-            tr.target = cam_obj
-            tr.track_axis = "TRACK_Z"
-            tr.up_axis = "UP_Y"
-
     for clock_key in ("kitchen", "town_square"):
         clock_info = env_props.get(clock_key)
         if clock_info and "clock_min" in clock_info:
@@ -849,7 +864,6 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                 clock_info["clock_min"].keyframe_insert("rotation_euler", frame=fr)
                 clock_info["clock_hr"].keyframe_insert("rotation_euler", frame=fr)
 
-    active_badge_keys: set[tuple[str, str, str]] = set()
     active_prop_keys: set[tuple[str, str]] = set()
     props_manifest: dict[str, dict] = {}
     plug_already_pulled = False
@@ -1008,20 +1022,20 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                 continue
 
             sc_m = scales_map.get(cid, 1.0)
+            look_x_val = 0.0
+            if cid != focus_id and focus_id in slots:
+                fx_o, _, _, _ = slots[focus_id]
+                bx_o = slots.get(cid, (0.0, 0.0, 0.0, 0.0))[0]
+                look_x_val = 0.013 if fx_o > bx_o + 0.1 else (-0.013 if fx_o < bx_o - 0.1 else 0.0)
+
             if cid == "gw":
                 exprs = s.get("gw_expr", ["neutral", "neutral"])
                 e0 = exprs[0] if len(exprs) > 0 else "neutral"
                 e1 = exprs[1] if len(exprs) > 1 else e0
 
-                set_face_expression(rig, f0, e0)
-                if e0 in ("neutral", "smirk", "happy_grin") and (f_mid - f0) > max(8, int(round(22 * fps_scale))):
-                    set_face_expression(rig, f0 + max(4, int(round(16 * fps_scale))), "talking_open")
-                    set_face_expression(rig, f0 + max(6, int(round(24 * fps_scale))), e0)
-                if f1 - f0 > max(16, int(round(42 * fps_scale))):
-                    set_face_expression(rig, f_mid - max(3, int(round(8 * fps_scale))), "blink_closed")
-                    set_face_expression(rig, f_mid - max(1, int(round(4 * fps_scale))), e1)
-                else:
-                    set_face_expression(rig, f_mid, e1)
+                _animate_speech_and_blinks(
+                    rig, s, f0, f1, fps_val, e0, e1, look_x=look_x_val, is_speaker=(focus_id == "gw" or mood != "freeze")
+                )
 
                 if gw_act in ("lean_in", "point_prop", "grab_plug", "pull_plug", "yank") and (set_name, "wall_socket_cord") in desired_props:
                     # Position Greyish-wolf to the left-front of the outlet facing 3/4 toward the plug; keep arms aligned at plug height (z=1.05) so face & goggles stay 100% visible!
@@ -1030,17 +1044,17 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                     g1 = (ws_p[0] - 1.06, ws_p[1] - 0.72, oz)
                     ang_plug = math.radians(116)
                     if gw_act in ("lean_in", "point_prop"):
-                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.22, arm_r_x=0.72, torso_x=0.14, head_x=0.06, scale_mult=sc_m)
-                        _set_pose(rig, f_mid, loc=g0, rot_z=ang_plug, arm_l_x=0.25, arm_r_x=0.88, torso_x=0.20, head_x=0.08, scale_mult=sc_m)
-                        _set_pose(rig, f1 - 1, loc=g0, rot_z=ang_plug, arm_l_x=0.22, arm_r_x=0.82, torso_x=0.16, scale_mult=sc_m)
+                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.22, arm_r_x=0.72, torso_x=0.14, head_x=0.06, scale_mult=sc_m, squash_z=0.96)
+                        _set_pose(rig, f_mid, loc=g0, rot_z=ang_plug, arm_l_x=0.25, arm_r_x=0.88, torso_x=0.20, head_x=0.08, scale_mult=sc_m, squash_z=1.03)
+                        _set_pose(rig, f1 - 1, loc=g0, rot_z=ang_plug, arm_l_x=0.22, arm_r_x=0.82, torso_x=0.16, scale_mult=sc_m, squash_z=1.0)
                     elif gw_act == "grab_plug":
-                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.82, arm_r_x=0.82, torso_x=0.16, head_x=0.08, scale_mult=sc_m)
-                        _set_pose(rig, f_mid, loc=g0, rot_z=ang_plug, arm_l_x=0.92, arm_r_x=0.92, torso_x=0.22, head_x=0.10, scale_mult=sc_m)
-                        _set_pose(rig, f1 - 1, loc=g0, rot_z=ang_plug, arm_l_x=0.88, arm_r_x=0.88, torso_x=0.18, scale_mult=sc_m)
+                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.82, arm_r_x=0.82, torso_x=0.16, head_x=0.08, scale_mult=sc_m, squash_z=0.95)
+                        _set_pose(rig, f_mid, loc=g0, rot_z=ang_plug, arm_l_x=0.92, arm_r_x=0.92, torso_x=0.22, head_x=0.10, scale_mult=sc_m, squash_z=0.94)
+                        _set_pose(rig, f1 - 1, loc=g0, rot_z=ang_plug, arm_l_x=0.88, arm_r_x=0.88, torso_x=0.18, scale_mult=sc_m, squash_z=1.0)
                     else:  # pull_plug / yank -> rock backwards pulling plug & cord out of the wall at waist/plug height!
-                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.90, arm_r_x=0.90, torso_x=0.18, scale_mult=sc_m)
-                        _set_pose(rig, f_mid, loc=g1, rot_z=ang_plug - 0.14, arm_l_x=0.80, arm_r_x=0.80, torso_x=-0.22, head_x=-0.10, jump_z=0.07, scale_mult=sc_m)
-                        _set_pose(rig, f1 - 1, loc=g1, rot_z=ang_plug - 0.20, arm_l_x=0.68, arm_r_x=0.68, torso_x=-0.26, head_x=-0.12, scale_mult=sc_m)
+                        _set_pose(rig, f0, loc=g0, rot_z=ang_plug, arm_l_x=0.90, arm_r_x=0.90, torso_x=0.18, scale_mult=sc_m, squash_z=0.92)
+                        _set_pose(rig, f_mid, loc=g1, rot_z=ang_plug - 0.14, arm_l_x=0.80, arm_r_x=0.80, torso_x=-0.22, head_x=-0.10, jump_z=0.07, scale_mult=sc_m, squash_z=1.08)
+                        _set_pose(rig, f1 - 1, loc=g1, rot_z=ang_plug - 0.20, arm_l_x=0.68, arm_r_x=0.68, torso_x=-0.26, head_x=-0.12, scale_mult=sc_m, squash_z=1.0)
                 elif gw_act in ("walk_in", "sprint_forward", "run_away"):
                     dir_y = 2.4 if gw_act == "sprint_forward" else 1.3
                     steps = 5
@@ -1106,7 +1120,9 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                 elif focus_id == cid:
                     npc_expr = "talking_open"
 
-                set_face_expression(rig, f0, npc_expr)
+                _animate_speech_and_blinks(
+                    rig, s, f0, f1, fps_val, npc_expr, npc_expr, look_x=look_x_val, is_speaker=(focus_id == cid)
+                )
                 is_focused = (focus_id == cid)
                 if gw_act == "freeze_pose" and is_focused:
                     _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_l_x=1.2, arm_r_x=0.6, head_z=0.12, scale_mult=sc_m)
@@ -1125,22 +1141,6 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                         _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=left_lift + 0.10, arm_r_x=arm_lift + 0.25, head_z=-0.10 if is_focused else 0.08, scale_mult=sc_m)
                         _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=0.35 if is_focused else 0.05, arm_r_x=0.55 if is_focused else 0.15, head_z=0.0, scale_mult=sc_m)
 
-        # Toggle badges
-        desired_keys: set[tuple[str, str, str]] = set()
-        if s.get("num_gw"):
-            desired_keys.add(("gw", str(s["num_gw"]), s.get("num_color", "cyan")))
-        for cid, val in (s.get("num_other") or {}).items():
-            if cid in rigs:
-                desired_keys.add((cid, str(val), "gold"))
-
-        for k in active_badge_keys - desired_keys:
-            if k in badges:
-                _set_vis(badges[k], f0, False)
-        for k in desired_keys - active_badge_keys:
-            if k in badges:
-                _set_vis(badges[k], f0, True)
-        active_badge_keys = desired_keys
-
         # Climax sparks
         if s.get("sfx") == "spark" and set_name == "town_square":
             for si, sp in enumerate(sparks):
@@ -1156,6 +1156,22 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
         cam_blockers = _detect_camera_blockers(
             rigs, action_props, set_name, desired_props, set(hidden_actors), focus_id, l0, l1, lk0, lk1
         )
+        floating_texts = [o.name for o in bpy.data.objects if o.type == "FONT" or o.name.startswith(("Badge_", "signboard_"))]
+        decal_faces = [o.name for o in bpy.data.objects if "FaceDecal" in o.name]
+        untextured_mats = []
+        for mat in bpy.data.materials:
+            if not mat.use_nodes or not mat.node_tree:
+                continue
+            nodes = mat.node_tree.nodes
+            has_tex_node = any(
+                n.type in ("TEX_IMAGE", "TEX_NOISE", "TEX_VORONOI", "TEX_BRICK", "TEX_WAVE", "TEX_CHECKER", "TEX_MUSGRAVE")
+                for n in nodes
+            )
+            bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+            is_emissive = bool(bsdf and bsdf.inputs.get("Emission Strength") and bsdf.inputs["Emission Strength"].default_value > 0.05)
+            if mat.users > 0 and not has_tex_node and not is_emissive:
+                untextured_mats.append(mat.name)
+
         props_manifest[sid] = {
             "set": set_name,
             "camera_move": cam_preset,
@@ -1167,6 +1183,10 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
             "rig_evaluated": _rig_is_evaluated(focus_rig),
             "rig_pose_moving": _rig_has_motion_in_shot(focus_rig, f0, f1),
             "camera_blockers": cam_blockers,
+            "face_rig_3d": bool(focus_rig.get("face_rig")),
+            "floating_text_objects": floating_texts,
+            "decal_face_objects": decal_faces,
+            "untextured_flat_materials": untextured_mats,
             "learned_visual_rules": sorted(visual_rules.keys()),
         }
 
@@ -1302,7 +1322,7 @@ def shot_signature(shot: dict) -> str:
     keys = (
         "id", "set", "environment_type", "mood", "cam", "camera_move", "sfx", "gw_expr",
         "gw_action", "focus", "custom_props", "exact_character_action", "scale_override",
-        "num_gw", "num_color", "num_other", "frame_start", "frame_end",
+        "frame_start", "frame_end",
     )
     payload = {k: shot.get(k) for k in keys}
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]

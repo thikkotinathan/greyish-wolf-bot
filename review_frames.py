@@ -28,11 +28,11 @@ ALIGNMENT_RULES: list[tuple[str, tuple[str, ...]]] = [
     (r"\b(?:chalkboard|eat your toast|pop quiz)\b", ("chalkboard_toast", "chalkboard_quiz")),
     (r"\b(?:button|switch)\b", ("red_button", "spaceship_console")),
     (r"\b(?:lever|dial)\b", ("lever",)),
-    (r"\b(?:door|doors|airlock|hatch)\b", ("door",)),
+    (r"\b(?:door|doors|airlock|hatch|trapdoor|mirror)\b", ("door",)),
     (r"\b(?:mic|microphone|beam|beams)\b", ("golden_mic", "beam_stream")),
-    (r"\b(?:toast|plate|pie|pizza|breakfast)\b", ("food_plate",)),
+    (r"\b(?:toast|plate|pie|pizza|breakfast|supper)\b", ("food_plate",)),
     (r"\b(?:phone|trivia|riddles)\b", ("phone",)),
-    (r"\b(?:alarm clock)\b", ("alarm_clock",)),
+    (r"\b(?:alarm clock|clock)\b", ("alarm_clock",)),
     (r"\b(?:laser|blaster)\b", ("laser_blaster",)),
     (r"\b(?:ruler|shrink|inch)\b", ("giant_ruler",)),
 ]
@@ -168,6 +168,17 @@ def check_script_visual_alignment(
     if m_entry.get("camera_blockers"):
         gaps.append(f"camera_blocking_geometry:{','.join(m_entry['camera_blockers'])}")
 
+    # 2b. Zero floating 3D text, require 3D articulated faces (no curved UV decals), require PBR procedural/image textures
+    float_objs = list(m_entry.get("floating_text_objects") or [])
+    if float_objs or sh.get("num_gw") or sh.get("num_other") or any(str(p).startswith("signboard_") for p in (sh.get("custom_props") or [])):
+        gaps.append(f"floating_3d_text:{','.join(float_objs) if float_objs else 'badge_or_signboard'}")
+    decal_objs = list(m_entry.get("decal_face_objects") or [])
+    if decal_objs or (m_entry and m_entry.get("face_rig_3d") is False):
+        gaps.append(f"legacy_or_missing_3d_face_rig:{','.join(decal_objs) if decal_objs else 'no_face_rig_3d'}")
+    untextured = list(m_entry.get("untextured_flat_materials") or [])
+    if untextured:
+        gaps.append(f"flat_untextured_materials:{','.join(untextured[:4])}")
+
     # 3. Check Frame 0 hook rule from LEARNED_LESSONS.md
     if vr.get("always_dutch_hook_frame0") and sid == "01":
         if (sh.get("camera_move") or sh.get("cam")) != "dutch_hook":
@@ -241,6 +252,28 @@ def verify_video_and_timeline_sync(
         errors.append(f"timeline_fps_mismatch:{tl_fps}!=expected:{target_fps}")
     if len(timeline.get("shots") or []) == 0:
         errors.append("missing_timeline_shots")
+    else:
+        from story_generator import validate_story_coherence
+
+        coherence_src = dict(timeline)
+        ep_p = WORK_DIR / "episode_script.json"
+        if not coherence_src.get("title") and ep_p.exists():
+            try:
+                ep_j = json.loads(ep_p.read_text(encoding="utf-8"))
+                if ep_j.get("episode_number") == timeline.get("episode_number"):
+                    coherence_src["title"] = ep_j.get("title", "")
+            except Exception:
+                pass
+        for iss in validate_story_coherence(coherence_src):
+            errors.append(f"story_incoherent:{iss}")
+
+    gag_cfg_tl = timeline.get("end_gag") or {}
+    total_expected_tl = float(timeline.get("total_duration") or 0.0) + (
+        float(gag_cfg_tl.get("duration_sec") or 0.0) if gag_cfg_tl.get("enabled") else 0.0
+    )
+    if len(timeline.get("shots") or []) >= 12 and total_expected_tl > 0.0:
+        if total_expected_tl < 33.0 or total_expected_tl > 52.0:
+            errors.append(f"duration_out_of_35_50s_target:{total_expected_tl:.2f}s")
 
     if video_path and video_path.exists() and ffmpeg_bin:
         probe = subprocess.run(

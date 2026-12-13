@@ -31,18 +31,20 @@ DEFAULT_VISUAL_RULES = {
     "require_prop_unplug_motion": True,
     "min_unplug_motion_delta": 1.20,
     "prevent_arm_board_clip": True,
-    "billboard_badges_to_cam": True,
     "unobstructed_3qtr_plug_pull": True,
     "avoid_camera_obstruction": True,
     "shorts_safe_zone_margins": True,
+    "forbid_floating_3d_text": True,
+    "require_3d_face_rig": True,
+    "require_world_pbr_textures": True,
 }
 
 DEFAULT_PACING_TARGETS = {
-    "min_shots": 32,
-    "max_sec_per_cut": 2.5,
-    "target_words_min": 245,
-    "target_words_max": 360,
-    "max_hook_words": 14,
+    "min_shots": 16,
+    "max_sec_per_cut": 2.6,
+    "target_words_min": 95,
+    "target_words_max": 155,
+    "max_hook_words": 15,
 }
 
 
@@ -286,28 +288,28 @@ def critique_episode(
     low_views = (age_hours >= 6.0 and views < max(500.0, avg_views * 0.65)) or (views < 100 and age_hours >= 3.0)
     low_eng = views >= 25 and eng < 3.0
     low_ret = ret is not None and float(ret) < 65.0
-    needs_postmortem = bool(low_views or low_eng or low_ret or prior_qa_warnings or shots_count < 28 or hook_words > 15)
+    needs_postmortem = bool(low_views or low_eng or low_ret or prior_qa_warnings or shots_count < 15 or hook_words > 15)
 
     findings: list[str] = []
     strengths: list[str] = []
     directives: list[str] = []
 
-    if shots_count and shots_count < 28:
-        avg_cut = round((word_count / 3.2) / max(1, shots_count), 2) if word_count else 3.0
-        findings.append(f"Slow shot pacing ({shots_count} shots, est ~{avg_cut}s/cut vs Gneef target 1.5-2.5s / >=32 shots).")
-        directives.append("Keep >=32 distinct camera cuts under 2.5s per shot.")
-    elif shots_count >= 32:
-        strengths.append(f"Strong Gneef-grade cut pacing ({shots_count} shots).")
+    if shots_count and shots_count < 15:
+        avg_cut = round((word_count / 3.0) / max(1, shots_count), 2) if word_count else 3.0
+        findings.append(f"Slow shot pacing ({shots_count} shots, est ~{avg_cut}s/cut vs 35-50s Gneef target <=2.6s/cut / >=16 shots).")
+        directives.append("Keep >=16 distinct camera cuts under 2.6s per shot across a 35-50s standalone arc.")
+    elif shots_count >= 16:
+        strengths.append(f"Crisp Gneef-grade cut pacing ({shots_count} shots).")
 
     if hook_words > 15:
-        findings.append(f"First-2-second hook too wordy ({hook_words} words); tighten opener under 14 words with Frame 0 dutch_hook.")
-        directives.append("Enforce <=14-word rule+stakes hook on Frame 0 dutch_hook.")
+        findings.append(f"First-3-second hook too wordy ({hook_words} words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook.")
+        directives.append("Open Shot 01 with 'In this town, ...' rule hook (<=15 words) on Frame 0 dutch_hook.")
     elif hook_words > 0:
-        strengths.append(f"Punchy hook length ({hook_words} words).")
+        strengths.append(f"Punchy 'In this town' hook ({hook_words} words).")
 
     if prior_qa_warnings:
         findings.append(f"Logged QA alignment warnings: {', '.join(prior_qa_warnings)}.")
-        directives.append("Ensure 100% 1:1 prop visibility, unobstructed 3/4 blocking, and measurable non-freeze motion delta.")
+        directives.append("Enforce zero floating 3D text, 3D articulated faces, PBR textured sets, 1:1 prop visibility, and measurable motion delta.")
 
     if low_views:
         findings.append(f"Low early reach ({views} views after {age_hours:.1f}h); strengthen Frame 0 visual rule prop & cliffhanger twist.")
@@ -352,18 +354,18 @@ def build_learned_rules(diagnostics: list[dict[str, Any]], history_eps: list[dic
     sorted_by_views = sorted(diagnostics, key=lambda d: int((d.get("metrics") or {}).get("view_count", 0) or 0), reverse=True)
     preferred_envs = [d["environment_type"] for d in sorted_by_views if int((d.get("metrics") or {}).get("view_count", 0) or 0) >= 500 and d.get("environment_type")]
     if not preferred_envs:
-        preferred_envs = ["spaceship_bridge", "shrink_school", "underwater_lab", "billionaire_bunker", "gravity_city", "town_square"]
+        preferred_envs = ["town_square", "school_hallway", "kitchen", "haunted_park", "shrink_school", "gravity_city"]
     avoid_envs = [d["environment_type"] for d in diagnostics if d.get("performance_tier") == "needs_improvement" and d.get("environment_type") and d["environment_type"] not in preferred_envs]
 
     winning_tropes = [
-        "Open Frame 0 immediately with tilted dutch_hook + visual rule counter/signboard under 14 words.",
-        "Keep 35+ snappy shots averaging 1.5-2.5s per cut with whip_pan / crash_zoom / prop_insert variety.",
+        "Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 3s.",
+        "Keep 16-22 snappy shots averaging 1.8-2.5s per cut across a tight 35-50s standalone cause-and-effect arc.",
         "Include literal 1:1 animated physical props (unplugging cords, holding chalkboards, pulling switches) matching narration lines.",
     ]
     avoid_tropes = [
-        "Never open with slow greetings or static standing dialogue above 2.5 seconds.",
-        "Never leave narration action nouns without matching animated 3D primitive props on screen.",
-        "Never place camera rays behind characters, furniture, or props obscuring Greyish-wolf or text.",
+        "Never include floating 3D numbers, mid-air timers, or text labels inside the 3D scene.",
+        "Never write multi-part episodes ('Part 2', 'Ep #N') or inject unrelated sci-fi/sector filler.",
+        "Never leave narration action nouns without matching animated 3D primitive props or flat untextured surfaces.",
     ]
     for d in diagnostics:
         for dir_item in d.get("directives", []):
@@ -406,8 +408,8 @@ def render_learned_lessons_md(rules: dict[str, Any], diagnostics: list[dict[str,
         "## Enforced Rules for Story, Blender & QA",
         f"- **Preferred Environments:** {', '.join(rules['preferred_environments'])}",
         f"- **Hook Rule:** Frame 0 `dutch_hook` with `<= {rules['hook_directives']['max_hook_words']}` spoken words stating universe rule + stakes under 2 seconds.",
-        f"- **Cut Pacing:** >= `{rules['pacing_targets']['min_shots']}` shots (`<= {rules['pacing_targets']['max_sec_per_cut']}s` avg cut), `{rules['pacing_targets']['target_words_min']}–{rules['pacing_targets']['target_words_max']}` spoken words.",
-        f"- **Blender Visual Enforcement:** `min_motion_delta_non_freeze={rules['visual_enforcements']['min_motion_delta_non_freeze']}`, camera-facing badges, arm-clear chalkboard grip, 3/4 unobstructed plug-pull blocking, and Shorts safe-zone margins.",
+        f"- **Cut Pacing:** >= `{rules['pacing_targets']['min_shots']}` shots (`<= {rules['pacing_targets']['max_sec_per_cut']}s` avg cut), `{rules['pacing_targets']['target_words_min']}–{rules['pacing_targets']['target_words_max']}` spoken words (35–50s standalone runtime).",
+        f"- **Blender Visual Enforcement:** `min_motion_delta_non_freeze={rules['visual_enforcements']['min_motion_delta_non_freeze']}`, articulated 3D faces (zero curved decals), zero floating 3D text, full procedural PBR world textures, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.",
         "",
         "## Episode Post-Mortem Log",
     ]

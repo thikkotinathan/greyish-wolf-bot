@@ -67,18 +67,31 @@ def _bezier_cord(
     return obj
 
 
-def _board_text(name: str, text_str: str, loc, size: float, mat: bpy.types.Material, parent, rot=(math.radians(90), 0.0, 0.0)):
-    bpy.ops.object.text_add(location=loc, rotation=rot)
-    obj = bpy.context.active_object
-    obj.name = name
-    obj.data.body = text_str
-    obj.data.size = size
-    obj.data.extrude = 0.015
-    obj.data.align_x = "CENTER"
-    obj.data.align_y = "CENTER"
-    obj.data.materials.append(mat)
-    obj.parent = parent
-    return obj
+def _chalkboard_mat(mat_name: str, label: str, tag: str) -> bpy.types.Material:
+    """Render clean high-contrast chalkboard lettering into a PNG texture (zero floating 3D FONT objects)."""
+    tex_p = ASSETS_DIR / "textures" / f"chalkboard_{tag}.png"
+    if not tex_p.exists():
+        from PIL import Image, ImageDraw, ImageFont
+
+        img = Image.new("RGBA", (640, 384), (34, 52, 42, 255))
+        d = ImageDraw.Draw(img)
+        # Subtle chalk dust smudges & wooden border accent
+        for cx in range(40, 620, 90):
+            d.line([(cx, 32), (cx + 28, 352)], fill=(42, 62, 50, 255), width=18)
+        d.rectangle([10, 10, 630, 374], outline=(205, 215, 208, 120), width=4)
+        font = None
+        for fp in (ASSETS_DIR / "fonts" / "Montserrat-Black.ttf", Path("C:/Windows/Fonts/ariblk.ttf"), Path("C:/Windows/Fonts/arialbd.ttf")):
+            if fp.exists():
+                font = ImageFont.truetype(str(fp), 64)
+                break
+        if font is None:
+            font = ImageFont.load_default()
+        bbox = d.textbbox((0, 0), label, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        d.text(((640 - tw) // 2, (384 - th) // 2 - 12), label, font=font, fill=(246, 248, 244, 255))
+        d.line([(90, 268), (550, 268)], fill=(245, 215, 110, 255), width=8)
+        img.save(tex_p)
+    return make_tex_mat(mat_name, tex_p, rough=0.88)
 
 
 # ---------------------------------------------------------------------------
@@ -118,22 +131,19 @@ CUSTOM_SPECIES = {
 
 
 def build_custom_character(name: str, preset: str = "alien", overrides: dict | None = None) -> dict:
-    """Build either a human Roblox NPC or procedural non-human cast member (alien, robot, ghost, monster)."""
-    import json
-
+    """Build either a human Roblox NPC or procedural non-human cast member with 3D facial rig."""
     if preset not in CUSTOM_SPECIES:
         return build_human_npc(name, preset, overrides)
 
     spec = CUSTOM_SPECIES[preset]
-    face_meta = json.loads((FACES_DIR / "face_atlas.json").read_text(encoding="utf-8"))
     scale = float((overrides or {}).get("scale", spec["scale"]))
     root, pelvis, torso, head, arm_l, arm_r, leg_l, leg_r = _assemble_rig_skeleton(name, scale)
 
-    m_skin = make_pbr_mat(f"{name}_Skin", spec["skin"], rough=0.80, specular=0.14)
-    m_suit = make_pbr_mat(f"{name}_Suit", spec["suit"], rough=0.80, specular=0.14)
-    m_trim = make_pbr_mat(f"{name}_Trim", spec["trim"], rough=0.72, specular=0.18)
+    m_skin = make_pbr_mat(f"{name}_Skin", spec["skin"], rough=0.78, specular=0.14, surface="skin")
+    m_suit = make_pbr_mat(f"{name}_Suit", spec["suit"], rough=0.80, specular=0.14, surface="fabric")
+    m_trim = make_pbr_mat(f"{name}_Trim", spec["trim"], rough=0.58, metallic=0.22, specular=0.20, surface="metal")
     m_glow = make_pbr_mat(f"{name}_Glow", spec["eye_glow"], rough=0.35, emit_strength=1.45, specular=0.15)
-    m_dark = make_pbr_mat(f"{name}_Dark", (0.08, 0.09, 0.12, 1.0), rough=0.82, specular=0.12)
+    m_dark = make_pbr_mat(f"{name}_Dark", (0.08, 0.09, 0.12, 1.0), rough=0.82, specular=0.12, surface="fabric")
 
     create_uv_box(f"{name}_TorsoMesh", (0.86, 0.46, 0.88), (0, 0, 0.44), m_suit, torso, bevel=0.04)
     for side, arm_parent in [("L", arm_l), ("R", arm_r)]:
@@ -142,7 +152,7 @@ def build_custom_character(name: str, preset: str = "alien", overrides: dict | N
     create_uv_box(f"{name}_LegLMesh", (0.39, 0.41, 0.88), (0, 0, -0.44), m_suit, leg_l, bevel=0.035)
     create_uv_box(f"{name}_LegRMesh", (0.39, 0.41, 0.88), (0, 0, -0.44), m_suit, leg_r, bevel=0.035)
 
-    _, face_mapping = create_roblox_cylindrical_head(name, spec["skin"], head, face_meta)
+    _, face_rig = create_roblox_cylindrical_head(name, spec["skin"], head)
 
     if preset == "alien":
         # Twin glowing antennae + chest badge + space collar
@@ -181,8 +191,7 @@ def build_custom_character(name: str, preset: str = "alien", overrides: dict | N
         "arm_r": arm_r,
         "leg_l": leg_l,
         "leg_r": leg_r,
-        "face_mapping": face_mapping,
-        "face_atlas_meta": face_meta,
+        "face_rig": face_rig,
         "prop": None,
         "base_scale": scale,
     }
@@ -319,10 +328,11 @@ def build_action_prop_rig(
         rig["anim_part"] = root
 
     elif prop_type in ("chalkboard_toast", "chalkboard_quiz"):
-        label = "EAT YOUR TOAST" if "toast" in prop_type else "POP QUIZ!"
+        tag = "toast" if "toast" in prop_type else "quiz"
+        label = "EAT YOUR TOAST" if tag == "toast" else "POP QUIZ!"
+        m_slate_tex = _chalkboard_mat(f"PropSlateTex_{tag}", label, tag)
         _box(f"{name}_Frame", (0, 0, 0), (1.42, 0.08, 0.92), m_wood, root, bevel=0.025)
-        _box(f"{name}_Slate", (0, -0.02, 0), (1.26, 0.05, 0.76), m_slate, root, bevel=0.0)
-        _board_text(f"{name}_Txt", label, (0, -0.06, 0.0), 0.145, m_white, root)
+        _box(f"{name}_Slate", (0, -0.025, 0), (1.26, 0.05, 0.76), m_slate_tex, root, bevel=0.0)
         rig["anim_part"] = root
 
     elif prop_type == "alarm_clock":
@@ -341,7 +351,6 @@ def build_action_prop_rig(
         rig["anim_part"] = root
 
     elif prop_type == "beam_stream":
-        # Glowing word-stealing stream orbs curved from town square crowd into the Mayor's mic
         orbs = []
         _bezier_cord(
             f"{name}_StreamArc",
@@ -354,22 +363,6 @@ def build_action_prop_rig(
             o = add_primitive_part(f"{name}_WordOrb_{oi}", "sphere", (0, -oi * 0.8, 1.8), (0.22, 0.22, 0.22), (0, 0, 0), m_gold, root)
             orbs.append(o)
         rig["fx_parts"] = orbs
-        rig["anim_part"] = root
-
-    elif prop_type.startswith("signboard_"):
-        tag = prop_type.split("_", 1)[1].upper()
-        if tag.startswith("SEC"):
-            txt_label = f"{tag[3:]} SEC!"
-            txt_mat = m_gold
-        elif tag == "SAFE":
-            txt_label = "SAFE!"
-            txt_mat = m_green
-        else:
-            txt_label = f"{tag} WORDS"
-            txt_mat = m_cyan if tag != "0" else m_red
-        _box(f"{name}_Post", (0, 0.04, 1.05), (0.14, 0.14, 2.1), m_metal, root, bevel=0.02)
-        _box(f"{name}_Board", (0, 0.0, 2.15), (1.35, 0.12, 0.72), m_dark, root, bevel=0.03)
-        _board_text(f"{name}_SignText", txt_label, (0, -0.08, 2.15), 0.19, txt_mat, root)
         rig["anim_part"] = root
 
     elif prop_type == "lock_jaw_chip":
