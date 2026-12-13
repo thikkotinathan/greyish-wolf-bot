@@ -8,6 +8,7 @@ import argparse
 import base64
 import datetime as dt
 import json
+import math
 import os
 import sys
 import threading
@@ -34,7 +35,8 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googlea
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 PUBLISH_SLOTS_IST = [(0, 0), (4, 0), (8, 0), (12, 0), (16, 0), (20, 0)]
 MIN_LEAD_MINUTES = 15
-MAX_PRESCHEDULE_HOURS = 24
+PRESCHEDULE_HORIZON_HOURS = 200
+MAX_PRESCHEDULE_HOURS = PRESCHEDULE_HORIZON_HOURS
 QUOTA_COOLDOWN_MINUTES = 60
 _HISTORY_LOCK = threading.Lock()
 
@@ -80,14 +82,15 @@ def compute_publish_at_ist(
 def iter_upcoming_slots_ist(
     now_ist: dt.datetime | None = None,
     min_lead_minutes: int = MIN_LEAD_MINUTES,
-    horizon_hours: int = MAX_PRESCHEDULE_HOURS,
+    horizon_hours: int = PRESCHEDULE_HORIZON_HOURS,
 ) -> list[str]:
     """Return ordered 4h IST slot ISO timestamps from min_lead_minutes up to horizon_hours ahead."""
     now = now_ist.astimezone(IST) if now_ist else dt.datetime.now(IST)
     cutoff = now + dt.timedelta(minutes=min_lead_minutes)
     horizon_end = now + dt.timedelta(hours=horizon_hours)
+    max_days = max(3, int(math.ceil(horizon_hours / 24.0)) + 2)
     out: list[str] = []
-    for day_offset in (0, 1, 2):
+    for day_offset in range(0, max_days):
         d = now.date() + dt.timedelta(days=day_offset)
         for hour, minute in PUBLISH_SLOTS_IST:
             cand = dt.datetime.combine(d, dt.time(hour, minute, 0), tzinfo=IST)
@@ -192,7 +195,7 @@ def record_slot_event(
         if not replaced:
             events.append(entry)
         events.sort(key=lambda e: str(e.get("slot_ist", "")))
-        hist["slot_events"] = events[-60:]
+        hist["slot_events"] = events[-150:]
         _save_history_dict(hist)
 
 
@@ -383,8 +386,8 @@ def fetch_live_youtube_uploads() -> tuple[list[dict[str, Any]], str | None]:
         uploads_pl = items[0].get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
         if not uploads_pl:
             return [], "no_uploads_playlist"
-        pl_resp = youtube.playlistItems().list(part="contentDetails", playlistId=uploads_pl, maxResults=25).execute()
-        vids = [it["contentDetails"]["videoId"] for it in pl_resp.get("items", []) if it.get("contentDetails", {}).get("videoId")]
+        pl_resp = youtube.playlistItems().list(part="contentDetails", playlistId=uploads_pl, maxResults=50).execute()
+        vids = [it["contentDetails"]["videoId"] for it in pl_resp.get("items", []) if it.get("contentDetails", {}).get("videoId")][:50]
         if not vids:
             return [], None
         v_resp = youtube.videos().list(part="status,snippet", id=",".join(vids)).execute()
@@ -459,7 +462,7 @@ def is_slot_already_covered(
 def find_next_open_slot_ist(
     now_ist: dt.datetime | None = None,
     min_lead_minutes: int = MIN_LEAD_MINUTES,
-    horizon_hours: int = MAX_PRESCHEDULE_HOURS,
+    horizon_hours: int = PRESCHEDULE_HORIZON_HOURS,
     check_youtube_api: bool = True,
     window_minutes: int = 90,
 ) -> tuple[str | None, list[dict[str, str]], str | None]:
@@ -489,8 +492,12 @@ def find_next_open_slot_ist(
     return None, covered_list, quota_err
 
 
-def sync_slot_ledger(now_ist: dt.datetime | None = None, check_youtube_api: bool = True) -> list[dict[str, Any]]:
-    """Audit recent 24h + next 24h 4h IST slots against history.json & live YouTube, logging missed past slots."""
+def sync_slot_ledger(
+    now_ist: dt.datetime | None = None,
+    check_youtube_api: bool = True,
+    horizon_hours: int = PRESCHEDULE_HORIZON_HOURS,
+) -> list[dict[str, Any]]:
+    """Audit recent 24h + upcoming 200h 4h IST slots against history.json & live YouTube, logging missed past slots."""
     now = now_ist.astimezone(IST) if now_ist else dt.datetime.now(IST)
     live_videos: list[dict[str, Any]] | None = None
     if check_youtube_api:
@@ -500,7 +507,7 @@ def sync_slot_ledger(now_ist: dt.datetime | None = None, check_youtube_api: bool
 
     hist = _load_history_dict()
     event_map = {e.get("slot_ist"): e for e in (hist.get("slot_events") or []) if e.get("slot_ist")}
-    all_slots = iter_recent_slots_ist(now, lookback_hours=24) + iter_upcoming_slots_ist(now, horizon_hours=24)
+    all_slots = iter_recent_slots_ist(now, lookback_hours=24) + iter_upcoming_slots_ist(now, horizon_hours=horizon_hours)
 
     ledger: list[dict[str, Any]] = []
     for slot_iso in dict.fromkeys(all_slots):
@@ -511,22 +518,23 @@ def sync_slot_ledger(now_ist: dt.datetime | None = None, check_youtube_api: bool
             live_videos=live_videos,
         )
         ev = event_map.get(slot_iso)
+        is_upcoming = slot_dt >= now + dt.timedelta(minutes=MIN_LEAD_MINUTES)
         if covered:
             if not ev or ev.get("status") != "filled":
                 record_slot_event(slot_iso, "filled", source="youtube_live_audit", error_reason=None)
-            ledger.append({"slot_ist": slot_iso, "status": "filled", "detail": reason})
-        elif slot_dt < now + dt.timedelta(minutes=MIN_LEAD_MINUTES):
+            ledger.append({"slot_ist": slot_iso, "upcoming": is_upcoming, "status": "filled", "detail": reason})
+        elif not is_upcoming:
             if ev and ev.get("status") in ("quota_blocked", "attempted"):
-                ledger.append({"slot_ist": slot_iso, "status": ev["status"], "detail": ev.get("error_reason", "")})
+                ledger.append({"slot_ist": slot_iso, "upcoming": False, "status": ev["status"], "detail": ev.get("error_reason", "")})
             else:
                 reason_miss = "missed_window_offline_or_ci_timeout"
                 record_slot_event(slot_iso, "skipped_missed", source="slot_audit", error_reason=reason_miss)
-                ledger.append({"slot_ist": slot_iso, "status": "skipped_missed", "detail": reason_miss})
+                ledger.append({"slot_ist": slot_iso, "upcoming": False, "status": "skipped_missed", "detail": reason_miss})
         else:
             if ev and ev.get("status") == "quota_blocked":
-                ledger.append({"slot_ist": slot_iso, "status": "quota_blocked", "detail": ev.get("error_reason", "")})
+                ledger.append({"slot_ist": slot_iso, "upcoming": True, "status": "quota_blocked", "detail": ev.get("error_reason", "")})
             else:
-                ledger.append({"slot_ist": slot_iso, "status": "open", "detail": "ready_to_schedule"})
+                ledger.append({"slot_ist": slot_iso, "upcoming": True, "status": "open", "detail": "ready_to_schedule"})
     return ledger
 
 
@@ -670,8 +678,11 @@ def main():
     if args.diagnostics:
         info = get_oauth_client_info()
         ledger = sync_slot_ledger(check_youtube_api=not args.dry_run)
-        next_open, _, qerr = find_next_open_slot_ist(check_youtube_api=not args.dry_run)
+        next_open, covered_upcoming, qerr = find_next_open_slot_ist(check_youtube_api=not args.dry_run)
+        upcoming_rows = [r for r in ledger if r.get("upcoming")]
+        filled_upcoming = [r for r in upcoming_rows if r.get("status") == "filled"]
         print(f"OAUTH_CLIENT: project_id={info.get('project_id')} client_id={info.get('client_id')}")
+        print(f"PRESCHEDULED_UPCOMING: {len(filled_upcoming)}/{len(upcoming_rows)} (covered={len(covered_upcoming)})")
         print(f"NEXT_OPEN_SLOT: {next_open} quota_err={qerr}")
         for row in ledger:
             print(f"  SLOT {row['slot_ist']} -> {row['status']} ({row['detail']})")

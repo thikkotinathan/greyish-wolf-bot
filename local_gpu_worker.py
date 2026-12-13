@@ -28,10 +28,11 @@ QUEUE_UPLOADED_DIR = QUEUE_DIR / "uploaded"
 LOG_PATH = WORK_DIR / "gpu_worker.log"
 LOCK_PATH = WORK_DIR / "gpu_worker.lock"
 
-MAX_QUEUE_VIDEOS = 6
+MAX_READY_QUEUE = 25
+MAX_QUEUE_VIDEOS = MAX_READY_QUEUE
 MIN_FREE_DISK_GB = 2.0
 UPLOAD_POLL_SECONDS = 300        # Check upload schedule every 5 minutes
-PRESCHEDULE_HORIZON_HOURS = 24   # Pre-schedule any open 4h IST slots within the next 24h via YouTube publishAt
+PRESCHEDULE_HORIZON_HOURS = 200  # Pre-schedule any open 4h IST slots within the next 200h (~8 days / 50 slots) via YouTube publishAt
 GPU_WIDTH = 1080
 GPU_HEIGHT = 1920
 GPU_FPS = 60
@@ -360,17 +361,14 @@ def maybe_upload_due_from_queue(
     dry_run: bool = False,
     force_upload: bool = False,
     skip_upload: bool = False,
+    max_uploads_per_pass: int = MAX_READY_QUEUE,
 ) -> bool:
-    """Find next open 4h IST slot (within 24h horizon), upload oldest queued episode safely without dropping."""
+    """Pre-schedule queued episodes into open 4h IST slots within the 200h horizon, preserving queue on quota limit."""
     if skip_upload:
         return False
 
+    uploaded_any = False
     with _UPLOAD_LOCK:
-        ready = list_ready_queue()
-        if not ready:
-            _log("Uploader check: queue/ready is empty.")
-            return False
-
         from story_generator import commit_episode_to_history
         from youtube_uploader import (
             IST,
@@ -380,72 +378,85 @@ def maybe_upload_due_from_queue(
             upload_video,
         )
 
-        if not dry_run:
-            q_blocked, q_reason, q_mins = get_quota_cooldown_remaining()
-            if q_blocked:
-                _log(f"Uploader check: YouTube quota cooldown active ({q_reason}, {q_mins}m left); keeping {len(ready)} queued.")
-                return False
+        for _ in range(max(1, int(max_uploads_per_pass))):
+            if _STOP_REQUESTED:
+                break
+            ready = list_ready_queue()
+            if not ready:
+                if not uploaded_any:
+                    _log("Uploader check: queue/ready is empty.")
+                break
 
-        try:
-            target_slot, _, qerr = find_next_open_slot_ist(
-                horizon_hours=PRESCHEDULE_HORIZON_HOURS,
-                check_youtube_api=not dry_run,
-            )
-            if qerr and target_slot is None:
-                _log(f"Uploader check deferred ({qerr}); keeping {len(ready)} queued.")
-                return False
-            if not target_slot:
-                target_slot = compute_publish_at_ist()
-                _log(f"Uploader check: all 4h IST slots in next {PRESCHEDULE_HORIZON_HOURS}h already covered; keeping {len(ready)} queued.")
-                return False
+            if not dry_run:
+                q_blocked, q_reason, q_mins = get_quota_cooldown_remaining()
+                if q_blocked:
+                    _log(f"Uploader check: YouTube quota cooldown active ({q_reason}, {q_mins}m left); keeping {len(ready)} queued.")
+                    break
 
-            slot_dt = dt.datetime.fromisoformat(target_slot)
-            mins_until = (slot_dt - dt.datetime.now(IST)).total_seconds() / 60.0
-            mp4_p, meta_p, meta = ready[0]
-            _log(f"Next open slot {target_slot} (in {mins_until:.0f}m) -> uploading {mp4_p.name}...")
+            try:
+                target_slot, covered_slots, qerr = find_next_open_slot_ist(
+                    horizon_hours=PRESCHEDULE_HORIZON_HOURS,
+                    check_youtube_api=not dry_run,
+                )
+                if qerr and target_slot is None:
+                    _log(f"Uploader check deferred ({qerr}); keeping {len(ready)} queued.")
+                    break
+                if not target_slot:
+                    _log(
+                        f"Uploader check: all {len(covered_slots)} 4h IST slots in next {PRESCHEDULE_HORIZON_HOURS}h "
+                        f"already covered; keeping {len(ready)} queued."
+                    )
+                    break
 
-            res = upload_video(
-                mp4_p,
-                meta_p,
-                dry_run=dry_run,
-                public_now=False,
-                publish_at_override=target_slot,
-                skip_if_covered=True,
-            )
+                slot_dt = dt.datetime.fromisoformat(target_slot)
+                mins_until = (slot_dt - dt.datetime.now(IST)).total_seconds() / 60.0
+                mp4_p, meta_p, meta = ready[0]
+                _log(f"Next open slot {target_slot} (in {mins_until:.0f}m) -> uploading {mp4_p.name}...")
 
-            if res.get("quota_exceeded"):
-                _log(f"Upload deferred due to YouTube API quota/limit ({res.get('error_reason')}); keeping {mp4_p.name} safely in queue/ready.")
-                return False
-            if res.get("already_covered"):
-                _log(f"Upload skipped: slot {target_slot} already covered on YouTube ({res.get('covered_reason')}); keeping {mp4_p.name} queued.")
-                return False
-            if res.get("transient_error"):
-                _log(f"Transient upload error for {mp4_p.name} ({res.get('transient_error')}); keeping file safely in queue/ready.")
-                return False
-            if dry_run:
-                _log(f"Uploader DRY RUN OK for {mp4_p.name} -> {target_slot}")
-                return False
+                res = upload_video(
+                    mp4_p,
+                    meta_p,
+                    dry_run=dry_run,
+                    public_now=False,
+                    publish_at_override=target_slot,
+                    skip_if_covered=True,
+                )
 
-            vid_id = res.get("video_id")
-            if not vid_id:
-                _log(f"Upload returned no video_id for {mp4_p.name}; preserving queue item safely.")
-                return False
+                if res.get("quota_exceeded"):
+                    _log(f"Upload deferred due to YouTube API quota/limit ({res.get('error_reason')}); keeping {mp4_p.name} safely in queue/ready.")
+                    break
+                if res.get("already_covered"):
+                    _log(f"Upload skipped: slot {target_slot} already covered on YouTube ({res.get('covered_reason')}); keeping {mp4_p.name} queued.")
+                    break
+                if res.get("transient_error"):
+                    _log(f"Transient upload error for {mp4_p.name} ({res.get('transient_error')}); keeping file safely in queue/ready.")
+                    break
+                if dry_run:
+                    _log(f"Uploader DRY RUN OK for {mp4_p.name} -> {target_slot}")
+                    break
 
-            commit_episode_to_history(meta_p, youtube_video_id=vid_id, publish_at=target_slot)
-            QUEUE_UPLOADED_DIR.mkdir(parents=True, exist_ok=True)
-            meta["youtube_video_id"] = vid_id
-            meta["publish_at_ist"] = target_slot
-            archived_json = QUEUE_UPLOADED_DIR / meta_p.name
-            tmp_arch = archived_json.with_suffix(".tmp")
-            tmp_arch.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-            tmp_arch.replace(archived_json)
-            meta_p.unlink(missing_ok=True)
-            mp4_p.unlink(missing_ok=True)
-            _log(f"Uploaded & archived {mp4_p.name} (YouTube ID={vid_id}, publishAt={target_slot}); free disk={get_free_disk_gb():.2f} GB.")
-            return True
-        except Exception as exc:
-            _log(f"Uploader error (queue items preserved): {exc}")
-            return False
+                vid_id = res.get("video_id")
+                if not vid_id:
+                    _log(f"Upload returned no video_id for {mp4_p.name}; preserving queue item safely.")
+                    break
+
+                commit_episode_to_history(meta_p, youtube_video_id=vid_id, publish_at=target_slot)
+                QUEUE_UPLOADED_DIR.mkdir(parents=True, exist_ok=True)
+                meta["youtube_video_id"] = vid_id
+                meta["publish_at_ist"] = target_slot
+                archived_json = QUEUE_UPLOADED_DIR / meta_p.name
+                tmp_arch = archived_json.with_suffix(".tmp")
+                tmp_arch.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+                tmp_arch.replace(archived_json)
+                meta_p.unlink(missing_ok=True)
+                mp4_p.unlink(missing_ok=True)
+                uploaded_any = True
+                _log(f"Uploaded & archived {mp4_p.name} (YouTube ID={vid_id}, publishAt={target_slot}); free disk={get_free_disk_gb():.2f} GB.")
+            except Exception as exc:
+                _log(f"Uploader error (queue items preserved): {exc}")
+                break
+
+    return uploaded_any
 
 
 def _upload_poller_loop(dry_run: bool, force_upload: bool, skip_upload: bool):
