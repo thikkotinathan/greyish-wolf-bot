@@ -1,4 +1,4 @@
-"""Gneef-grade standalone 'In This Town...' story generator for Greyish-wolf (@dreamworldstales)."""
+"""Gneef-grade 6-act standalone 'In This Town...' story generator for Greyish-wolf (@dreamworldstales)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,11 @@ GAG_CLIP_1080P60 = "assets/gags/backrooms_crab_rave_clean.mp4"
 GAG_CLIP_720P30 = "assets/gags/backrooms_crab_rave_clean_720p30.mp4"
 GAG_CLIP_DURATION_SEC = 5.22
 
-# Dedicated surreal environments / themes where a Backrooms Crab Rave twist fits naturally
+TARGET_MIN_SHOTS = 26
+TARGET_MAX_SHOTS = 32
+TARGET_MIN_WORDS = 200
+TARGET_MAX_WORDS = 255
+
 SURREAL_GAG_ENVS = {
     "haunted_park",
     "gravity_city",
@@ -32,7 +36,7 @@ SURREAL_GAG_ENVS = {
     "billionaire_bunker",
 }
 FITTING_GAG_REGEX = re.compile(
-    r"\b(?:glitch|glitches|glitched|mirror|mirrors|basement|arcade|dream|dreams|dreaming|portal|trapdoor|hallucinat(?:e|ing|ion)|warp|dimension)\b",
+    r"\b(?:glitch|glitches|glitched|mirror|mirrors|basement|arcade|dream|dreams|dreaming|portal|trapdoor|hallucinat(?:e|ing|ion)|warp|dimension|backrooms)\b",
     re.IGNORECASE,
 )
 
@@ -110,9 +114,10 @@ def _beat(
     pause: float = 0.16,
     scale_override: dict[str, float] | None = None,
     actor_positions: dict[str, list[float]] | None = None,
+    act: int | None = None,
 ) -> dict[str, Any]:
-    """Build one crisp 3D visual beat (no floating mid-air badges)."""
-    del num_gw, num_color, num_other  # Kept in signature for compatibility; floating 3D badges are banned.
+    """Build one crisp 3D visual beat (no floating mid-air badges or text)."""
+    del num_gw, num_color, num_other
     cleaned_props = [p for p in (props or []) if not str(p).startswith("signboard_")]
     b: dict[str, Any] = {
         "environment_type": env,
@@ -135,6 +140,8 @@ def _beat(
         },
         "text": text,
     }
+    if act is not None:
+        b["act"] = int(act)
     if scale_override:
         b["scale_override"] = scale_override
     if actor_positions:
@@ -144,578 +151,827 @@ def _beat(
 
 CURATED_STORIES: list[dict[str, Any]] = [
     {
-        "premise_id": "word_limit_100",
-        "universe": "suburban_word_rule",
+        "premise_id": "robocats_factory",
+        "universe": "suburban_robocats_mystery",
         "environment_type": "town_square",
         "gag_candidate": False,
-        "title": "In This Town, Everyone Gets Only 100 Words A Day #Shorts",
-        "hook": "In this town, every person gets only one hundred spoken words per day.",
-        "theme": "word_counter_mystery",
-        "twist": "The Mayor rigged a hidden plug behind the clock tower to siphon everyone's daily words until Greyish-wolf pulled the cord.",
+        "title": "In This Town, Everyone Has A Cat Until One Vanished #Shorts",
+        "hook": "In this town, everyone has a cat and no one sleeps alone.",
+        "theme": "robocats_underground_factory",
+        "twist": "My loyal cat Lust broke free of underground factory control to save us, but the man behind the microphone was still out there.",
         "cast": [
+            {"id": "max", "preset": "best_friend_boy", "label": "Max"},
             {"id": "mom", "preset": "mom", "label": "Mom"},
-            {"id": "dad", "preset": "dad", "label": "Dad"},
-            {"id": "liam", "preset": "best_friend_boy", "label": "Liam"},
-            {"id": "teacher", "preset": "teacher", "label": "Teacher"},
-            {"id": "mayor", "preset": "mayor", "label": "Mayor"},
+            {"id": "mayor", "preset": "mayor", "label": "Voice On Mic"},
+            {"id": "robocat", "preset": "robot", "label": "Factory Bots"},
         ],
         "shots": [
-            _beat("kitchen", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
-                  "In this town, everyone gets one hundred words per day.",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("kitchen", "prop_insert", "panic_hands", "gw", ["wide_eyed_shock", "panicked_scream"], "panic", "click",
-                  "Spend your hundredth early, and a jaw chip locks mute.",
-                  props=["lock_jaw_chip"], pause=0.18),
-            _beat("kitchen", "over_shoulder", "nod", "mom", ["happy_grin", "neutral"], "happy", "whoosh",
-                  "At breakfast Mom whispered, 'Save words for school!'",
-                  props=["food_plate"], pause=0.18),
-            _beat("kitchen", "prop_insert", "hold_board", "dad", ["smirk", "neutral"], "curious", "click",
-                  "Dad tapped his chalkboard beside breakfast.",
-                  props=["chalkboard_toast", "food_plate"], pause=0.18),
-            _beat("kitchen", "closeup_face", "talk_fast", "gw", ["talking_open", "wide_eyed_shock"], "tense", "clock_tick",
-                  "Sadly I burned twelve words arguing right before eight.",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("kitchen", "push_in", "walk_in", "gw", ["scared_side_glance", "talking_open"], "tense", "door_slam",
-                  "I slammed the door and dashed toward school.",
-                  props=["door"], pause=0.18),
-            _beat("school_hallway", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "tense", "door_slam",
-                  "Liam skidded inside grabbing my jacket sleeve.",
-                  props=["door"], pause=0.18),
-            _beat("school_hallway", "closeup_face", "panic_hands", "liam", ["scared_side_glance", "panicked_scream"], "panic", "gasp",
-                  "His phone flashed red—four words left!",
-                  props=["phone"], pause=0.18),
-            _beat("school_hallway", "over_shoulder", "recoil", "liam", ["wide_eyed_shock", "panicked_scream"], "panic", "alarm",
-                  "'Kids at zero vanished!' Liam gasped backing away!",
-                  props=["phone"], pause=0.18),
-            _beat("school_hallway", "whip_pan", "recoil", "teacher", ["angry_furrowed", "smirk"], "panic", "bell",
-                  "CLANG! Teacher bolted the exit door for an oral pop quiz!",
-                  props=["door", "chalkboard_quiz"], pause=0.18),
-            _beat("school_hallway", "crash_zoom", "talk_fast", "teacher", ["angry_furrowed", "smirk"], "panic", "clock_tick",
-                  "'Read loud!' she grinned checking her quiz sheet.",
-                  props=["chalkboard_quiz"], pause=0.18),
-            _beat("school_hallway", "push_in", "sprint_forward", "gw", ["panicked_scream", "wide_eyed_shock"], "chase", "footsteps",
-                  "My word total dropped quickly—I bolted out the door!",
-                  props=["door"], pause=0.18),
-            _beat("town_square", "pull_out", "run_stop", "gw", ["scared_side_glance", "wide_eyed_shock"], "tense", "whoosh",
-                  "Outside, muted neighbors stood frozen everywhere.",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("town_square", "over_shoulder", "idle_look", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "clock_tick",
-                  "Wait—if everyone stayed quiet, why was stage music booming ahead?",
-                  props=["golden_mic"], pause=0.18),
-            _beat("town_square", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "bass_drop",
-                  "On stage, the Mayor yelled proudly into a golden mic!",
-                  props=["golden_mic"], pause=0.18),
-            _beat("town_square", "prop_insert", "beam_steal", "mayor", ["smirk", "happy_grin"], "reveal", "spark",
-                  "Glowing blue beams drained citizens' daily words straight into his amp!",
-                  props=["golden_mic", "beam_stream"], pause=0.18),
-            _beat("town_square", "crash_zoom", "talk_fast", "mayor", ["smirk", "angry_furrowed"], "panic", "whoosh",
-                  "'Five thousand words!' he laughed behind the tower clock.",
-                  props=["golden_mic", "alarm_clock"], pause=0.18),
-            _beat("town_square", "chase_follow", "sprint_forward", "gw", ["angry_furrowed", "panicked_scream"], "chase", "footsteps",
-                  "I ducked behind the tower pillar and spotted one cord.",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("town_square", "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "talking_open"], "chase", "whoosh",
-                  "With two words left, both hands gripped that heavy plug.",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("town_square", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
-                  "And I unplugged the Mayor's stolen cord from the wall!",
-                  props=["wall_socket_cord"], pause=0.22),
-            _beat("town_square", "whip_pan", "panic_hands", "mayor", ["panicked_scream", "wide_eyed_shock"], "triumph", "spark",
-                  "ZAP! Sparks popped as his golden mic crashed dead silent!",
-                  props=["golden_mic"], pause=0.18),
-            _beat("town_square", "wide_establish", "cheer", "liam", ["happy_grin", "smirk"], "triumph", "bell",
-                  "Town bells rang while everybody cheered loudly across plaza!",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("kitchen", "push_in", "nod", "mom", ["happy_grin", "neutral"], "happy", "pop",
-                  "At supper Mom set warm toast down smiling warmly.",
-                  props=["food_plate"], pause=0.18),
-            _beat("kitchen", "crash_zoom", "shrug", "gw", ["smirk", "happy_grin"], "triumph", "pop_ding",
-                  "'Finish math?' she asked—I spent my last word: 'Nope!'",
-                  props=["food_plate", "alarm_clock"], pause=0.45),
+            # Act 1 (0-10s): Cozy town rule & named cast
+            _beat("kitchen", "dutch_hook", "point_up", "gw", ["neutral", "happy_grin"], "curious", "bass_drop",
+                  "In this town, everyone has a loyal cat.", props=["food_plate"], pause=0.16, act=1),
+            _beat("kitchen", "wide_establish", "nod", "gw", ["happy_grin", "neutral"], "happy", "cat_meow",
+                  "Every night, your cat curls warmly beside you.", props=["food_plate"], pause=0.14, act=1),
+            _beat("kitchen", "prop_insert", "idle_look", "gw", ["happy_grin", "smirk"], "happy", "pop",
+                  "By dawn it leaves a wrapped Minecraft-style gift.", props=["treasure_gold"], pause=0.14, act=1),
+            _beat("town_square", "over_shoulder", "wave", "max", ["happy_grin", "neutral"], "happy", "cat_meow",
+                  "My dark cat Lust hated Max's tabby, Ginger.", props=["alarm_clock"], pause=0.14, act=1),
+            # Act 2 (10-24s): Neighborhood life & the exact anomaly
+            _beat("town_square", "wide_establish", "walk_in", "gw", ["neutral", "happy_grin"], "curious", "footsteps",
+                  "Sunny afternoons, neighbors walked pets past parked cars.", props=["vehicle"], pause=0.14, act=2),
+            _beat("town_square", "whip_pan", "recoil", "max", ["wide_eyed_shock", "scared_side_glance"], "tense", "cat_hiss",
+                  "Then near Main Street, Ginger hissed fiercely at Lust!", props=["vehicle"], pause=0.14, act=2),
+            _beat("town_square", "crash_zoom", "panic_hands", "gw", ["wide_eyed_shock", "panicked_scream"], "panic", "cat_hiss",
+                  "Both cats fought wildly until we grabbed them!", props=["vehicle"], pause=0.14, act=2),
+            _beat("kitchen", "over_shoulder", "pull_lever", "max", ["scared_side_glance", "angry_furrowed"], "tense", "door_slam",
+                  "Max and I carried them inside and locked doors.", props=["door"], pause=0.14, act=2),
+            _beat("kitchen", "closeup_face", "recoil", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "clock_tick",
+                  "Next morning beside my clock, Lust left only fur!", props=["alarm_clock"], pause=0.16, act=2),
+            # Act 3 (24-44s): Step-by-step tracking -> Shocking reveal
+            _beat("haunted_park", "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+                  "Heart racing, I tracked Lust's fur into dark woods.", props=["door"], pause=0.14, act=3),
+            _beat("haunted_park", "prop_insert", "lean_in", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "whoosh",
+                  "Deep beneath oaks, mist leaked from an old shaft.", props=["door"], pause=0.14, act=3),
+            _beat("haunted_park", "over_shoulder", "grab_prop", "gw", ["angry_furrowed", "scared_side_glance"], "tense", "hatch_creak",
+                  "I pulled open its rusted door and climbed down.", props=["door"], pause=0.16, act=3),
+            _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "My light lit a roaring underground factory deep below!", props=["spaceship_console"], pause=0.18, act=3),
+            _beat("billionaire_bunker", "prop_insert", "idle_look", "robocat", ["neutral", "angry_furrowed"], "reveal", "factory_hum",
+                  "Conveyors pressed red sensors into cold metal robot cats!", props=["red_button"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "closeup_face", "recoil", "gw", ["panicked_scream", "wide_eyed_shock"], "panic", "gasp",
+                  "Every robocat hid tiny microphones right inside its chest!", props=["golden_mic"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "robocat", ["angry_furrowed", "wide_eyed_shock"], "panic", "factory_hum",
+                  "Villains planned replacing real pets to conquer our town!", props=["golden_mic", "red_button"], pause=0.16, act=3),
+            # Act 4 (44-60s): Confide in Max + Plan + Infiltration
+            _beat("kitchen", "over_shoulder", "talk_fast", "max", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
+                  "Rushing home, I showed Max phone photos over breakfast.", props=["phone", "food_plate"], pause=0.14, act=4),
+            _beat("kitchen", "closeup_face", "nod", "max", ["angry_furrowed", "smirk"], "tense", "click",
+                  "Max nodded fast—Ginger had started acting strange too.", props=["phone"], pause=0.14, act=4),
+            _beat("haunted_park", "push_in", "lean_in", "gw", ["smirk", "angry_furrowed"], "chase", "whoosh",
+                  "Together we planned sneaking inside via a scrap cart.", props=["vehicle"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "walk_in", "max", ["scared_side_glance", "angry_furrowed"], "chase", "footsteps",
+                  "Hiding under tangled wires, our cart rolled quietly underground.", props=["vehicle"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "over_shoulder", "idle_look", "gw", ["scared_side_glance", "talking_open"], "tense", "factory_hum",
+                  "We slipped through steel doors onto the main floor.", props=["door"], pause=0.16, act=4),
+            # Act 5 (60-76s): Alarm + Cornered + Lust loyalty twist
+            _beat("billionaire_bunker", "whip_pan", "recoil", "max", ["panicked_scream", "wide_eyed_shock"], "panic", "intercom",
+                  "CLANG! One wrench dropped, blasting intercom alerts: 'Intruders detected!'", props=["golden_mic"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "wide_establish", "panic_hands", "robocat", ["angry_furrowed", "smirk"], "panic", "alarm",
+                  "Dozens of glowing robocats whirled around and boxed us in!", props=["laser_blaster"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "talk_fast", "mayor", ["angry_furrowed", "smirk"], "panic", "intercom",
+                  "'Attack those kids!' ordered a voice on the speaker!", props=["golden_mic"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "cheer", "gw", ["wide_eyed_shock", "happy_grin"], "reveal", "cat_hiss",
+                  "Suddenly real Lust broke mind control and clawed them back!", props=["red_button"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "Max jammed switches while I unplugged the master cord!", props=["red_button", "wall_socket_cord"], pause=0.20, act=5),
+            # Act 6 (76-88s): Happy resolution + Chilling cliffhanger
+            _beat("town_square", "wide_establish", "cheer", "max", ["happy_grin", "smirk"], "triumph", "warm_chime",
+                  "Lights died, and every real cat dashed safely home.", props=["door"], pause=0.16, act=6),
+            _beat("kitchen", "push_in", "shrug", "gw", ["happy_grin", "scared_side_glance"], "reveal", "pop_ding",
+                  "Lust saved us, yet the man behind the mic escaped.", props=["golden_mic"], pause=0.42, act=6),
         ],
     },
     {
-        "premise_id": "arcade_basement_glitch",
-        "universe": "arcade_basement_rule",
+        "premise_id": "bandaged_blue_eyes",
+        "universe": "blue_eyes_prophecy_town",
+        "environment_type": "school_hallway",
+        "gag_candidate": False,
+        "title": "In This Town, Mom Bandaged My Blue Eyes For Eight Years #Shorts",
+        "hook": "In this town, a mother bandaged her son's eyes for eight years.",
+        "theme": "blue_eyes_prophecy_arson",
+        "twist": "Ripping off his blindfold during a school fire revealed heat-seeing blue eyes and exposed the arsonist Mayor.",
+        "cast": [
+            {"id": "mom", "preset": "mom", "label": "Mom"},
+            {"id": "leo", "preset": "best_friend_boy", "label": "Leo"},
+            {"id": "teacher", "preset": "teacher", "label": "Ms. Vance"},
+            {"id": "mayor", "preset": "mayor", "label": "Mayor"},
+        ],
+        "shots": [
+            # Act 1 (0-10s)
+            _beat("kitchen", "dutch_hook", "point_up", "gw", ["sad_frown", "scared_side_glance"], "curious", "bass_drop",
+                  "In this town, a mom bandaged my eyes eight years.", props=["alarm_clock"], pause=0.16, act=1),
+            _beat("kitchen", "closeup_face", "idle_look", "mom", ["sad_frown", "scared_side_glance"], "tense", "pop",
+                  "I was born with our town's only blue eyes.", props=["door"], pause=0.14, act=1),
+            _beat("town_square", "over_shoulder", "walk_in", "leo", ["scared_side_glance", "neutral"], "tense", "whoosh",
+                  "Neighbors had brown eyes and feared an old legend.", props=["alarm_clock"], pause=0.14, act=1),
+            _beat("kitchen", "push_in", "nod", "mom", ["sad_frown", "neutral"], "happy", "cat_meow",
+                  "Each dawn Mom wrapped bandages beside warm breakfast toast.", props=["food_plate"], pause=0.14, act=1),
+            # Act 2 (10-24s)
+            _beat("school_hallway", "wide_establish", "walk_in", "leo", ["happy_grin", "neutral"], "curious", "footsteps",
+                  "Friend Leo guided me past green lockers daily.", props=["door"], pause=0.14, act=2),
+            _beat("school_hallway", "over_shoulder", "talk_fast", "teacher", ["neutral", "smirk"], "curious", "click",
+                  "I learned every class purely by listening closely.", props=["phone"], pause=0.14, act=2),
+            _beat("school_hallway", "prop_insert", "idle_look", "gw", ["scared_side_glance", "wide_eyed_shock"], "tense", "fire_crackle",
+                  "Then at two o'clock, black smoke poured under doors!", props=["door"], pause=0.14, act=2),
+            _beat("school_hallway", "whip_pan", "press_button", "leo", ["panicked_scream", "wide_eyed_shock"], "panic", "spark",
+                  "Leo smashed the alarm button, yet cut wires stayed silent!", props=["red_button"], pause=0.14, act=2),
+            _beat("school_hallway", "crash_zoom", "recoil", "teacher", ["panicked_scream", "crying"], "panic", "door_slam",
+                  "Someone jammed the exit lever outside, trapping our class!", props=["lever", "door"], pause=0.16, act=2),
+            # Act 3 (24-44s)
+            _beat("school_hallway", "closeup_face", "panic_hands", "gw", ["scared_side_glance", "panicked_scream"], "panic", "fire_crackle",
+                  "Thick gray smoke filled halls while panicked classmates coughed!", props=["door"], pause=0.14, act=3),
+            _beat("school_hallway", "over_shoulder", "lean_in", "gw", ["wide_eyed_shock", "angry_furrowed"], "tense", "footsteps",
+                  "Listening carefully, I heard heavy boots climb onto the roof!", props=["alarm_clock"], pause=0.14, act=3),
+            _beat("school_hallway", "push_in", "recoil", "mayor", ["smirk", "angry_furrowed"], "reveal", "intercom",
+                  "A speaker crackled loudly: 'No witnesses escape this school!'", props=["golden_mic"], pause=0.16, act=3),
+            _beat("school_hallway", "closeup_face", "idle_look", "gw", ["sad_frown", "angry_furrowed"], "tense", "gasp",
+                  "Mom warned showing my eyes would frighten every neighbor.", props=["door"], pause=0.14, act=3),
+            _beat("school_hallway", "prop_insert", "grab_prop", "gw", ["angry_furrowed", "wide_eyed_shock"], "reveal", "bass_drop",
+                  "Still, waiting meant losing Leo—so I grabbed the knot.", props=["door"], pause=0.14, act=3),
+            _beat("school_hallway", "crash_zoom", "recoil", "gw", ["wide_eyed_shock", "angry_furrowed"], "reveal", "whoosh",
+                  "One fierce rip tore eight years of bandages completely off!", props=["door"], pause=0.16, act=3),
+            _beat("school_hallway", "wide_establish", "point_up", "gw", ["wide_eyed_shock", "smirk"], "reveal", "spark",
+                  "My blue eyes saw cool air cracks through smoke!", props=["door"], pause=0.16, act=3),
+            # Act 4 (44-60s)
+            _beat("school_hallway", "over_shoulder", "talk_fast", "leo", ["wide_eyed_shock", "happy_grin"], "chase", "pop",
+                  "Leo gasped at my eyes while I whispered plans.", props=["phone"], pause=0.14, act=4),
+            _beat("school_hallway", "prop_insert", "point_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "click",
+                  "My sight found one floor hatch behind science lockers.", props=["door"], pause=0.14, act=4),
+            _beat("school_hallway", "chase_follow", "walk_in", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
+                  "Holding Leo, I guided twenty kids past thick haze.", props=["door"], pause=0.14, act=4),
+            _beat("school_hallway", "prop_insert", "pull_lever", "leo", ["angry_furrowed", "smirk"], "chase", "hatch_creak",
+                  "Together we pried that steel hatch wide open!", props=["lever", "door"], pause=0.14, act=4),
+            _beat("town_square", "orbit_left", "sprint_forward", "gw", ["wide_eyed_shock", "angry_furrowed"], "chase", "whoosh",
+                  "Everyone climbed safely underneath the smoking school roof.", props=["door"], pause=0.16, act=4),
+            # Act 5 (60-76s)
+            _beat("town_square", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "panic", "alarm",
+                  "Looking up, we saw the Mayor holding alarm cords!", props=["wall_socket_cord"], pause=0.14, act=5),
+            _beat("town_square", "whip_pan", "panic_hands", "mayor", ["panicked_scream", "angry_furrowed"], "panic", "intercom",
+                  "'Shut gates!' he roared smashing his courtyard switch!", props=["red_button", "door"], pause=0.14, act=5),
+            _beat("town_square", "chase_follow", "sprint_forward", "leo", ["angry_furrowed", "wide_eyed_shock"], "chase", "footsteps",
+                  "Iron doors slammed as sparks dropped beside everyone!", props=["door"], pause=0.14, act=5),
+            _beat("town_square", "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "whoosh",
+                  "My blue sight pinpointed his rigged gate cord fast.", props=["wall_socket_cord"], pause=0.14, act=5),
+            _beat("town_square", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "happy_grin"], "triumph", "unplug",
+                  "I yanked his cord out as sirens arrived!", props=["wall_socket_cord", "vehicle"], pause=0.20, act=5),
+            # Act 6 (76-88s)
+            _beat("town_square", "wide_establish", "cheer", "mom", ["happy_grin", "crying"], "triumph", "warm_chime",
+                  "Mom hugged me weeping while neighbors cheered proudly.", props=["door"], pause=0.16, act=6),
+            _beat("kitchen", "push_in", "shrug", "gw", ["smirk", "scared_side_glance"], "reveal", "pop_ding",
+                  "Everyone trusts my blue eyes, yet the Mayor vanished.", props=["alarm_clock"], pause=0.42, act=6),
+        ],
+    },
+    {
+        "premise_id": "midnight_shadow_swap",
+        "universe": "shadow_five_minutes_town",
+        "environment_type": "town_square",
+        "gag_candidate": False,
+        "title": "In This Town, Your Shadow Walks Free At Midnight #Shorts",
+        "hook": "In this town, shadows mimic people until midnight sets them free.",
+        "theme": "shadow_swap_vault",
+        "twist": "My shadow led me beneath the clocktower to rescue real citizens sealed behind mirror doors, though one rogue shadow escaped.",
+        "cast": [
+            {"id": "maya", "preset": "best_friend_girl", "label": "Maya"},
+            {"id": "mom", "preset": "mom", "label": "Mom"},
+            {"id": "mayor", "preset": "mayor", "label": "Caretaker"},
+            {"id": "shadow", "preset": "ghost", "label": "My Shadow"},
+        ],
+        "shots": [
+            # Act 1
+            _beat("kitchen", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
+                  "In this town, your shadow copies you until midnight.", props=["alarm_clock"], pause=0.16, act=1),
+            _beat("kitchen", "wide_establish", "nod", "mom", ["happy_grin", "neutral"], "happy", "clock_tick",
+                  "For five midnight minutes, shadows walk completely free alone.", props=["alarm_clock"], pause=0.14, act=1),
+            _beat("kitchen", "over_shoulder", "wave", "maya", ["happy_grin", "smirk"], "happy", "pop",
+                  "Mostly they waved cheerfully at friend Maya.", props=["food_plate"], pause=0.14, act=1),
+            _beat("kitchen", "prop_insert", "idle_look", "gw", ["neutral", "scared_side_glance"], "curious", "click",
+                  "Mom always locked our door before eleven fifty-five.", props=["door"], pause=0.14, act=1),
+            # Act 2
+            _beat("town_square", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "curious", "footsteps",
+                  "All week neighbors walked past strangely pale and stiff.", props=["alarm_clock"], pause=0.14, act=2),
+            _beat("town_square", "over_shoulder", "talk_fast", "maya", ["scared_side_glance", "wide_eyed_shock"], "tense", "pop",
+                  "Even bakers stared silently past phones without blinking!", props=["phone"], pause=0.14, act=2),
+            _beat("kitchen", "closeup_face", "recoil", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "clock_tick",
+                  "Tuesday at midnight, my shadow slipped outdoors alone!", props=["alarm_clock"], pause=0.14, act=2),
+            _beat("town_square", "whip_pan", "grab_prop", "shadow", ["angry_furrowed", "wide_eyed_shock"], "panic", "click",
+                  "It busted one brass switch and stole keys!", props=["red_button"], pause=0.14, act=2),
+            _beat("town_square", "crash_zoom", "point_prop", "shadow", ["scared_side_glance", "wide_eyed_shock"], "tense", "gasp",
+                  "Then it waved urgently, begging me to follow!", props=["door"], pause=0.16, act=2),
+            # Act 3
+            _beat("town_square", "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+                  "I tracked silent footsteps toward dark park bushes.", props=["door"], pause=0.14, act=3),
+            _beat("haunted_park", "prop_insert", "grab_prop", "shadow", ["angry_furrowed", "talking_open"], "tense", "hatch_creak",
+                  "Behind thick hedges, my shadow opened a cellar!", props=["door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "Down wet steps glowed a massive mirror vault!", props=["door"], pause=0.16, act=3),
+            _beat("billionaire_bunker", "over_shoulder", "panic_hands", "mom", ["sad_frown", "panicked_scream"], "reveal", "glass_break",
+                  "Real citizens stood trapped behind locked glass doors!", props=["door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "closeup_face", "recoil", "gw", ["panicked_scream", "wide_eyed_shock"], "panic", "gasp",
+                  "Fake shadows marched upstairs replacing our entire town!", props=["door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "factory_hum",
+                  "One masked Caretaker turned glowing prison levers across tiles.", props=["lever"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "prop_insert", "idle_look", "gw", ["angry_furrowed", "scared_side_glance"], "tense", "clock_tick",
+                  "At twelve-oh-four, my shadow raced home beside me.", props=["alarm_clock"], pause=0.16, act=3),
+            # Act 4
+            _beat("kitchen", "over_shoulder", "talk_fast", "maya", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
+                  "Next noon I showed Maya vault photos indoors.", props=["phone", "door"], pause=0.14, act=4),
+            _beat("kitchen", "closeup_face", "nod", "maya", ["angry_furrowed", "smirk"], "chase", "click",
+                  "Maya packed flashlights and mapped our midnight plan.", props=["alarm_clock"], pause=0.14, act=4),
+            _beat("town_square", "push_in", "walk_in", "gw", ["angry_furrowed", "scared_side_glance"], "chase", "footsteps",
+                  "Before twelve we hid inside a supply cart.", props=["vehicle", "door"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "lean_in", "maya", ["scared_side_glance", "talking_open"], "chase", "hatch_creak",
+                  "At midnight bells, my shadow pulled decoy levers!", props=["lever"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "over_shoulder", "grab_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "whoosh",
+                  "Maya and I sprinted toward the power cord.", props=["wall_socket_cord"], pause=0.16, act=4),
+            # Act 5
+            _beat("billionaire_bunker", "whip_pan", "recoil", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "ALARMS screamed! 'Lock vault four!' yelled his mic!", props=["golden_mic", "alarm_clock"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "panic_hands", "maya", ["panicked_scream", "wide_eyed_shock"], "panic", "alarm_clock",
+                  "Heavy doors dropped, blocking Maya from the cord!", props=["door", "wall_socket_cord"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "talk_fast", "mayor", ["smirk", "angry_furrowed"], "panic", "bell",
+                  "'Midnight ends!' he jeered pressing his red button!", props=["red_button"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_lever", "shadow", ["angry_furrowed", "wide_eyed_shock"], "reveal", "whoosh",
+                  "Defying midnight, my loyal shadow tackled his knees!", props=["red_button"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "over_shoulder", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "I gripped and unplugged every mirror cell free!", props=["wall_socket_cord"], pause=0.20, act=5),
+            # Act 6
+            _beat("town_square", "wide_establish", "cheer", "mom", ["happy_grin", "crying"], "triumph", "warm_chime",
+                  "Families burst outdoors hugging tightly beneath town clocks.", props=["alarm_clock"], pause=0.16, act=6),
+            _beat("town_square", "push_in", "shrug", "gw", ["smirk", "scared_side_glance"], "reveal", "pop_ding",
+                  "My shadow cheered, yet one rogue escaped Main Street.", props=["door"], pause=0.42, act=6),
+        ],
+    },
+    {
+        "premise_id": "borrowed_voices_jar",
+        "universe": "bottled_voices_town",
+        "environment_type": "town_square",
+        "gag_candidate": False,
+        "title": "In This Town, Speaking Past Sunset Costs A Glass Jar #Shorts",
+        "hook": "In this town, speaking after sunset requires buying bottled voices.",
+        "theme": "apothecary_voice_titan",
+        "twist": "The Apothecary stole real human voices into glowing jars until we shattered the cellar pipe before feeding the sleeping titan.",
+        "cast": [
+            {"id": "maya", "preset": "best_friend_girl", "label": "Maya"},
+            {"id": "lily", "preset": "best_friend_girl", "label": "Lily"},
+            {"id": "shopkeeper", "preset": "shopkeeper", "label": "Apothecary"},
+        ],
+        "shots": [
+            # Act 1
+            _beat("town_square", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
+                  "In this town, nobody speaks past sunset without jars.", props=["door"], pause=0.16, act=1),
+            _beat("town_square", "wide_establish", "walk_in", "shopkeeper", ["smirk", "neutral"], "curious", "coin_clink",
+                  "Families bought glowing voice jars from our corner Shopkeeper.", props=["treasure_gold"], pause=0.14, act=1),
+            _beat("kitchen", "over_shoulder", "nod", "lily", ["happy_grin", "neutral"], "happy", "pop",
+                  "Opening one beside supper let warm friendly words float.", props=["food_plate"], pause=0.14, act=1),
+            _beat("kitchen", "closeup_face", "wave", "maya", ["happy_grin", "smirk"], "happy", "clock_tick",
+                  "Little sister Lily laughed loudly while Maya visited home.", props=["alarm_clock"], pause=0.14, act=1),
+            # Act 2
+            _beat("town_square", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "curious", "footsteps",
+                  "Past six bells, streets stayed silent behind shut doors.", props=["alarm_clock", "door"], pause=0.14, act=2),
+            _beat("town_square", "whip_pan", "recoil", "lily", ["wide_eyed_shock", "crying"], "panic", "glass_break",
+                  "Walking home, Lily tripped and shattered her voice jar!", props=["treasure_gold"], pause=0.16, act=2),
+            _beat("kitchen", "closeup_face", "crying", "lily", ["crying", "sad_frown"], "panic", "gasp",
+                  "Lily cried desperately, yet zero sound left her throat!", props=["food_plate"], pause=0.14, act=2),
+            _beat("town_square", "over_shoulder", "talk_fast", "shopkeeper", ["angry_furrowed", "smirk"], "tense", "door_slam",
+                  "The Shopkeeper coldly slammed his door and turned away.", props=["door"], pause=0.14, act=2),
+            _beat("town_square", "prop_insert", "idle_look", "gw", ["angry_furrowed", "scared_side_glance"], "tense", "whoosh",
+                  "Strangely, glowing dust drifted from shards down his alley!", props=["door"], pause=0.16, act=2),
+            # Act 3
+            _beat("haunted_park", "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+                  "Following muddy tracks past crates, I reached a cellar.", props=["door"], pause=0.14, act=3),
+            _beat("haunted_park", "prop_insert", "lean_in", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "hatch_creak",
+                  "Picking its lock quietly, I crept down dark stairs.", props=["door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "Below glowed thousands of voices trapped inside pulsing beams!", props=["beam_stream"], pause=0.16, act=3),
+            _beat("billionaire_bunker", "prop_insert", "idle_look", "gw", ["panicked_scream", "wide_eyed_shock"], "reveal", "factory_hum",
+                  "Heavy cables drained stolen words straight under our hill!", props=["wall_socket_cord"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "shopkeeper", ["smirk", "angry_furrowed"], "reveal", "intercom",
+                  "He turned brass levers feeding an ancient sleeping titan!", props=["lever", "golden_mic"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "closeup_face", "recoil", "gw", ["scared_side_glance", "panicked_scream"], "panic", "alarm",
+                  "If midnight passed silent, Lily's voice would vanish forever!", props=["alarm_clock"], pause=0.16, act=3),
+            # Act 4
+            _beat("kitchen", "over_shoulder", "talk_fast", "maya", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
+                  "Next day I showed Maya cellar maps on my phone.", props=["phone"], pause=0.14, act=4),
+            _beat("kitchen", "closeup_face", "nod", "maya", ["angry_furrowed", "smirk"], "chase", "click",
+                  "Maya packed padded boxes to rescue Lily's stolen jar.", props=["treasure_gold"], pause=0.14, act=4),
+            _beat("town_square", "push_in", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "chase", "footsteps",
+                  "At dusk we slipped silently inside his delivery wagon.", props=["vehicle"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "lean_in", "maya", ["scared_side_glance", "talking_open"], "chase", "whoosh",
+                  "Maya tossed shiny gold coins, pulling him off watch.", props=["treasure_gold"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "over_shoulder", "grab_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "hatch_creak",
+                  "I reached the glass lever and grabbed Lily's voice!", props=["treasure_gold", "lever"], pause=0.16, act=4),
+            # Act 5
+            _beat("billionaire_bunker", "whip_pan", "recoil", "shopkeeper", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "Bells chimed! 'Stop those kids!' screamed his microphone!", props=["golden_mic", "bell"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "pull_lever", "shopkeeper", ["angry_furrowed", "smirk"], "panic", "alarm",
+                  "Doors bolted shut while waking titan steps shook stone walls!", props=["door", "lever"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "over_shoulder", "panic_hands", "maya", ["panicked_scream", "wide_eyed_shock"], "panic", "factory_hum",
+                  "Clamps caught Maya while the villain raised his switch!", props=["red_button"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "gw", ["angry_furrowed", "wide_eyed_shock"], "reveal", "glass_break",
+                  "I hurled iron levers smashing his glass siphon!", props=["lever"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "Then I unplugged his pump, freeing every voice!", props=["wall_socket_cord"], pause=0.20, act=5),
+            # Act 6
+            _beat("town_square", "wide_establish", "cheer", "lily", ["happy_grin", "smirk"], "triumph", "warm_chime",
+                  "Lily laughed loudly while everyone cheered under stars!", props=["alarm_clock"], pause=0.16, act=6),
+            _beat("kitchen", "push_in", "nod", "maya", ["happy_grin", "neutral"], "happy", "pop",
+                  "Families speak freely beside warm supper plates nightly.", props=["food_plate"], pause=0.14, act=6),
+            _beat("billionaire_bunker", "closeup_face", "idle_look", "gw", ["scared_side_glance", "smirk"], "reveal", "pop_ding",
+                  "Yet behind cellar rubble, one purple jar whispered softly.", props=["door"], pause=0.42, act=6),
+        ],
+    },
+    {
+        "premise_id": "memory_pawnshop",
+        "universe": "pawn_memories_gold",
+        "environment_type": "town_square",
+        "gag_candidate": False,
+        "title": "In This Town, You Can Pawn Bad Memories For Gold #Shorts",
+        "hook": "In this town, you can pawn bad memories for shiny gold coins.",
+        "theme": "memory_pawnshop_deeds",
+        "twist": "The Shopkeeper rewrote stolen memories into property deeds until we unplugged his vault machine, yet his ledger printed my name.",
+        "cast": [
+            {"id": "sam", "preset": "best_friend_boy", "label": "Sam"},
+            {"id": "mom", "preset": "mom", "label": "Sam's Mom"},
+            {"id": "shopkeeper", "preset": "shopkeeper", "label": "Shopkeeper"},
+        ],
+        "shots": [
+            # Act 1
+            _beat("town_square", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
+                  "In this town, people pawn bad memories for gold.", props=["treasure_gold"], pause=0.16, act=1),
+            _beat("town_square", "wide_establish", "nod", "shopkeeper", ["smirk", "neutral"], "curious", "coin_clink",
+                  "One glowing shop counter erases painful moments within seconds.", props=["treasure_gold"], pause=0.14, act=1),
+            _beat("town_square", "over_shoulder", "talk_fast", "sam", ["happy_grin", "neutral"], "happy", "pop",
+                  "One strict door rule forbids buying pawned memories back.", props=["door"], pause=0.14, act=1),
+            _beat("kitchen", "prop_insert", "idle_look", "sam", ["happy_grin", "smirk"], "happy", "coin_clink",
+                  "Best friend Sam stacked shiny coins beside breakfast toast.", props=["treasure_gold", "food_plate"], pause=0.14, act=1),
+            # Act 2
+            _beat("school_hallway", "wide_establish", "walk_in", "sam", ["happy_grin", "neutral"], "curious", "footsteps",
+                  "On Monday, Sam traded his failed test for gold.", props=["treasure_gold"], pause=0.14, act=2),
+            _beat("town_square", "over_shoulder", "idle_look", "mom", ["sad_frown", "wide_eyed_shock"], "tense", "pop",
+                  "By Wednesday, Sam walked past Mom without knowing her!", props=["door"], pause=0.14, act=2),
+            _beat("town_square", "closeup_face", "recoil", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "gasp",
+                  "When I asked home addresses, Sam stared blankly at phones.", props=["phone"], pause=0.14, act=2),
+            _beat("town_square", "whip_pan", "point_prop", "shopkeeper", ["smirk", "angry_furrowed"], "tense", "clock_tick",
+                  "Meanwhile the Shopkeeper locked sold signs onto neighbor doors!", props=["door"], pause=0.16, act=2),
+            # Act 3
+            _beat("town_square", "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+                  "After closing, I crouched beside trash bins outside shutters.", props=["door"], pause=0.14, act=3),
+            _beat("town_square", "prop_insert", "lean_in", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "hatch_creak",
+                  "Through dusty glass, he unlocked a heavy back vault!", props=["door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "Sneaking downstairs, I gasped at his humming vault console!", props=["spaceship_console"], pause=0.16, act=3),
+            _beat("billionaire_bunker", "prop_insert", "idle_look", "shopkeeper", ["smirk", "angry_furrowed"], "reveal", "factory_hum",
+                  "Stolen family beams spun tubes printing forged house deeds!", props=["beam_stream"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "closeup_face", "recoil", "gw", ["panicked_scream", "wide_eyed_shock"], "panic", "coin_clink",
+                  "Every gold trade erased families so he owned Main Street!", props=["treasure_gold"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "over_shoulder", "panic_hands", "sam", ["sad_frown", "scared_side_glance"], "panic", "clock_tick",
+                  "Worse yet—Sam's childhood binder sat waiting near shredders!", props=["alarm_clock"], pause=0.16, act=3),
+            # Act 4
+            _beat("kitchen", "over_shoulder", "talk_fast", "sam", ["wide_eyed_shock", "sad_frown"], "tense", "pop",
+                  "Next dawn I played Sam old family phone clips.", props=["phone"], pause=0.14, act=4),
+            _beat("kitchen", "closeup_face", "nod", "sam", ["angry_furrowed", "wide_eyed_shock"], "chase", "click",
+                  "Tears fell—together we planned our midday vault heist.", props=["food_plate"], pause=0.14, act=4),
+            _beat("town_square", "push_in", "walk_in", "gw", ["angry_furrowed", "scared_side_glance"], "chase", "footsteps",
+                  "At noon Sam rang his front counter bell boldly.", props=["bell"], pause=0.14, act=4),
+            _beat("town_square", "over_shoulder", "talk_fast", "sam", ["smirk", "scared_side_glance"], "chase", "coin_clink",
+                  "While Sam stalled him counting bright coins up front...", props=["treasure_gold"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "lean_in", "gw", ["angry_furrowed", "talking_open"], "chase", "hatch_creak",
+                  "I slipped behind clocks straight into the cellar vault!", props=["door", "alarm_clock"], pause=0.16, act=4),
+            # Act 5
+            _beat("billionaire_bunker", "whip_pan", "recoil", "shopkeeper", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "BEEP! Motion alarms blared: 'Vault intruder spotted below stairs!'", props=["golden_mic", "alarm_clock"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "pull_lever", "shopkeeper", ["angry_furrowed", "smirk"], "panic", "alarm_clock",
+                  "He dropped steel doors and jammed his shredder lever!", props=["door", "lever"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "panic_hands", "gw", ["panicked_scream", "wide_eyed_shock"], "panic", "spark",
+                  "Spinning gears lunged inches from erasing Sam's childhood forever!", props=["lever"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "over_shoulder", "recoil", "sam", ["angry_furrowed", "talking_open"], "reveal", "whoosh",
+                  "Seeing Mom's photo, Sam remembered everything and tossed keys!", props=["treasure_gold"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "I caught keys, unlocked grates, and unplugged the vault cord!", props=["wall_socket_cord"], pause=0.20, act=5),
+            # Act 6
+            _beat("town_square", "wide_establish", "cheer", "sam", ["happy_grin", "crying"], "triumph", "warm_chime",
+                  "Bright memory beams flew home as Sam hugged Mom tightly!", props=["beam_stream"], pause=0.16, act=6),
+            _beat("kitchen", "over_shoulder", "nod", "mom", ["happy_grin", "neutral"], "happy", "pop",
+                  "Families tore forged deeds over warm supper plates tonight.", props=["food_plate"], pause=0.14, act=6),
+            _beat("billionaire_bunker", "push_in", "idle_look", "gw", ["scared_side_glance", "smirk"], "reveal", "pop_ding",
+                  "Yet back inside his dark vault, screens printed my name.", props=["phone"], pause=0.42, act=6),
+        ],
+    },
+    {
+        "premise_id": "umbrella_rain_upwards",
+        "universe": "upward_rain_sky_city",
+        "environment_type": "gravity_city",
+        "gag_candidate": False,
+        "title": "In This Town, Raindrops Fall Upward Into The Clouds #Shorts",
+        "hook": "In this town, raindrops fall straight upward into storm clouds.",
+        "theme": "upward_rain_sky_pirates",
+        "twist": "Following my floating dog above the storm revealed sky pirates hoarding lost items until we popped their anchor switch.",
+        "cast": [
+            {"id": "max", "preset": "best_friend_boy", "label": "Max"},
+            {"id": "mom", "preset": "mom", "label": "Mom"},
+            {"id": "mayor", "preset": "mayor", "label": "Sky Captain"},
+        ],
+        "shots": [
+            # Act 1
+            _beat("town_square", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
+                  "In this town, every raindrop falls upward into clouds.", props=["door"], pause=0.16, act=1),
+            _beat("town_square", "wide_establish", "idle_look", "gw", ["wide_eyed_shock", "neutral"], "curious", "thunder_wind",
+                  "During storms, anything left untied floats straight off cobblestone streets.", props=["vehicle"], pause=0.14, act=1),
+            _beat("kitchen", "over_shoulder", "nod", "mom", ["happy_grin", "neutral"], "happy", "door_slam",
+                  "Mom chained our bikes down and bolted doors tight.", props=["door"], pause=0.14, act=1),
+            _beat("kitchen", "closeup_face", "wave", "max", ["happy_grin", "smirk"], "happy", "pop",
+                  "Best friend Max teased me holding toast and rope.", props=["food_plate"], pause=0.14, act=1),
+            # Act 2
+            _beat("town_square", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "tense", "thunder_wind",
+                  "One afternoon, storm clouds rolled faster than morning clocks.", props=["alarm_clock"], pause=0.14, act=2),
+            _beat("town_square", "whip_pan", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "panic", "gasp",
+                  "Puddles drifted skyward, lifting puppy Milo off his collar!", props=["vehicle"], pause=0.14, act=2),
+            _beat("gravity_city", "crash_zoom", "jump_float", "gw", ["panicked_scream", "wide_eyed_shock"], "panic", "whoosh",
+                  "Spinning in silver mist, Milo vanished above dark clouds!", props=["door"], pause=0.14, act=2),
+            _beat("town_square", "over_shoulder", "panic_hands", "mom", ["crying", "sad_frown"], "tense", "thunder_wind",
+                  "Mom wept beside cars that disappeared into clouds yearly.", props=["vehicle"], pause=0.16, act=2),
+            # Act 3
+            _beat("town_square", "chase_follow", "grab_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
+                  "Refusing defeat, I grabbed heavy cord and chased raindrops.", props=["wall_socket_cord"], pause=0.14, act=3),
+            _beat("gravity_city", "push_in", "jump_float", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "thunder_wind",
+                  "Holding onto a rising cart, I sailed straight skyward!", props=["vehicle"], pause=0.14, act=3),
+            _beat("gravity_city", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "Above dense clouds floated an entire hidden wooden sky city!", props=["door"], pause=0.16, act=3),
+            _beat("gravity_city", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "factory_hum",
+                  "Sky pirates aimed giant storm magnets collecting treasure below!", props=["treasure_gold", "lever"], pause=0.14, act=3),
+            _beat("gravity_city", "prop_insert", "idle_look", "gw", ["angry_furrowed", "wide_eyed_shock"], "panic", "click",
+                  "Inside shiny cages sat stolen gold, bikes, and shivering Milo!", props=["treasure_gold"], pause=0.14, act=3),
+            _beat("gravity_city", "over_shoulder", "recoil", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "whoosh",
+                  "Snapping phone photos fast, I slid down safely home.", props=["phone"], pause=0.16, act=3),
+            # Act 4
+            _beat("kitchen", "over_shoulder", "talk_fast", "max", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
+                  "Next morning I climbed inside and showed Max photos.", props=["phone", "door"], pause=0.14, act=4),
+            _beat("kitchen", "closeup_face", "nod", "max", ["angry_furrowed", "smirk"], "chase", "click",
+                  "Max strapped heavy packs on so neither drifted away.", props=["alarm_clock"], pause=0.14, act=4),
+            _beat("gravity_city", "push_in", "jump_float", "max", ["scared_side_glance", "angry_furrowed"], "chase", "thunder_wind",
+                  "Wait—at drizzle time we rode a supply cart up!", props=["vehicle"], pause=0.14, act=4),
+            _beat("gravity_city", "chase_follow", "walk_in", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
+                  "Hiding behind wooden crates, we crept toward cage doors.", props=["door"], pause=0.14, act=4),
+            _beat("gravity_city", "prop_insert", "grab_prop", "max", ["smirk", "angry_furrowed"], "chase", "whoosh",
+                  "Max tossed a ringing clock past guards as bait!", props=["alarm_clock", "door"], pause=0.16, act=4),
+            # Act 5
+            _beat("gravity_city", "whip_pan", "recoil", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "Too late—speakers yelled: 'Kids detected near pet cages!'", props=["golden_mic"], pause=0.16, act=5),
+            _beat("gravity_city", "crash_zoom", "talk_fast", "mayor", ["angry_furrowed", "smirk"], "panic", "alarm_clock",
+                  "'Drop their weights!' shouted the Captain smashing his button!", props=["red_button", "lever"], pause=0.14, act=5),
+            _beat("gravity_city", "over_shoulder", "panic_hands", "max", ["panicked_scream", "wide_eyed_shock"], "panic", "thunder_wind",
+                  "Max dangled over sky clutching one thin frayed cord!", props=["wall_socket_cord"], pause=0.14, act=5),
+            _beat("gravity_city", "low_angle_hero", "cheer", "gw", ["wide_eyed_shock", "happy_grin"], "reveal", "spark",
+                  "Suddenly Milo broke free, tackled guards, and saved Max!", props=["door"], pause=0.16, act=5),
+            _beat("gravity_city", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "Then I gripped and unplugged the cloud magnet cord!", props=["wall_socket_cord"], pause=0.20, act=5),
+            # Act 6
+            _beat("town_square", "wide_establish", "cheer", "mom", ["happy_grin", "crying"], "triumph", "warm_chime",
+                  "Lost pets and bikes floated safely onto Main Street!", props=["vehicle"], pause=0.16, act=6),
+            _beat("kitchen", "push_in", "nod", "max", ["happy_grin", "neutral"], "happy", "pop",
+                  "Milo napped happily beside warm supper toast plates.", props=["food_plate"], pause=0.14, act=6),
+            _beat("town_square", "closeup_face", "idle_look", "gw", ["scared_side_glance", "smirk"], "reveal", "pop_ding",
+                  "Yet high above clouds, one captain still watched clocks.", props=["alarm_clock"], pause=0.42, act=6),
+        ],
+    },
+    {
+        "premise_id": "arcade_neon_level10",
+        "universe": "arcade_level_ten_basement",
         "environment_type": "haunted_park",
         "gag_candidate": True,
         "title": "In This Town, Nobody Beats Level 10 At The Arcade #Shorts",
-        "hook": "In this town, beating level ten on the square arcade opens a hidden basement.",
-        "theme": "arcade_glitch_mystery",
-        "twist": "The town Mayor hid a glitching prize machine down below—until winning jammed the trapdoor wide open.",
+        "hook": "In this town, nobody dares beat Level 10 on the arcade.",
+        "theme": "arcade_basement_rave_glitch",
+        "twist": "Beating Level 10 opens an underground glitch basement trapping lost players until a sneaky trapdoor drop triggers the Backrooms.",
         "cast": [
-            {"id": "liam", "preset": "best_friend_boy", "label": "Liam"},
+            {"id": "max", "preset": "best_friend_boy", "label": "Max"},
             {"id": "maya", "preset": "best_friend_girl", "label": "Maya"},
-            {"id": "mayor", "preset": "mayor", "label": "Mayor"},
             {"id": "shopkeeper", "preset": "shopkeeper", "label": "Attendant"},
+            {"id": "mayor", "preset": "mayor", "label": "Boss On Mic"},
         ],
         "shots": [
-            _beat("haunted_park", "dutch_hook", "point_up", "gw", ["wide_eyed_shock", "scared_side_glance"], "curious", "bass_drop",
-                  "In this town, beating level ten unlocks a secret trapdoor.",
-                  props=["red_button"], pause=0.18),
-            _beat("haunted_park", "prop_insert", "idle_look", "gw", ["neutral", "smirk"], "curious", "click",
-                  "Kids whispered winners never returned upstairs before dark.",
-                  props=["treasure_gold"], pause=0.18),
-            _beat("kitchen", "push_in", "nod", "gw", ["smirk", "happy_grin"], "happy", "pop",
-                  "I packed shiny gold coins while checking breakfast clocks.",
-                  props=["treasure_gold", "alarm_clock"], pause=0.18),
-            _beat("haunted_park", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "tense", "footsteps",
-                  "At the fairground booth, neon lights hummed beside arcade controls.",
-                  props=["red_button"], pause=0.18),
-            _beat("haunted_park", "over_shoulder", "lean_in", "liam", ["scared_side_glance", "talking_open"], "tense", "pop",
-                  "Liam clutched his trembling phone: 'Stop at level nine!'",
-                  props=["phone"], pause=0.18),
-            _beat("haunted_park", "closeup_face", "talk_fast", "liam", ["panicked_scream", "wide_eyed_shock"], "panic", "gasp",
-                  "'Look!' he hissed pointing toward deep scratches around that side door.",
-                  props=["door"], pause=0.18),
-            _beat("haunted_park", "prop_insert", "press_button", "gw", ["smirk", "happy_grin"], "curious", "click",
-                  "Instead I grinned and hammered the glowing red arcade button!",
-                  props=["red_button"], pause=0.18),
-            _beat("haunted_park", "crash_zoom", "recoil", "maya", ["wide_eyed_shock", "panicked_scream"], "panic", "alarm",
-                  "Instant glitch! Ride bulbs flickered as every metal lever jammed.",
-                  props=["lever"], pause=0.18),
-            _beat("haunted_park", "whip_pan", "point_prop", "shopkeeper", ["angry_furrowed", "scared_side_glance"], "tense", "whoosh",
-                  "The Attendant rushed over blocking the bolted storage door.",
-                  props=["door"], pause=0.18),
-            _beat("haunted_park", "chase_follow", "sprint_forward", "gw", ["scared_side_glance", "talking_open"], "chase", "footsteps",
-                  "Maya spotted sparks by bumper cars—so we dashed inside.",
-                  props=["vehicle", "door"], pause=0.18),
-            _beat("haunted_park", "over_shoulder", "lean_in", "maya", ["wide_eyed_shock", "angry_furrowed"], "tense", "click",
-                  "Wait—why did heavy rubber wires vanish beneath one basement door?",
-                  props=["door", "wall_socket_cord"], pause=0.18),
-            _beat("haunted_park", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "bass_drop",
-                  "Below sat the Mayor counting gold beside a breaker box!",
-                  props=["treasure_gold", "wall_socket_cord"], pause=0.18),
-            _beat("haunted_park", "crash_zoom", "talk_fast", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "gasp",
-                  "'Lock the room!' he yelled pulling a security lever!",
-                  props=["lever"], pause=0.18),
-            _beat("haunted_park", "chase_follow", "sprint_forward", "gw", ["angry_furrowed", "panicked_scream"], "chase", "footsteps",
-                  "Before steel shutters dropped, I vaulted past gold crates!",
-                  props=["treasure_gold", "wall_socket_cord"], pause=0.18),
-            _beat("haunted_park", "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "talking_open"], "chase", "whoosh",
-                  "Both hands clamped tight onto that heavy red plug.",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("haunted_park", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
-                  "And I unplugged the arcade cord from the wall!",
-                  props=["wall_socket_cord"], pause=0.22),
-            _beat("haunted_park", "whip_pan", "panic_hands", "mayor", ["panicked_scream", "wide_eyed_shock"], "triumph", "spark",
-                  "ZAP! Sparks popped while the ceiling door flipped wide open!",
-                  props=["door"], pause=0.18),
-            _beat("haunted_park", "wide_establish", "cheer", "liam", ["happy_grin", "smirk"], "triumph", "bell",
-                  "Golden tokens rained upstairs while Liam and Maya cheered!",
-                  props=["treasure_gold"], pause=0.18),
-            _beat("haunted_park", "push_in", "recoil", "gw", ["wide_eyed_shock", "scared_side_glance"], "reveal", "spark",
-                  "Wait—level ten glitched open one secret arcade cellar below.",
-                  props=["door"], pause=0.18),
-            _beat("haunted_park", "over_shoulder", "idle_look", "maya", ["happy_grin", "scared_side_glance"], "curious", "pop",
-                  "'Careful!' Maya laughed sharing warm supper pizza slices nearby.",
-                  props=["food_plate"], pause=0.18),
-            _beat("haunted_park", "closeup_face", "nod", "liam", ["happy_grin", "smirk"], "happy", "pop",
-                  "The Attendant taped the door shut cleanly with bright ribbons.",
-                  props=["door"], pause=0.18),
-            _beat("haunted_park", "crash_zoom", "shrug", "gw", ["smirk", "happy_grin"], "triumph", "pop_ding",
-                  "Level ten stays banned—nobody reclaimed my free tokens!",
-                  props=["treasure_gold"], pause=0.45),
+            # Act 1
+            _beat("haunted_park", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
+                  "In this town, nobody beats Level 10 arcade.", props=["red_button"], pause=0.16, act=1),
+            _beat("haunted_park", "wide_establish", "idle_look", "gw", ["wide_eyed_shock", "scared_side_glance"], "curious", "click",
+                  "Rumors warned every Stage 9 champion vanished by midnight.", props=["alarm_clock"], pause=0.14, act=1),
+            _beat("kitchen", "over_shoulder", "nod", "max", ["happy_grin", "smirk"], "happy", "coin_clink",
+                  "Best friend Max trained daily beside Maya over toast.", props=["treasure_gold", "food_plate"], pause=0.14, act=1),
+            _beat("haunted_park", "closeup_face", "talk_fast", "shopkeeper", ["angry_furrowed", "smirk"], "tense", "door_slam",
+                  "Every closing bell, the Attendant bolted one scarred back door.", props=["door"], pause=0.14, act=1),
+            # Act 2
+            _beat("haunted_park", "over_shoulder", "press_button", "max", ["happy_grin", "wide_eyed_shock"], "curious", "pop",
+                  "Friday night, Max stacked gold coins beside arcade buttons.", props=["treasure_gold", "red_button"], pause=0.14, act=2),
+            _beat("haunted_park", "whip_pan", "recoil", "maya", ["wide_eyed_shock", "panicked_scream"], "tense", "spark",
+                  "At nine-ninety, rear wires sparked and shook heavy doors!", props=["wall_socket_cord", "door"], pause=0.14, act=2),
+            _beat("haunted_park", "crash_zoom", "press_button", "gw", ["smirk", "wide_eyed_shock"], "tense", "click",
+                  "Nobody watched—so Max beat Level 10 at midnight bells!", props=["red_button", "alarm_clock"], pause=0.14, act=2),
+            _beat("haunted_park", "prop_insert", "idle_look", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "hatch_creak",
+                  "CLICK! Our machine slid aside, opening stairs deep underground!", props=["door"], pause=0.16, act=2),
+            # Act 3
+            _beat("haunted_park", "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+                  "Heart thumping, we followed neon trails past locked gates.", props=["door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "Below glowed a basement console trapping missing neighborhood kids!", props=["spaceship_console"], pause=0.16, act=3),
+            _beat("billionaire_bunker", "prop_insert", "idle_look", "maya", ["panicked_scream", "wide_eyed_shock"], "reveal", "factory_hum",
+                  "Every trapped player stood wired under humming mind-control switches!", props=["red_button"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "intercom",
+                  "Above on balconies, the Mayor scooped endless tournament gold!", props=["treasure_gold", "golden_mic"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "closeup_face", "recoil", "max", ["scared_side_glance", "angry_furrowed"], "panic", "gasp",
+                  "Recording quick phone video, Max pulled us safely upstairs.", props=["phone"], pause=0.16, act=3),
+            # Act 4
+            _beat("kitchen", "over_shoulder", "talk_fast", "maya", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
+                  "Next afternoon we studied phone maps planning our rescue.", props=["phone"], pause=0.14, act=4),
+            _beat("kitchen", "closeup_face", "nod", "max", ["angry_furrowed", "smirk"], "chase", "click",
+                  "Max spotted prize trucks rolling beside the rear door.", props=["vehicle", "door"], pause=0.14, act=4),
+            _beat("haunted_park", "push_in", "lean_in", "gw", ["scared_side_glance", "angry_furrowed"], "chase", "footsteps",
+                  "Hiding inside prize barrels, we rode underground past doors!", props=["door"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "walk_in", "gw", ["angry_furrowed", "talking_open"], "chase", "whoosh",
+                  "Maya crept past bright consoles toward the power cord.", props=["spaceship_console", "wall_socket_cord"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "over_shoulder", "grab_prop", "max", ["angry_furrowed", "smirk"], "chase", "click",
+                  "Max jammed brass coins inside their alarm button lock.", props=["treasure_gold", "red_button"], pause=0.16, act=4),
+            # Act 5
+            _beat("billionaire_bunker", "whip_pan", "recoil", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "Suddenly intercom alarms yelled: 'Basement intruders! Grab them!'", props=["golden_mic"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "talk_fast", "shopkeeper", ["angry_furrowed", "smirk"], "panic", "alarm_clock",
+                  "Guard lights flashed as Attendants yanked exit levers shut!", props=["lever", "door"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "over_shoulder", "panic_hands", "maya", ["panicked_scream", "wide_eyed_shock"], "panic", "factory_hum",
+                  "Controlled kids trapped Maya—until Max smashed the reset button!", props=["red_button"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "cheer", "gw", ["wide_eyed_shock", "happy_grin"], "reveal", "spark",
+                  "Consoles flickered, and freed kids tackled guards for us!", props=["spaceship_console"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "I grabbed and unplugged their glitch cord from the wall!", props=["wall_socket_cord"], pause=0.20, act=5),
+            # Act 6
+            _beat("haunted_park", "wide_establish", "cheer", "max", ["happy_grin", "smirk"], "triumph", "warm_chime",
+                  "Every kid cheered climbing up sunlit steps to freedom.", props=["door"], pause=0.16, act=6),
+            _beat("haunted_park", "over_shoulder", "nod", "maya", ["happy_grin", "neutral"], "happy", "pop",
+                  "We celebrated high-score gold while Maya laughed beside us.", props=["treasure_gold"], pause=0.14, act=6),
+            _beat("haunted_park", "push_in", "shrug", "gw", ["smirk", "scared_side_glance"], "reveal", "pop_ding",
+                  "Yet nobody found who controlled Level 10 via intercom mic.", props=["golden_mic"], pause=0.42, act=6),
         ],
     },
     {
-        "premise_id": "frozen_crosswalk_rule",
-        "universe": "crosswalk_magnet_rule",
-        "environment_type": "town_square",
-        "gag_candidate": False,
-        "title": "In This Town, Stepping Off The Crosswalk Freezes You Solid #Shorts",
-        "hook": "In this town, one step off a crosswalk freezes both sneakers solid.",
-        "theme": "crosswalk_magnet_mystery",
-        "twist": "The Mayor buried giant electromagnet coils beneath Main Street controlled from a sidewalk breaker cord.",
-        "cast": [
-            {"id": "mom", "preset": "mom", "label": "Mom"},
-            {"id": "liam", "preset": "best_friend_boy", "label": "Liam"},
-            {"id": "neighbor", "preset": "neighbor", "label": "Neighbor"},
-            {"id": "mayor", "preset": "mayor", "label": "Mayor"},
-        ],
-        "shots": [
-            _beat("town_square", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
-                  "In this town, stepping off crosswalks freezes your sneakers solid.",
-                  props=["vehicle"], pause=0.18),
-            _beat("town_square", "prop_insert", "panic_hands", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "click",
-                  "Miss white paint once, and magnets lock your shoes tight.",
-                  props=["vehicle"], pause=0.18),
-            _beat("kitchen", "over_shoulder", "nod", "mom", ["happy_grin", "scared_side_glance"], "happy", "whoosh",
-                  "Mom checked my phone route twice beside warm breakfast toast!",
-                  props=["phone", "food_plate"], pause=0.18),
-            _beat("kitchen", "prop_insert", "idle_look", "gw", ["neutral", "talking_open"], "tense", "clock_tick",
-                  "Checking the clock at eight, I stepped carefully outside.",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("town_square", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "tense", "footsteps",
-                  "Kids balanced single-file along painted crosswalk stripes past cars.",
-                  props=["vehicle"], pause=0.18),
-            _beat("town_square", "whip_pan", "recoil", "liam", ["wide_eyed_shock", "panicked_scream"], "panic", "click",
-                  "Wind blew Liam's lunch toast one step past the curb!",
-                  props=["food_plate"], pause=0.18),
-            _beat("town_square", "closeup_face", "freeze_pose", "liam", ["panicked_scream", "wide_eyed_shock"], "panic", "alarm",
-                  "CLANK! His shoes froze solid as traffic rolled closer!",
-                  props=["vehicle"], pause=0.18),
-            _beat("town_square", "over_shoulder", "panic_hands", "neighbor", ["scared_side_glance", "panicked_scream"], "tense", "gasp",
-                  "Neighbor stepped out to help and froze solid beside him!",
-                  props=["red_button"], pause=0.18),
-            _beat("town_square", "prop_insert", "press_button", "gw", ["angry_furrowed", "panicked_scream"], "panic", "click",
-                  "Smashing the crosswalk button jammed—red bulbs stayed lit!",
-                  props=["red_button"], pause=0.18),
-            _beat("town_square", "push_in", "idle_look", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "clock_tick",
-                  "Wait—heavy humming led straight toward the plaza tower clock!",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("town_square", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "bass_drop",
-                  "On stage grinned the Mayor gripping a brass lever!",
-                  props=["lever"], pause=0.18),
-            _beat("town_square", "prop_insert", "beam_steal", "mayor", ["smirk", "happy_grin"], "reveal", "spark",
-                  "Every jaywalking ticket dropped gold straight beside his lever!",
-                  props=["treasure_gold", "lever"], pause=0.18),
-            _beat("town_square", "crash_zoom", "talk_fast", "mayor", ["angry_furrowed", "smirk"], "panic", "whoosh",
-                  "'Stay off paint!' he laughed pushing cars closer ahead!",
-                  props=["vehicle"], pause=0.18),
-            _beat("town_square", "chase_follow", "sprint_forward", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
-                  "I hopped strictly across white stripes behind his box!",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("town_square", "over_shoulder", "recoil", "gw", ["angry_furrowed", "wide_eyed_shock"], "chase", "click",
-                  "Look—one thick orange street cord plugged inside that wall!",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("town_square", "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "panicked_scream"], "chase", "whoosh",
-                  "He shouted stop—both hands locked onto that plug!",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("town_square", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
-                  "And I unplugged the magnet cord from its outlet!",
-                  props=["wall_socket_cord"], pause=0.22),
-            _beat("town_square", "crash_zoom", "cheer", "liam", ["happy_grin", "smirk"], "triumph", "bell",
-                  "SNAP! Frozen sneakers freed right before the bus braked!",
-                  props=["vehicle"], pause=0.18),
-            _beat("town_square", "whip_pan", "panic_hands", "mayor", ["panicked_scream", "wide_eyed_shock"], "triumph", "click",
-                  "The Mayor tripped onto wet paint spilling gold everywhere!",
-                  props=["treasure_gold"], pause=0.18),
-            _beat("town_square", "wide_establish", "cheer", "neighbor", ["happy_grin", "smirk"], "triumph", "pop",
-                  "Neighbors cheered wildly as crosswalk lights flashed calm green!",
-                  props=["red_button"], pause=0.18),
-            _beat("kitchen", "over_shoulder", "nod", "mom", ["happy_grin", "neutral"], "happy", "pop",
-                  "Mom smiled amazed hearing one pulled cable saved Main Street.",
-                  props=["wall_socket_cord", "food_plate"], pause=0.18),
-            _beat("town_square", "push_in", "shrug", "gw", ["smirk", "happy_grin"], "triumph", "pop_ding",
-                  "Now we skate everywhere—and Liam chains down his lunch plate.",
-                  props=["food_plate"], pause=0.45),
-        ],
-    },
-    {
-        "premise_id": "homework_door_lock",
-        "universe": "homework_lock_rule",
-        "environment_type": "school_hallway",
-        "gag_candidate": False,
-        "title": "In This Town, Your Front Door Locks Until Homework Hits Zero #Shorts",
-        "hook": "In this town, your front door stays bolted until every homework sheet ends.",
-        "theme": "homework_lock_mystery",
-        "twist": "The Teacher wired an extra secret quiz into the hallway breaker cord so kids stayed trapped late.",
-        "cast": [
-            {"id": "dad", "preset": "dad", "label": "Dad"},
-            {"id": "maya", "preset": "best_friend_girl", "label": "Maya"},
-            {"id": "liam", "preset": "best_friend_boy", "label": "Liam"},
-            {"id": "teacher", "preset": "teacher", "label": "Teacher"},
-        ],
-        "shots": [
-            _beat("kitchen", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
-                  "In this town, front doors lock until homework hits zero.",
-                  props=["door"], pause=0.18),
-            _beat("kitchen", "prop_insert", "idle_look", "gw", ["scared_side_glance", "talking_open"], "tense", "click",
-                  "Leave one math page undone, and brass handles stay bolted!",
-                  props=["door"], pause=0.18),
-            _beat("kitchen", "prop_insert", "hold_board", "dad", ["smirk", "neutral"], "happy", "click",
-                  "Dad tapped his morning chalkboard right beside warm toast.",
-                  props=["chalkboard_toast", "food_plate"], pause=0.18),
-            _beat("kitchen", "closeup_face", "talk_fast", "gw", ["happy_grin", "smirk"], "happy", "pop",
-                  "I finished all worksheets early expecting one smooth afternoon!",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("school_hallway", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "tense", "door_slam",
-                  "At five o'clock, every school exit door stayed bolted shut!",
-                  props=["door"], pause=0.18),
-            _beat("school_hallway", "over_shoulder", "panic_hands", "maya", ["wide_eyed_shock", "panicked_scream"], "panic", "gasp",
-                  "Maya showed her phone with forty kids locked inside!",
-                  props=["phone"], pause=0.18),
-            _beat("school_hallway", "closeup_face", "recoil", "liam", ["scared_side_glance", "angry_furrowed"], "tense", "alarm",
-                  "Liam noticed fresh chalk multiplying across classroom boards!",
-                  props=["chalkboard_quiz"], pause=0.18),
-            _beat("school_hallway", "push_in", "idle_look", "gw", ["scared_side_glance", "wide_eyed_shock"], "tense", "clock_tick",
-                  "Wait—how did extra math quizzes keep appearing past five?",
-                  props=["alarm_clock", "chalkboard_quiz"], pause=0.18),
-            _beat("school_hallway", "low_angle_hero", "point_up", "teacher", ["smirk", "angry_furrowed"], "reveal", "bass_drop",
-                  "Around row four stood Teacher laughing beside a red switch!",
-                  props=["red_button", "chalkboard_quiz"], pause=0.18),
-            _beat("school_hallway", "prop_insert", "press_button", "teacher", ["smirk", "angry_furrowed"], "reveal", "click",
-                  "Every button tap sent bonus problems into our lockers!",
-                  props=["red_button"], pause=0.18),
-            _beat("school_hallway", "crash_zoom", "talk_fast", "teacher", ["angry_furrowed", "smirk"], "panic", "whoosh",
-                  "'Bonus homework forever!' she giggled locking the hallway door.",
-                  props=["door"], pause=0.18),
-            _beat("school_hallway", "over_shoulder", "lean_in", "maya", ["wide_eyed_shock", "talking_open"], "tense", "pop",
-                  "Maya aimed her phone screen toward cables behind Teacher's podium!",
-                  props=["phone", "wall_socket_cord"], pause=0.18),
-            _beat("school_hallway", "chase_follow", "sprint_forward", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
-                  "I slid past green lockers straight toward the wall socket!",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("school_hallway", "whip_pan", "recoil", "teacher", ["panicked_scream", "angry_furrowed"], "panic", "gasp",
-                  "Teacher spun around grabbing her button inches behind me!",
-                  props=["red_button"], pause=0.18),
-            _beat("school_hallway", "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "talking_open"], "chase", "whoosh",
-                  "Both hands locked tightly onto that heavy server plug.",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("school_hallway", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
-                  "And I unplugged the pop-quiz machine from the wall!",
-                  props=["wall_socket_cord"], pause=0.22),
-            _beat("school_hallway", "crash_zoom", "panic_hands", "teacher", ["panicked_scream", "wide_eyed_shock"], "triumph", "spark",
-                  "POP! Sparks flashed as bonus quiz boards erased completely!",
-                  props=["chalkboard_quiz"], pause=0.18),
-            _beat("school_hallway", "wide_establish", "cheer", "maya", ["happy_grin", "smirk"], "triumph", "bell",
-                  "CLICK! Every front door across town swung open!",
-                  props=["door"], pause=0.18),
-            _beat("school_hallway", "orbit_left", "wave", "liam", ["happy_grin", "neutral"], "triumph", "pop",
-                  "Liam cheered racing down sunny front stairs outside!",
-                  props=["door"], pause=0.18),
-            _beat("kitchen", "push_in", "nod", "dad", ["happy_grin", "neutral"], "happy", "pop",
-                  "Dad swung our door wide tossing warm supper toast.",
-                  props=["door", "food_plate"], pause=0.18),
-            _beat("kitchen", "over_shoulder", "lean_in", "gw", ["happy_grin", "smirk"], "happy", "click",
-                  "Nobody touched another pencil near bedtime clocks tonight!",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("kitchen", "crash_zoom", "shrug", "gw", ["smirk", "happy_grin"], "triumph", "pop_ding",
-                  "Always check where Teacher's pop quizzes plug in.",
-                  props=["chalkboard_quiz"], pause=0.45),
-        ],
-    },
-    {
-        "premise_id": "midnight_mirror_swap",
-        "universe": "mirror_town_rule",
+        "premise_id": "twin_reflection_mirror",
+        "universe": "velvet_mirror_dimension",
         "environment_type": "kitchen",
         "gag_candidate": True,
-        "title": "In This Town, Mirrors Lock Your Reflection Outside After 9 PM #Shorts",
-        "hook": "In this town, looking in a mirror after nine swaps you out.",
-        "theme": "mirror_portal_mystery",
-        "twist": "My reflection stepped out wearing my spare jacket until I pulled the plaza clock's mirror portal breaker.",
+        "title": "In This Town, One Mirror Stays Covered Every Night #Shorts",
+        "hook": "In this town, every house hides one mirror under black velvet.",
+        "theme": "mirror_dimension_twin",
+        "twist": "My reflection pulled me through glass into a mirror town until my twin helped unplug the tower switch—dropping into a yellow glitch hall.",
         "cast": [
             {"id": "mom", "preset": "mom", "label": "Mom"},
-            {"id": "liam", "preset": "best_friend_boy", "label": "Liam"},
-            {"id": "mayor", "preset": "mayor", "label": "Mayor"},
+            {"id": "max", "preset": "best_friend_boy", "label": "Max"},
+            {"id": "mayor", "preset": "mayor", "label": "Mirror Warden"},
         ],
         "shots": [
+            # Act 1
             _beat("kitchen", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
-                  "In this town, mirrors past nine lock your reflection outside.",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("kitchen", "prop_insert", "idle_look", "mom", ["scared_side_glance", "neutral"], "tense", "clock_tick",
-                  "Mom quickly covered every kitchen mirror past bedtime clocks!",
-                  props=["alarm_clock", "door"], pause=0.18),
-            _beat("kitchen", "over_shoulder", "nod", "gw", ["smirk", "neutral"], "curious", "pop",
-                  "Checking my phone near dinner plate, I ignored warnings.",
-                  props=["phone", "food_plate"], pause=0.18),
-            _beat("kitchen", "push_in", "idle_look", "gw", ["scared_side_glance", "wide_eyed_shock"], "tense", "clock_tick",
-                  "At nine-oh-two sharp, cold wind hummed behind the door!",
-                  props=["alarm_clock", "door"], pause=0.18),
-            _beat("kitchen", "closeup_face", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "panic", "gasp",
-                  "I blinked once—and my grinning copy stepped straight outside!",
-                  props=["door"], pause=0.18),
-            _beat("town_square", "chase_follow", "sprint_forward", "gw", ["angry_furrowed", "panicked_scream"], "chase", "footsteps",
-                  "My reflection bolted through the door toward town plaza!",
-                  props=["door"], pause=0.18),
-            _beat("town_square", "over_shoulder", "panic_hands", "liam", ["wide_eyed_shock", "scared_side_glance"], "tense", "pop",
-                  "Liam dropped his phone seeing two of me sprinting!",
-                  props=["phone"], pause=0.18),
-            _beat("town_square", "whip_pan", "recoil", "liam", ["scared_side_glance", "panicked_scream"], "panic", "alarm",
-                  "'Wait!' Liam gasped as escaped doubles hit crosswalk switches!",
-                  props=["red_button"], pause=0.18),
-            _beat("town_square", "push_in", "idle_look", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "clock_tick",
-                  "Why did my double march toward that humming clock tower?",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("town_square", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "bass_drop",
-                  "The Mayor stood gripping a glowing crimson portal lever!",
-                  props=["lever", "red_button"], pause=0.18),
-            _beat("town_square", "crash_zoom", "talk_fast", "mayor", ["smirk", "angry_furrowed"], "panic", "whoosh",
-                  "'Doubles pay double town taxes!' he laughed cranking the lever!",
-                  props=["lever"], pause=0.18),
-            _beat("town_square", "chase_follow", "sprint_forward", "gw", ["angry_furrowed", "panicked_scream"], "chase", "footsteps",
-                  "My double blocked Main Street, so I ducked past cars!",
-                  props=["vehicle"], pause=0.18),
-            _beat("town_square", "prop_insert", "press_button", "gw", ["angry_furrowed", "talking_open"], "chase", "click",
-                  "I slammed the button freezing runaway shadows right away!",
-                  props=["red_button"], pause=0.18),
-            _beat("town_square", "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "talking_open"], "chase", "whoosh",
-                  "Behind the pillar, both hands gripped his mirror transformer plug!",
-                  props=["wall_socket_cord"], pause=0.18),
-            _beat("town_square", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
-                  "And I unplugged the portal cord from the wall!",
-                  props=["wall_socket_cord"], pause=0.22),
-            _beat("town_square", "whip_pan", "panic_hands", "mayor", ["panicked_scream", "wide_eyed_shock"], "triumph", "spark",
-                  "WHOOSH! Every shadow zipped back inside glass leaving him stunned!",
-                  props=["door"], pause=0.18),
-            _beat("town_square", "wide_establish", "cheer", "liam", ["happy_grin", "smirk"], "triumph", "bell",
-                  "Liam cheered loudly as bells rang cleanly past nine!",
-                  props=["alarm_clock"], pause=0.18),
-            _beat("town_square", "over_shoulder", "nod", "mom", ["happy_grin", "neutral"], "happy", "pop",
-                  "Mom hugged me gently outside the bright plaza door.",
-                  props=["door"], pause=0.18),
-            _beat("kitchen", "push_in", "nod", "gw", ["happy_grin", "smirk"], "happy", "pop",
-                  "Back home we covered every mirror cleanly before bed.",
-                  props=["door"], pause=0.18),
-            _beat("kitchen", "closeup_face", "idle_look", "gw", ["wide_eyed_shock", "scared_side_glance"], "curious", "clock_tick",
-                  "Though past midnight my spoon rattled beside dinner plate...",
-                  props=["food_plate", "alarm_clock"], pause=0.18),
-            _beat("kitchen", "over_shoulder", "recoil", "gw", ["scared_side_glance", "smirk"], "curious", "pop",
-                  "One flashlight blink showed muddy sneakers near our door.",
-                  props=["door"], pause=0.18),
-            _beat("kitchen", "crash_zoom", "shrug", "gw", ["smirk", "happy_grin"], "triumph", "pop_ding",
-                  "Wait—who finished brushing teeth wearing backwards jacket sleeves?!",
-                  props=["food_plate"], pause=0.45),
+                  "In this town, every home covers one mirror.", props=["door"], pause=0.16, act=1),
+            _beat("kitchen", "wide_establish", "nod", "mom", ["sad_frown", "scared_side_glance"], "tense", "clock_tick",
+                  "Mom warned lifting velvet past midnight meant vanishing forever.", props=["alarm_clock", "door"], pause=0.14, act=1),
+            _beat("kitchen", "over_shoulder", "talk_fast", "max", ["happy_grin", "smirk"], "happy", "pop",
+                  "Best friend Max joked nobody knew why over toast.", props=["food_plate"], pause=0.14, act=1),
+            _beat("kitchen", "prop_insert", "idle_look", "gw", ["neutral", "smirk"], "curious", "click",
+                  "Every night locks clicked tight before sleeping bells rang.", props=["food_plate", "door"], pause=0.14, act=1),
+            # Act 2
+            _beat("kitchen", "closeup_face", "recoil", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "clock_tick",
+                  "At three AM, soft knocking tapped behind that velvet!", props=["door", "alarm_clock"], pause=0.14, act=2),
+            _beat("kitchen", "whip_pan", "grab_prop", "gw", ["wide_eyed_shock", "panicked_scream"], "panic", "gasp",
+                  "Peeking underneath, I froze seeing my crying mirror twin!", props=["door"], pause=0.14, act=2),
+            _beat("kitchen", "over_shoulder", "talk_fast", "gw", ["panicked_scream", "sad_frown"], "panic", "glass_break",
+                  "'Swap places!' my double whispered, reaching through cold glass!", props=["door"], pause=0.14, act=2),
+            _beat("kitchen", "crash_zoom", "recoil", "gw", ["panicked_scream", "wide_eyed_shock"], "panic", "whoosh",
+                  "Mom's door creaked—I stumbled, and hands pulled me through!", props=["door"], pause=0.16, act=2),
+            # Act 3
+            _beat("haunted_park", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "scared_side_glance"], "reveal", "bass_drop",
+                  "I tumbled onto purple grass inside a mirror town!", props=["door"], pause=0.16, act=3),
+            _beat("haunted_park", "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+                  "Backwards signs loomed above terrified kids behind dark doors.", props=["door"], pause=0.14, act=3),
+            _beat("haunted_park", "prop_insert", "lean_in", "max", ["wide_eyed_shock", "scared_side_glance"], "tense", "pop",
+                  "Hiding outside, I spotted Max's trapped twin checking phones!", props=["phone"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "over_shoulder", "idle_look", "gw", ["angry_furrowed", "wide_eyed_shock"], "reveal", "factory_hum",
+                  "Humming cables led beneath stairs into a hidden bunker!", props=["wall_socket_cord", "door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "intercom",
+                  "The Mirror Warden swapped families with obedient robot doubles!", props=["golden_mic", "lever"], pause=0.16, act=3),
+            # Act 4
+            _beat("haunted_park", "over_shoulder", "talk_fast", "max", ["angry_furrowed", "wide_eyed_shock"], "tense", "pop",
+                  "Back outside, Max's twin and I planned via phone.", props=["phone"], pause=0.14, act=4),
+            _beat("haunted_park", "closeup_face", "nod", "max", ["angry_furrowed", "smirk"], "chase", "click",
+                  "Breaking his switch would send every swapped kid home!", props=["red_button"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "push_in", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "chase", "footsteps",
+                  "Pushing a glass cart, we rolled cleanly past guards.", props=["vehicle", "door"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "lean_in", "max", ["angry_furrowed", "talking_open"], "chase", "hatch_creak",
+                  "We crept quietly behind the Warden's main console.", props=["spaceship_console"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "over_shoulder", "grab_prop", "gw", ["angry_furrowed", "smirk"], "chase", "whoosh",
+                  "Inches from the cord, Max raised shards toward locks!", props=["wall_socket_cord"], pause=0.16, act=4),
+            # Act 5
+            _beat("billionaire_bunker", "whip_pan", "recoil", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "CRASH! Speakers screamed: 'Real kid inside—seal mirror doors!'", props=["golden_mic", "door"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "pull_lever", "mayor", ["angry_furrowed", "smirk"], "panic", "alarm_clock",
+                  "The Warden slammed Max aside and gripped his lever!", props=["red_button", "lever"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "over_shoulder", "panic_hands", "max", ["panicked_scream", "wide_eyed_shock"], "panic", "glass_break",
+                  "Blinding mirror beams fired straight at our return door!", props=["beam_stream", "door"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "recoil", "max", ["angry_furrowed", "happy_grin"], "reveal", "whoosh",
+                  "Suddenly my loyal mirror twin tackled his knees down!", props=["lever"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "Before lasers hit, I unplugged his cord from the wall!", props=["wall_socket_cord", "laser_blaster"], pause=0.20, act=5),
+            # Act 6
+            _beat("kitchen", "wide_establish", "cheer", "mom", ["happy_grin", "crying"], "triumph", "warm_chime",
+                  "POOF! I flew home through glass as Mom cheered!", props=["door"], pause=0.16, act=6),
+            _beat("kitchen", "over_shoulder", "nod", "max", ["happy_grin", "neutral"], "happy", "pop",
+                  "Max ran laughing beside toast while mirrors stayed covered.", props=["food_plate"], pause=0.14, act=6),
+            _beat("kitchen", "push_in", "shrug", "gw", ["smirk", "scared_side_glance"], "reveal", "pop_ding",
+                  "Still, before bedtime, my mirror blinked before I did.", props=["alarm_clock", "door"], pause=0.42, act=6),
         ],
     },
     {
-        "premise_id": "shrink_school_lies",
-        "universe": "shrinking_school",
-        "environment_type": "shrink_school",
+        "premise_id": "clocktower_extra_hour",
+        "universe": "thirteenth_hour_town",
+        "environment_type": "town_square",
         "gag_candidate": False,
-        "title": "In This Town, Every Lie At School Shrinks You One Inch #Shorts",
-        "hook": "In this town, every lie at school shrinks you down one inch.",
-        "theme": "shrinking_ruler_school",
-        "twist": "The Principal shrinks troublemakers beside a giant yardstick to lock recess—until Greyish-wolf pulls the dial cord.",
+        "title": "In This Town, The Clock Strikes Thirteen Every Friday #Shorts",
+        "hook": "In this town, the clocktower strikes thirteen every Friday night.",
+        "theme": "caretaker_memory_erase_lab",
+        "twist": "Hooded caretakers erased clues during the hidden thirteenth hour until we pulled the tower gear cord, leaving one watchmaker free.",
         "cast": [
-            {"id": "liam", "preset": "best_friend_boy", "label": "Liam"},
             {"id": "maya", "preset": "best_friend_girl", "label": "Maya"},
-            {"id": "mayor", "preset": "mayor", "label": "Principal"},
+            {"id": "dad", "preset": "dad", "label": "Dad"},
+            {"id": "mayor", "preset": "mayor", "label": "Watchmaker"},
         ],
         "shots": [
-            _beat("shrink_school", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
-                  "In this town, school lies shrink you one inch.",
-                  props=["giant_ruler"], pause=0.18),
-            _beat("shrink_school", "prop_insert", "idle_look", "gw", ["neutral", "talking_open"], "curious", "clock_tick",
-                  "Tell two fibs, and lockers tower like brick walls!",
-                  props=["giant_ruler", "door"], pause=0.18),
+            # Act 1
+            _beat("town_square", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
+                  "In this town, the clock strikes thirteen Friday nights.", props=["alarm_clock"], pause=0.16, act=1),
+            _beat("town_square", "wide_establish", "idle_look", "gw", ["neutral", "smirk"], "curious", "bell",
+                  "That hidden extra hour vanished completely from memory daily.", props=["alarm_clock"], pause=0.14, act=1),
+            _beat("kitchen", "over_shoulder", "nod", "dad", ["happy_grin", "neutral"], "happy", "pop",
+                  "Dad laughed over toast saying our town slept soundly.", props=["food_plate"], pause=0.14, act=1),
+            _beat("kitchen", "closeup_face", "talk_fast", "maya", ["smirk", "neutral"], "happy", "clock_tick",
+                  "Best friend Maya swore lost hours felt eerily cold.", props=["alarm_clock"], pause=0.14, act=1),
+            # Act 2
+            _beat("town_square", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "curious", "footsteps",
+                  "Friday dawn, fresh paint covered old Main Street cracks.", props=["vehicle"], pause=0.14, act=2),
+            _beat("school_hallway", "over_shoulder", "idle_look", "maya", ["wide_eyed_shock", "scared_side_glance"], "tense", "pop",
+                  "Even Maya's scratched locker door vanished smooth overnight!", props=["door"], pause=0.14, act=2),
+            _beat("kitchen", "prop_insert", "press_button", "gw", ["smirk", "angry_furrowed"], "tense", "click",
+                  "So I set my loud clock button under pillows.", props=["alarm_clock", "red_button"], pause=0.14, act=2),
+            _beat("kitchen", "whip_pan", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "panic", "bell",
+                  "BONG! Thirteen clock bells jolted me wide awake!", props=["alarm_clock"], pause=0.16, act=2),
+            # Act 3
+            _beat("town_square", "chase_follow", "lean_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+                  "Sneaking outside doors, I saw hooded guards repainting roads!", props=["door"], pause=0.14, act=3),
+            _beat("town_square", "prop_insert", "idle_look", "mayor", ["smirk", "angry_furrowed"], "tense", "whoosh",
+                  "They hid fallen notes down a dark park shaft!", props=["door"], pause=0.14, act=3),
+            _beat("haunted_park", "over_shoulder", "grab_prop", "gw", ["scared_side_glance", "wide_eyed_shock"], "tense", "hatch_creak",
+                  "Once guards turned, I opened their iron hatch door.", props=["door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "Below roared a secret gear labyrinth beneath Main Street!", props=["spaceship_console"], pause=0.16, act=3),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "factory_hum",
+                  "The Watchmaker used hour thirteen hiding crimes while we slept!", props=["alarm_clock", "lever"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "closeup_face", "recoil", "gw", ["panicked_scream", "scared_side_glance"], "panic", "clock_tick",
+                  "With seconds left, I snapped phone photos and climbed.", props=["phone"], pause=0.16, act=3),
+            # Act 4
+            _beat("kitchen", "over_shoulder", "talk_fast", "maya", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
+                  "Next morning Maya stared at phone proof over toast.", props=["phone", "food_plate"], pause=0.14, act=4),
+            _beat("kitchen", "closeup_face", "nod", "maya", ["angry_furrowed", "smirk"], "chase", "click",
+                  "We set two pocket clocks planning our Friday raid.", props=["alarm_clock"], pause=0.14, act=4),
+            _beat("town_square", "push_in", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "chase", "footsteps",
+                  "When thirteen chimed, we hid inside a supply cart.", props=["vehicle"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "lean_in", "maya", ["angry_furrowed", "talking_open"], "chase", "hatch_creak",
+                  "Slipping past stone doors, we reached spinning clock gears.", props=["door", "alarm_clock"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "over_shoulder", "grab_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "factory_hum",
+                  "Maya braced her clock switch beside their breaker wall!", props=["red_button", "alarm_clock"], pause=0.16, act=4),
+            # Act 5
+            _beat("billionaire_bunker", "whip_pan", "recoil", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "ALARMS! An intercom roared: 'Awake kids inside—stop them!'", props=["golden_mic"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "talk_fast", "mayor", ["angry_furrowed", "smirk"], "panic", "alarm_clock",
+                  "Guards locked steel doors while the Watchmaker hit erase!", props=["door", "red_button"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "over_shoulder", "panic_hands", "maya", ["panicked_scream", "wide_eyed_shock"], "panic", "spark",
+                  "Memory-wipe beams swept fast toward trapped Maya ahead!", props=["beam_stream"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "recoil", "maya", ["angry_furrowed", "happy_grin"], "reveal", "bell",
+                  "Maya slammed her ringing clock onto speakers, waking guards!", props=["alarm_clock", "golden_mic"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "Freed caretakers stepped back as I unplugged hour thirteen!", props=["wall_socket_cord"], pause=0.20, act=5),
+            # Act 6
+            _beat("town_square", "wide_establish", "cheer", "dad", ["happy_grin", "smirk"], "triumph", "warm_chime",
+                  "Twelve bells rang cleanly while Dad hugged us outside.", props=["alarm_clock"], pause=0.16, act=6),
             _beat("kitchen", "over_shoulder", "nod", "maya", ["happy_grin", "neutral"], "happy", "pop",
-                  "Maya stayed tall telling truth about burnt breakfast toast.",
-                  props=["food_plate"], pause=0.18),
-            _beat("shrink_school", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "tense", "door_slam",
-                  "Down the hall walked Liam grinning proudly past class.",
-                  props=["door"], pause=0.18),
-            _beat("shrink_school", "prop_insert", "recoil", "liam", ["scared_side_glance", "panicked_scream"], "panic", "shrink",
-                  "Liam bragged he aced math—and shrank under his desk!",
-                  props=["giant_ruler", "chalkboard_quiz"], scale_override={"liam": 0.48}, pause=0.18),
-            _beat("shrink_school", "over_shoulder", "lean_in", "maya", ["wide_eyed_shock", "angry_furrowed"], "tense", "gasp",
-                  "Maya whispered down low beside giant stacked textbooks!",
-                  props=["phone"], scale_override={"liam": 0.48, "maya": 0.62}, pause=0.18),
-            _beat("shrink_school", "closeup_face", "talk_fast", "liam", ["panicked_scream", "crying"], "panic", "click",
-                  "'Help!' Liam squeaked. 'My pocket phone feels huge!'",
-                  props=["phone"], scale_override={"liam": 0.48}, pause=0.18),
-            _beat("shrink_school", "crash_zoom", "recoil", "maya", ["panicked_scream", "wide_eyed_shock"], "panic", "alarm",
-                  "Another nervous excuse shrank Maya beside that giant ruler!",
-                  props=["giant_ruler"], scale_override={"liam": 0.40, "maya": 0.50}, pause=0.18),
-            _beat("shrink_school", "push_in", "idle_look", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "clock_tick",
-                  "Wait—why was the school ruler glowing neon beside class?",
-                  props=["giant_ruler", "chalkboard_quiz"], pause=0.18),
-            _beat("shrink_school", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "bass_drop",
-                  "On stage grinned the Principal turning a silver lever!",
-                  props=["lever", "giant_ruler"], pause=0.18),
-            _beat("shrink_school", "prop_insert", "pull_lever", "mayor", ["smirk", "angry_furrowed"], "reveal", "whoosh",
-                  "He wired the giant ruler to hush noisy kids!",
-                  props=["lever", "giant_ruler"], pause=0.18),
-            _beat("shrink_school", "crash_zoom", "talk_fast", "mayor", ["angry_furrowed", "smirk"], "panic", "whoosh",
-                  "'Stay quiet!' he yelled locking the heavy hall door.",
-                  props=["door"], pause=0.18),
-            _beat("shrink_school", "chase_follow", "sprint_forward", "gw", ["angry_furrowed", "panicked_scream"], "chase", "footsteps",
-                  "I leapt past tiny desks toward his back wall!",
-                  props=["wall_socket_cord", "chalkboard_quiz"], pause=0.18),
-            _beat("shrink_school", "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "talking_open"], "chase", "whoosh",
-                  "Before he flipped the lever, I gripped that cord!",
-                  props=["wall_socket_cord", "lever"], pause=0.18),
-            _beat("shrink_school", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
-                  "And I unplugged his shrink ray from the wall!",
-                  props=["wall_socket_cord", "lever"], pause=0.22),
-            _beat("shrink_school", "wide_establish", "cheer", "liam", ["happy_grin", "smirk"], "triumph", "bell",
-                  "POP! Liam and Maya shot right back full height!",
-                  props=["giant_ruler"], pause=0.18),
-            _beat("shrink_school", "whip_pan", "panic_hands", "mayor", ["panicked_scream", "wide_eyed_shock"], "triumph", "click",
-                  "Inspectors walked through the door—so the Principal told a lie!",
-                  props=["door"], pause=0.18),
-            _beat("shrink_school", "prop_insert", "recoil", "mayor", ["panicked_scream", "crying"], "triumph", "shrink",
-                  "POOF! He shrank ankle-high beside our sneakers past that ruler!",
-                  props=["giant_ruler"], scale_override={"mayor": 0.36}, pause=0.18),
-            _beat("shrink_school", "over_shoulder", "wave", "maya", ["happy_grin", "smirk"], "happy", "pop",
-                  "Maya cheered waving cleanly beside open classroom exit doors!",
-                  props=["door"], pause=0.18),
-            _beat("kitchen", "push_in", "nod", "gw", ["happy_grin", "neutral"], "happy", "pop",
-                  "At supper I told truth about eating cookies before plates.",
-                  props=["food_plate"], pause=0.18),
-            _beat("shrink_school", "closeup_face", "idle_look", "gw", ["neutral", "smirk"], "happy", "pop",
-                  "Wait—the tiny Principal rode home inside a pencil box!",
-                  props=["giant_ruler"], pause=0.18),
-            _beat("shrink_school", "crash_zoom", "shrug", "gw", ["smirk", "happy_grin"], "triumph", "pop_ding",
-                  "Always tell truth—or carry a super small lunch plate.",
-                  props=["food_plate"], pause=0.45),
+                  "Friday memories stayed clear beside warm family supper plates.", props=["food_plate"], pause=0.14, act=6),
+            _beat("town_square", "push_in", "shrug", "gw", ["smirk", "scared_side_glance"], "reveal", "pop_ding",
+                  "Blueprints came home safe, yet that Watchmaker escaped outdoors.", props=["door"], pause=0.42, act=6),
+        ],
+    },
+    {
+        "premise_id": "whispering_trees_orchard",
+        "universe": "truth_silver_trees_town",
+        "environment_type": "town_square",
+        "gag_candidate": False,
+        "title": "In This Town, Silver Trees Grow Only When You Tell Truth #Shorts",
+        "hook": "In this town, every child plants a silver truth tree at birth.",
+        "theme": "stolen_orchard_pipes",
+        "twist": "Bully Vance pumped stolen sap from honest kids' trees until Max and I unplugged his greenhouse siphon, yet Vance fled with one silver seed.",
+        "cast": [
+            {"id": "max", "preset": "best_friend_boy", "label": "Max"},
+            {"id": "mom", "preset": "mom", "label": "Mom"},
+            {"id": "mayor", "preset": "mayor", "label": "Vance"},
+        ],
+        "shots": [
+            # Act 1
+            _beat("town_square", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
+                  "In this town, kids plant silver trees at birth.", props=["door"], pause=0.16, act=1),
+            _beat("town_square", "wide_establish", "idle_look", "gw", ["happy_grin", "neutral"], "happy", "warm_chime",
+                  "Telling the honest truth makes your silver leaves grow!", props=["alarm_clock"], pause=0.14, act=1),
+            _beat("kitchen", "over_shoulder", "nod", "mom", ["happy_grin", "neutral"], "happy", "pop",
+                  "Mom praised my honest tree over breakfast toast.", props=["food_plate"], pause=0.14, act=1),
+            _beat("town_square", "over_shoulder", "wave", "max", ["happy_grin", "smirk"], "happy", "pop",
+                  "Best friend Max checked our tall branches every afternoon.", props=["alarm_clock"], pause=0.14, act=1),
+            # Act 2
+            _beat("town_square", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "curious", "footsteps",
+                  "Meanwhile bully Vance lied constantly about homework and bikes.", props=["vehicle"], pause=0.14, act=2),
+            _beat("town_square", "whip_pan", "recoil", "max", ["wide_eyed_shock", "angry_furrowed"], "tense", "whoosh",
+                  "Yet overnight, Vance's silver tree towered taller than roofs!", props=["giant_ruler"], pause=0.14, act=2),
+            _beat("kitchen", "closeup_face", "sad_frown", "gw", ["sad_frown", "scared_side_glance"], "tense", "clock_tick",
+                  "Strangely my honest branches drooped beside pale kitchen windows!", props=["door"], pause=0.14, act=2),
+            _beat("town_square", "prop_insert", "idle_look", "gw", ["angry_furrowed", "wide_eyed_shock"], "tense", "gasp",
+                  "Wait—glowing sap leaked sideways straight under Vance's fence!", props=["door"], pause=0.16, act=2),
+            # Act 3
+            _beat("haunted_park", "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+                  "At midnight I pressed one ear against damp grass.", props=["door"], pause=0.14, act=3),
+            _beat("haunted_park", "prop_insert", "lean_in", "gw", ["wide_eyed_shock", "angry_furrowed"], "tense", "factory_hum",
+                  "Heavy pump cables hummed violently underneath Vance's silver roots!", props=["wall_socket_cord"], pause=0.14, act=3),
+            _beat("haunted_park", "over_shoulder", "grab_prop", "gw", ["angry_furrowed", "wide_eyed_shock"], "tense", "hatch_creak",
+                  "Digging beneath hedges uncovered iron hatches linking every yard!", props=["door"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "Through cellar doors, I froze seeing glowing vats inside!", props=["door"], pause=0.16, act=3),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "intercom",
+                  "Vance used siphon levers pumping stolen sap upward nonstop!", props=["beam_stream", "lever"], pause=0.14, act=3),
+            _beat("billionaire_bunker", "closeup_face", "recoil", "gw", ["angry_furrowed", "scared_side_glance"], "panic", "click",
+                  "Snapping clear phone evidence, I slipped silently back home.", props=["phone"], pause=0.16, act=3),
+            # Act 4
+            _beat("kitchen", "over_shoulder", "talk_fast", "max", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
+                  "At dawn I showed Max photos beside toast plates.", props=["phone", "food_plate"], pause=0.14, act=4),
+            _beat("kitchen", "closeup_face", "nod", "max", ["angry_furrowed", "smirk"], "chase", "click",
+                  "Max packed steel pliers and planned our shed infiltration.", props=["alarm_clock"], pause=0.14, act=4),
+            _beat("haunted_park", "push_in", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "chase", "footsteps",
+                  "While Vance boasted downtown, we unlocked his shed door.", props=["door"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "lean_in", "max", ["angry_furrowed", "talking_open"], "chase", "hatch_creak",
+                  "Climbing down ladders, Max reached the booming pressure lever!", props=["lever"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "over_shoulder", "grab_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "factory_hum",
+                  "Beside vats, I spotted Vance's thick master siphon cord.", props=["wall_socket_cord"], pause=0.16, act=4),
+            # Act 5
+            _beat("billionaire_bunker", "whip_pan", "recoil", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "ALARM bells! Vance shouted through intercoms: 'Lock them inside!'", props=["golden_mic", "alarm_clock"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "talk_fast", "mayor", ["angry_furrowed", "smirk"], "panic", "laser",
+                  "Red laser beams locked exits, trapping Max near glass!", props=["laser_blaster", "door"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "over_shoulder", "panic_hands", "max", ["panicked_scream", "wide_eyed_shock"], "panic", "factory_hum",
+                  "Vance lunged toward his pressure button to drain everything!", props=["red_button"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "recoil", "max", ["angry_furrowed", "happy_grin"], "reveal", "whoosh",
+                  "Max hurled steel pliers cleanly across gears, jamming levers!", props=["lever"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+                  "Then I gripped and unplugged his cord from the wall!", props=["wall_socket_cord"], pause=0.20, act=5),
+            # Act 6
+            _beat("town_square", "wide_establish", "cheer", "mom", ["happy_grin", "crying"], "triumph", "warm_chime",
+                  "Honest sap rushed back, blooming bright trees past clocks!", props=["alarm_clock"], pause=0.16, act=6),
+            _beat("kitchen", "over_shoulder", "nod", "max", ["happy_grin", "neutral"], "happy", "pop",
+                  "Mom hugged Max proudly beside supper plates and doors.", props=["food_plate", "door"], pause=0.14, act=6),
+            _beat("town_square", "push_in", "shrug", "gw", ["smirk", "scared_side_glance"], "reveal", "pop_ding",
+                  "Our trees thrived again, yet Vance stole one gold seed.", props=["treasure_gold"], pause=0.42, act=6),
         ],
     },
 ]
 
 
-# Endless standalone "In this town, ..." concepts for dynamic runs (100% standalone, human cast by default)
+# Dynamic 6-act universe templates used cleanly beyond CURATED_STORIES (0 scifi/space filler!)
 DYNAMIC_UNIVERSES = [
-    ("town_square", "best_friend_boy", "Liam", "mayor", "Mayor",
-     "In This Town, Whispering Costs Five Dollars At The Meter",
-     "In this town, even whispering costs five coins at every streetlamp.",
-     "the Mayor wired coin meters along Main Street straight into a hidden wall socket",
-     ["treasure_gold", "red_button", "wall_socket_cord"], False),
-    ("school_hallway", "best_friend_girl", "Maya", "teacher", "Teacher",
-     "In This Town, Every Dream Plays Live On Hallway Screens",
-     "In this town, last night's weird dream plays live on hallway doors.",
-     "a glitched dream projector trapped kids inside endless yellow arcade rooms",
-     ["door", "phone", "wall_socket_cord"], True),
-    ("kitchen", "mom", "Mom", "mayor", "Mayor",
-     "In This Town, Breakfast Clocks Run Backward After Noon",
-     "In this town, every kitchen alarm clock spins backward past lunch.",
-     "turning the town tower reverse cord back around restored normal time",
+    ("town_square", "best_friend_boy", "Max", "mayor", "Mayor",
+     "In This Town, Whispering After Sunset Costs Gold Coins",
+     "In this town, whispering past sunset costs five gold coins each word.",
+     "the Mayor rigged streetlamp mics to harvest voices into a hidden bunker",
+     ["treasure_gold", "golden_mic", "wall_socket_cord"], False),
+    ("school_hallway", "best_friend_girl", "Maya", "teacher", "Ms. Vance",
+     "In This Town, Hallway Lockers Rewind Five Minutes Back",
+     "In this town, touching brass lockers rewinds your morning five minutes.",
+     "a glitched locker coil dropped players straight into yellow basement halls",
+     ["door", "alarm_clock", "wall_socket_cord"], True),
+    ("kitchen", "mom", "Mom", "mayor", "Watchmaker",
+     "In This Town, Kitchen Clocks Spin Backward Past Noon",
+     "In this town, kitchen clocks run backward every afternoon past noon.",
+     "the Watchmaker hoarded lost town hours inside an underground gear room",
      ["alarm_clock", "food_plate", "wall_socket_cord"], False),
-    ("town_square", "best_friend_boy", "Liam", "shopkeeper", "Shopkeeper",
-     "In This Town, Basement Trapdoors Swap Houses Every Night",
-     "In this town, opening any basement door drops into someone's weird dream.",
-     "the Shopkeeper pulled a glitched cellar switch linking portals under the square",
+    ("haunted_park", "best_friend_boy", "Max", "shopkeeper", "Attendant",
+     "In This Town, Basement Trapdoors Swap Bedrooms At Midnight",
+     "In this town, opening basement trapdoors swaps houses across town.",
+     "a glitched cellar switch linked portals beneath Main Street",
      ["door", "lever", "wall_socket_cord"], True),
-    ("school_hallway", "best_friend_girl", "Maya", "teacher", "Principal",
-     "In This Town, Every Hallway Locker Rewinds Five Seconds",
-     "In this town, touching hallway locks rewinds time backward five seconds.",
-     "the Principal hid a loop coil behind the quiz board to stall summer break",
-     ["chalkboard_quiz", "door", "wall_socket_cord"], False),
-    ("haunted_park", "best_friend_boy", "Liam", "mayor", "Mayor",
-     "In This Town, Mirror Mazes Never Let Two Friends Leave",
-     "In this town, mirror doors open portals if both kids blink together.",
-     "unplugging the glitch generator at midnight flipped the floor into yellow corridors",
-     ["door", "red_button", "wall_socket_cord"], True),
     ("town_square", "neighbor", "Neighbor", "mayor", "Mayor",
-     "In This Town, Red Crosswalk Lights Steal Your Sneakers",
-     "In this town, yellow traffic poles launch red lights that pause traffic.",
-     "the Mayor timed every button switch on his gold microphone amp",
+     "In This Town, Red Crosswalks Freeze Everyone's Sneakers Solid",
+     "In this town, one step off crosswalks freezes sneakers onto asphalt.",
+     "the Mayor hid giant street coils wired beside the clocktower button",
      ["vehicle", "red_button", "wall_socket_cord"], False),
-    ("kitchen", "dad", "Dad", "mayor", "Mayor",
-     "In This Town, Toast Drops Upside Down Unless You Smile",
-     "In this town, toast flips sideways if you frown before nine.",
-     "the Mayor installed a mood coil beneath the streetlamp power cord",
-     ["food_plate", "chalkboard_toast", "wall_socket_cord"], False),
-    ("gravity_city", "best_friend_girl", "Maya", "mayor", "Mayor",
-     "In This Town, Roof Doors Float Every Glitchy Tuesday",
-     "In this town, roof doors glitch open upward every sunny afternoon.",
-     "pulling the rooftop antenna cord opened a strange dream trapdoor down below",
-     ["vehicle", "lever", "wall_socket_cord"], True),
-    ("shrink_school", "best_friend_boy", "Liam", "teacher", "Teacher",
-     "In This Town, Tall Hats Make You Three Feet Shorter",
-     "In this town, wearing tall hats shrinks your backpack right away.",
-     "flipping the ruler switch behind the desk popped backpacks normal size",
+    ("shrink_school", "best_friend_boy", "Leo", "teacher", "Principal",
+     "In This Town, Lying At School Shrinks You One Inch",
+     "In this town, telling lies at school shrinks you one inch.",
+     "the Principal rigged an oversized yardstick dial to silence noisy kids",
      ["giant_ruler", "lever", "wall_socket_cord"], False),
-    ("town_square", "shopkeeper", "Shopkeeper", "mayor", "Mayor",
-     "In This Town, Arcade High Scores Rain Gold Coins",
-     "In this town, beating arcade scores unlocks a humming basement glitch.",
-     "unplugging the rigged prize counter spilled tokens across Main Street",
-     ["treasure_gold", "red_button", "wall_socket_cord"], True),
-    ("kitchen", "mom", "Mom", "teacher", "Teacher",
-     "In This Town, Phones Ring Before You Even Think",
-     "In this town, phones ring seconds before you speak out loud.",
-     "yanking the prediction antenna cord behind school restored privacy",
+    ("gravity_city", "best_friend_girl", "Maya", "mayor", "Sky Captain",
+     "In This Town, Roof Doors Float Skyward Every Tuesday",
+     "In this town, unlocked roof doors float upward into gray clouds.",
+     "an anti-gravity rooftop cord opened a bizarre yellow trapdoor",
+     ["door", "lever", "wall_socket_cord"], True),
+    ("town_square", "best_friend_girl", "Maya", "shopkeeper", "Shopkeeper",
+     "In This Town, Corner Phones Ring Before You Speak",
+     "In this town, town phones ring seconds before you think out loud.",
+     "a hidden cellar server recorded thoughts straight into gold records",
      ["phone", "alarm_clock", "wall_socket_cord"], False),
 ]
 
@@ -730,10 +986,11 @@ def _sync_beat_visuals(sh: dict[str, Any]):
     props = [p for p in (sh.get("custom_props") or []) if not str(p).startswith("signboard_")]
     env = str(sh.get("environment_type") or sh.get("set") or "town_square")
 
+    # Map spoken keywords strictly to safe built-in props matching review_frames ALIGNMENT_RULES
     keyword_props: list[tuple[str, str]] = [
         (r"\b(?:unplug|unplugged|plug|cord|cable|socket|outlet)\b", "wall_socket_cord"),
-        (r"\b(?:chalkboard|toast|pop quiz)\b", "chalkboard_quiz" if "quiz" in txt else "chalkboard_toast"),
-        (r"\b(?:mic|microphone|beam|beams)\b", "golden_mic"),
+        (r"\b(?:chalkboard|eat your toast|pop quiz)\b", "chalkboard_quiz" if "quiz" in txt else "chalkboard_toast"),
+        (r"\b(?:mic|microphone|intercom|speaker|beam|beams)\b", "golden_mic"),
         (r"\b(?:ruler|shrink|inch)\b", "giant_ruler"),
         (r"\b(?:lever|dial)\b", "lever"),
         (r"\b(?:button|switch)\b", "spaceship_console" if "spaceship" in env else "red_button"),
@@ -742,7 +999,7 @@ def _sync_beat_visuals(sh: dict[str, Any]):
         (r"\b(?:laser|blaster)\b", "laser_blaster"),
         (r"\b(?:alarm clock|clock)\b", "alarm_clock"),
         (r"\b(?:toast|plate|pie|pizza|breakfast|supper)\b", "food_plate"),
-        (r"\b(?:car|cars|bus|truck|van)\b", "vehicle"),
+        (r"\b(?:car|cars|bus|truck|van|cart)\b", "vehicle"),
     ]
     for pat, pname in keyword_props:
         if re.search(pat, txt) and pname not in props:
@@ -802,13 +1059,14 @@ def _split_long_shot(sh: dict[str, Any], alt_idx: int, min_words: int = 10) -> l
     return [s1, s2]
 
 
-def _ensure_min_shot_cuts(story: dict[str, Any], min_shots: int = 16) -> dict[str, Any]:
-    """Ensure brisk Gneef cut cadence by splitting long multi-clause shots only (zero canned sci-fi filler)."""
-    for min_w in (12, 9):
-        if len(story["shots"]) >= min_shots:
+def _ensure_min_shot_cuts(story: dict[str, Any], min_shots: int = TARGET_MIN_SHOTS) -> dict[str, Any]:
+    """Ensure brisk Gneef cut cadence across 26-32 shots without inflating word counts."""
+    min_target = max(TARGET_MIN_SHOTS, min(TARGET_MAX_SHOTS, int(min_shots)))
+    for min_w in (13, 10, 8):
+        if len(story["shots"]) >= min_target:
             break
         paced: list[dict[str, Any]] = []
-        need = min_shots - len(story["shots"])
+        need = min_target - len(story["shots"])
         alt = 0
         for sh in story["shots"]:
             if need > 0 and len(sh.get("text", "").split()) >= min_w:
@@ -840,11 +1098,13 @@ def load_learned_lessons() -> dict[str, Any]:
 
 
 def validate_story_coherence(story: dict[str, Any]) -> list[str]:
-    """Validate strict standalone 'In this town, ...' opening, >=60s word pacing (160-235 words), and zero floating badges/sequels."""
+    """Validate 6-act 68-88s pacing (26-32 shots, 200-255 words), 'In this town' hook, cast, grammar & prop alignment."""
     issues: list[str] = []
     shots = story.get("shots") or []
-    if len(shots) < 20:
+    if len(shots) < TARGET_MIN_SHOTS:
         issues.append(f"too_few_shots:{len(shots)}")
+    elif len(shots) > TARGET_MAX_SHOTS:
+        issues.append(f"too_many_shots:{len(shots)}")
     if not shots:
         return issues
 
@@ -854,35 +1114,101 @@ def validate_story_coherence(story: dict[str, Any]) -> list[str]:
     if len(first_txt.split()) > 16:
         issues.append(f"hook_too_long:{len(first_txt.split())}")
 
+    cast = story.get("cast") or []
+    if len(cast) < 2 or not any(str(c.get("label") or "").strip() for c in cast):
+        issues.append("missing_named_characters")
+
     full_txt = " ".join(str(s.get("text") or "") for s in shots)
     title_txt = str(story.get("title") or "")
     combined = f"{title_txt} {full_txt}"
 
+    if not re.search(r"\b(?:I|my|me|we|us|our)\b", full_txt, re.IGNORECASE):
+        issues.append("missing_first_person_narration")
+
     bad_patterns = (
         (r"\bep\s*#\d+\b", "episodic_numbering"),
-        (r"\bepisode\s*#\d+\b", "episodic_numbering"),
+        (r"\bepisode\s*#?\d+\b", "episodic_numbering"),
         (r"\bpart\s+[234]\b", "multi_part_reference"),
         (r"\blast\s+episode\b", "sequel_reference"),
+        (r"\bnext\s+episode\b", "sequel_reference"),
         (r"\buntil\s+tomorrow'?s\b", "sequel_tease"),
         (r"\bwhole\s+sector\b", "sci_fi_filler"),
         (r"\bsector\s+map\b", "sci_fi_filler"),
+        (r"\bwarp\s+core\b", "sci_fi_filler"),
+        (r"\bstarship\s+bridge\b", "sci_fi_filler"),
+        (r"\b([a-z]{2,})\s+\1\b", "duplicate_adjacent_word"),
     )
     for pat, label in bad_patterns:
         if re.search(pat, combined, re.IGNORECASE):
             issues.append(f"incoherent_phrase:{label}")
 
     words = len(full_txt.split())
-    if words < 160 or words > 235:
-        issues.append(f"word_count_out_of_60_90s_range:{words}")
+    if words < TARGET_MIN_WORDS or words > TARGET_MAX_WORDS:
+        issues.append(f"word_count_out_of_68_88s_range:{words}")
+
+    prop_rules = (
+        (r"\b(?:unplug|unplugged|plug|cord|socket|outlet|cable)\b", ("wall_socket_cord",)),
+        (r"\b(?:button|switch)\b", ("red_button", "spaceship_console")),
+        (r"\b(?:lever|dial)\b", ("lever",)),
+        (r"\b(?:door|doors|airlock|hatch|trapdoor|mirror)\b", ("door",)),
+        (r"\b(?:mic|microphone|beam|beams)\b", ("golden_mic", "beam_stream")),
+        (r"\b(?:toast|plate|pie|pizza|breakfast|supper)\b", ("food_plate",)),
+        (r"\b(?:phone|trivia|riddles)\b", ("phone",)),
+        (r"\b(?:alarm clock|clock)\b", ("alarm_clock",)),
+        (r"\b(?:laser|blaster)\b", ("laser_blaster",)),
+        (r"\b(?:ruler|shrink|inch)\b", ("giant_ruler",)),
+    )
 
     for s in shots:
+        stxt = str(s.get("text") or "").strip()
+        if not stxt:
+            issues.append(f"empty_shot_text:shot_{s.get('id', '?')}")
+            break
         if s.get("num_gw") or s.get("num_other"):
             issues.append(f"floating_badge_data_present:shot_{s.get('id', '?')}")
             break
-        if any(str(p).startswith("signboard_") for p in (s.get("custom_props") or [])):
+        cprops = set(str(p) for p in (s.get("custom_props") or []))
+        if any(p.startswith("signboard_") for p in cprops):
             issues.append(f"floating_signboard_prop:shot_{s.get('id', '?')}")
             break
+        low = stxt.lower()
+        for pat, req in prop_rules:
+            if re.search(pat, low) and not any(r in cprops for r in req):
+                issues.append(f"missing_prop:{'/'.join(req)}:shot_{s.get('id', '?')}")
+                break
     return issues
+
+
+def _format_fewshot_robocats() -> str:
+    """Serialize Flagship #1 (robocats_factory) as a compact 6-act JSON few-shot template for LLMs."""
+    rc = CURATED_STORIES[0]
+    compact = {
+        "premise_id": rc["premise_id"],
+        "environment_type": rc["environment_type"],
+        "gag_candidate": rc["gag_candidate"],
+        "title": rc["title"],
+        "hook": rc["hook"],
+        "theme": rc["theme"],
+        "twist": rc["twist"],
+        "cast": rc["cast"],
+        "shots": [
+            {
+                "act": s.get("act"),
+                "environment_type": s["environment_type"],
+                "camera_move": s["camera_move"],
+                "mood": s["mood"],
+                "sfx": s["sfx"],
+                "focus": s["focus"],
+                "gw_action": s["gw_action"],
+                "gw_expr": s["gw_expr"],
+                "custom_props": s["custom_props"],
+                "pause": s["pause"],
+                "text": s["text"],
+            }
+            for s in rc["shots"]
+        ],
+    }
+    return json.dumps(compact, ensure_ascii=False)
 
 
 def _try_llm_story(
@@ -891,7 +1217,7 @@ def _try_llm_story(
     used_premises: list[str],
     lessons: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Optional Gemini/OpenAI story director producing standalone 35-50s 'In this town, ...' scripts."""
+    """Optional Gemini/OpenAI story director using robocats_factory as a 6-act Gneef few-shot template."""
     del ep_num
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
@@ -901,18 +1227,29 @@ def _try_llm_story(
     lessons = lessons or {}
     pref_envs = [e for e in (lessons.get("preferred_environments") or []) if e in VALID_ENVIRONMENTS]
     avoid_envs = lessons.get("avoid_environments") or []
+    fewshot_json = _format_fewshot_robocats()
+
+    system_msg = (
+        "You are a viral Roblox 3D Gneef-style Short screenwriter for 'Greyish-wolf' (@dreamworldstales). "
+        "Return strict JSON matching the schema and storytelling craft of the example."
+    )
     prompt = (
-        "Write a 100% standalone Gneef-style 62-85 second Roblox Short for channel 'Greyish-wolf' (@dreamworldstales).\n"
+        "Write ONE 100% standalone 6-act first-person Roblox Short (68-88 seconds total, 200-255 spoken words, 26-30 shots).\n"
         f"NEVER repeat these past titles or premises:\nTitles: {used_titles[-30:]}\nPremises: {used_premises[-30:]}\n"
         f"Preferred sets: {pref_envs[:4] or ['town_square', 'school_hallway', 'kitchen']} | Avoid: {avoid_envs[:3]}\n\n"
-        "STRICT RULES:\n"
-        "1. Shot 01 MUST open in the first 5 seconds with 'In this town, ...' (<= 14 words) stating ONE crystal-clear weird rule.\n"
-        "2. Total spoken length across all shots: 165 to 220 words across 22 to 28 brisk beats (2.2-3.3s per cut, 62-85s total runtime).\n"
-        "3. 100% standalone story — NEVER mention 'Part 2', 'Ep #', past episodes, 'until tomorrow', or random space/sci-fi filler.\n"
-        "4. Cause-and-effect arc: 0-5s 'In this town, ...' hook -> 5-25s setup & first test -> 25-55s 2-3 escalating complications -> 55-85s twist, climax & memorable ending.\n"
-        "5. Human Roblox townspeople presets ONLY unless twist genuinely requires otherwise: mom, dad, best_friend_boy, best_friend_girl, teacher, mayor, neighbor, shopkeeper.\n"
-        "6. Grounded props ONLY from: wall_socket_cord, red_button, lever, door, phone, food_plate, vehicle, chalkboard_toast, chalkboard_quiz, alarm_clock, golden_mic, beam_stream, giant_ruler, treasure_gold. NEVER emit floating text signboards or num_gw counters.\n"
-        "7. Output STRICT JSON: {title, premise_id, hook, theme, twist, gag_candidate (bool: true ONLY for glitch/mirror/basement/arcade/dream/portal twist), environment_type, cast:[{id,preset,label}], shots:[{environment_type,camera_move,mood,sfx,focus,gw_action,gw_expr,custom_props,exact_character_action,pause,text}]}."
+        "MANDATORY 6-ACT BLUEPRINT:\n"
+        "- Act 1 (Shots 1-4, 0-10s): Shot 01 opens with 'In this town, ...' (<=15 words) stating ONE vivid daily ritual + named protagonist/companion.\n"
+        "- Act 2 (Shots 5-9, 10-24s): Show normal neighborhood routine, relationships/rivalries, and the exact eerie crack/anomaly.\n"
+        "- Act 3 (Shots 10-16, 24-44s): Show step-by-step physical clue tracking (tracks/shafts/stairs) leading to a jaw-dropping secret.\n"
+        "- Act 4 (Shots 17-21, 44-60s): Confide in best friend next day, form a concrete clever plan, and execute a tense infiltration.\n"
+        "- Act 5 (Shots 22-26, 60-76s): Alarm/intercom exposes them, villain orders attack, emotional loyalty/power twist flips the trap.\n"
+        "- Act 6 (Shots 27-30, 76-88s): Warm happy payoff + chilling cliffhanger proving the mastermind is still out there.\n\n"
+        "HARD CONSTRAINTS:\n"
+        "- Total words across shots MUST be strictly 200-255 words across 26-30 shots. Clean natural English; zero 'Part 2'/'Ep #', zero sci-fi filler.\n"
+        "- Valid environment_type: kitchen, school_hallway, town_square, haunted_park, billionaire_bunker, gravity_city, shrink_school.\n"
+        "- Valid SFX: pop, whoosh, click, footsteps, clock_tick, door_slam, hatch_creak, factory_hum, intercom, alarm, gasp, unplug, spark, bell, bass_drop, fire_crackle, glass_break, coin_clink, thunder_wind, warm_chime, cat_meow, cat_hiss.\n"
+        "- Valid custom_props: wall_socket_cord, red_button, lever, door, phone, food_plate, vehicle, alarm_clock, golden_mic, beam_stream, giant_ruler, treasure_gold, laser_blaster. NEVER emit floating text signboards or 'chalkboard'.\n\n"
+        f"FEW-SHOT FLAGSHIP EXAMPLE (match this causal depth, pacing, and emotional payoff):\n{fewshot_json}\n"
     )
 
     try:
@@ -921,8 +1258,9 @@ def _try_llm_story(
         if gemini_key:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
             body = json.dumps({
+                "systemInstruction": {"parts": [{"text": system_msg}]},
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.90},
+                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.88},
             }).encode("utf-8")
             req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=45) as resp:
@@ -933,8 +1271,11 @@ def _try_llm_story(
             body = json.dumps({
                 "model": "gpt-4o-mini",
                 "response_format": {"type": "json_object"},
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.90,
+                "messages": [
+                    {"role": "system", "content": system_msg},
+                    {"role": "user", "content": prompt},
+                ],
+                "temperature": 0.88,
             }).encode("utf-8")
             req = urllib.request.Request(
                 url,
@@ -947,10 +1288,10 @@ def _try_llm_story(
 
         parsed = json.loads(raw_text)
         shots = parsed.get("shots", [])
-        if not (20 <= len(shots) <= 32):
+        if not (TARGET_MIN_SHOTS <= len(shots) <= TARGET_MAX_SHOTS):
             return None
         words = sum(len(s.get("text", "").split()) for s in shots)
-        if not (160 <= words <= 235):
+        if not (TARGET_MIN_WORDS <= words <= TARGET_MAX_WORDS):
             return None
         env_default = parsed.get("environment_type", "town_square")
         if env_default not in VALID_ENVIRONMENTS:
@@ -968,7 +1309,7 @@ def _try_llm_story(
             cast_ids.add(cid)
         parsed["cast"] = cast
 
-        for s in shots:
+        for idx, s in enumerate(shots):
             s.pop("num_gw", None)
             s.pop("num_other", None)
             s.pop("num_color", None)
@@ -988,7 +1329,9 @@ def _try_llm_story(
             s["gw_expr"] = [e if e in VALID_EXPRS else "neutral" for e in ex[:2]]
             if s.get("focus") not in cast_ids:
                 s["focus"] = "gw"
-            s["custom_props"] = [p for p in (s.get("custom_props") or []) if not str(p).startswith("signboard_")]
+            s["act"] = s.get("act") or min(6, 1 + (idx * 6) // max(1, len(shots)))
+            s["pause"] = float(max(0.12, min(0.48, float(s.get("pause", 0.14)))))
+            _sync_beat_visuals(s)
             if not isinstance(s.get("exact_character_action"), dict):
                 s["exact_character_action"] = {
                     "actor": "gw",
@@ -997,12 +1340,11 @@ def _try_llm_story(
                     "freeze": cm == "freeze_frame",
                     "two_handed": s.get("gw_action") in ("pull_plug", "grab_plug", "yank", "grab_prop"),
                 }
-            s["pause"] = float(max(0.12, min(0.55, float(s.get("pause", 0.16)))))
         if validate_story_coherence(parsed):
             return None
         return parsed
     except Exception as exc:
-        print(f"[story_generator] LLM fallback to curated/town engine ({exc})")
+        print(f"[story_generator] LLM fallback to 6-act curated/dynamic engine ({exc})")
         return None
 
 
@@ -1012,7 +1354,7 @@ def _build_dynamic_story(
     recent_envs: list[str] | None = None,
     lessons: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build a crisp 100% standalone 35-50s 'In this town, ...' mystery episode."""
+    """Build a 100% standalone 6-act (68-88s, 200-255w, 28 shots) 'In this town, ...' mystery episode."""
     rng = random.Random(ep_num * 7919 + 42)
     lessons = lessons or {}
     pref_envs = set(lessons.get("preferred_environments") or [])
@@ -1043,71 +1385,92 @@ def _build_dynamic_story(
     sec_prop = props[1]
 
     shots = [
+        # Act 1 (0-10s, Shots 1-4): Cozy rule + characters
         _beat(env, "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
-              hook_line, props=[main_prop], pause=0.18),
-        _beat("kitchen", "prop_insert", "idle_look", "gw", ["scared_side_glance", "talking_open"], "tense", "clock_tick",
-              "Break that weird rule once, and alarms echo everywhere.",
-              props=["alarm_clock"], pause=0.18),
-        _beat("kitchen", "over_shoulder", "nod", "helper", ["happy_grin", "neutral"], "happy", "pop",
-              f"{helper_name} passed toast while checking morning alerts on phone.",
-              props=["phone", "food_plate"], pause=0.18),
-        _beat("kitchen", "closeup_face", "talk_fast", "gw", ["smirk", "neutral"], "curious", "pop",
-              "Naturally I stepped out testing if town rules mattered.",
-              props=["door"], pause=0.18),
-        _beat(env, "whip_pan", "panic_hands", "helper", ["panicked_scream", "wide_eyed_shock"], "panic", "gasp",
-              f"Sirens blared! {helper_name} gasped waving their flashing screen!",
-              props=["door", "phone"], pause=0.18),
-        _beat(env, "over_shoulder", "recoil", "helper", ["wide_eyed_shock", "scared_side_glance"], "tense", "alarm",
-              f"'You triggered it!' {helper_name} yelled beside locked doors.",
-              props=["door"], pause=0.18),
-        _beat(env, "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "chase", "footsteps",
-              f"{second_friend_name} and I dashed past parked red cars outside!",
-              props=["vehicle"], pause=0.18),
-        _beat(env, "wide_establish", "point_prop", "friend2", ["wide_eyed_shock", "scared_side_glance"], "tense", "click",
-              "Why were red streetlights pointing straight toward Main Street?",
-              props=[sec_prop], pause=0.18),
-        _beat(env, "push_in", "recoil", "friend2", ["scared_side_glance", "panicked_scream"], "panic", "clock_tick",
-              "Tower clocks spun fast while neighbors stood frozen watching!",
-              props=["alarm_clock"], pause=0.18),
-        _beat(env, "low_angle_hero", "point_up", "villain", ["smirk", "angry_furrowed"], "reveal", "bass_drop",
-              f"Up on stage grinned {villain_name} holding a lever!",
-              props=[sec_prop, "lever"], pause=0.18),
-        _beat(env, "crash_zoom", "talk_fast", "villain", ["angry_furrowed", "smirk"], "panic", "alarm",
-              f"'Nobody stops my rule!' {villain_name} shouted across square!",
-              props=[main_prop], pause=0.18),
-        _beat(env, "prop_insert", "press_button", "gw", ["angry_furrowed", "talking_open"], "chase", "click",
-              "Pressing the button jammed—thick wires ran behind walls!",
-              props=["red_button", "wall_socket_cord"], pause=0.18),
-        _beat(env, "over_shoulder", "lean_in", "helper", ["wide_eyed_shock", "talking_open"], "chase", "whoosh",
-              f"{helper_name} pointed cleanly toward one hidden wall socket!",
-              props=["wall_socket_cord"], pause=0.18),
-        _beat(env, "chase_follow", "sprint_forward", "gw", ["angry_furrowed", "panicked_scream"], "chase", "footsteps",
-              "I bolted behind the pillar right toward that socket!",
-              props=["wall_socket_cord"], pause=0.18),
-        _beat(env, "whip_pan", "recoil", "villain", ["panicked_scream", "angry_furrowed"], "panic", "gasp",
-              f"{villain_name} chased after us yelling stop right away!",
-              props=[sec_prop], pause=0.18),
-        _beat(env, "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "talking_open"], "chase", "whoosh",
-              "Both hands clamped tight onto that heavy plastic plug.",
-              props=["wall_socket_cord"], pause=0.18),
-        _beat(env, "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
-              "And I unplugged the rigged cable from the wall!",
-              props=["wall_socket_cord"], pause=0.22),
-        _beat(env, "whip_pan", "panic_hands", "villain", ["panicked_scream", "wide_eyed_shock"], "triumph", "spark",
-              f"ZAP! Sparks popped as {villain_name} dropped the switch!",
-              props=[sec_prop], pause=0.18),
-        _beat(env, "wide_establish", "cheer", "helper", ["happy_grin", "smirk"], "triumph", "bell",
-              f"{helper_name} and {second_friend_name} cheered as lights cleared!",
-              props=["door"], pause=0.18),
-        _beat("kitchen", "push_in", "nod", "gw", ["happy_grin", "smirk"], "happy", "pop",
-              "Back home, supper toast tasted completely calm and peaceful.",
-              props=["food_plate"], pause=0.18),
-        _beat(env, "over_shoulder", "wave", "friend2", ["happy_grin", "neutral"], "happy", "pop",
-              f"{second_friend_name} promised never testing weird town rules again!",
-              props=[main_prop], pause=0.18),
-        _beat(env, "crash_zoom", "shrug", "gw", ["smirk", "happy_grin"], "triumph", "pop_ding",
-              "One hidden wall wire explained every rule across town!",
-              props=[main_prop], pause=0.45),
+              hook_line, props=[main_prop], pause=0.16, act=1),
+        _beat("kitchen", "wide_establish", "nod", "helper", ["happy_grin", "neutral"], "happy", "pop",
+              f"Every morning {helper_name} met me outside our door.",
+              props=["door"], pause=0.14, act=1),
+        _beat("kitchen", "over_shoulder", "idle_look", "gw", ["happy_grin", "smirk"], "happy", "clock_tick",
+              "Beside breakfast toast, everyone obeyed that rule before clocks.",
+              props=["food_plate", "alarm_clock"], pause=0.14, act=1),
+        _beat(env, "prop_insert", "wave", "friend2", ["happy_grin", "neutral"], "happy", "pop",
+              f"Even {second_friend_name} checked that ritual daily walking outside.",
+              props=[main_prop], pause=0.14, act=1),
+        # Act 2 (10-24s, Shots 5-9): Normal life & sudden anomaly
+        _beat(env, "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "curious", "footsteps",
+              "Most afternoons, kids biked smoothly past parked neighborhood cars.",
+              props=["vehicle"], pause=0.14, act=2),
+        _beat(env, "whip_pan", "recoil", "helper", ["wide_eyed_shock", "scared_side_glance"], "tense", "gasp",
+              f"Then one night, {helper_name} froze beside flashing street clocks!",
+              props=["alarm_clock"], pause=0.14, act=2),
+        _beat(env, "closeup_face", "talk_fast", "helper", ["panicked_scream", "wide_eyed_shock"], "panic", "click",
+              f"'{helper_name}!' I gasped as locked doors trapped families!",
+              props=["door"], pause=0.14, act=2),
+        _beat("kitchen", "over_shoulder", "idle_look", "gw", ["sad_frown", "scared_side_glance"], "tense", "clock_tick",
+              "By dawn muddy tracks led straight across front grass.",
+              props=["door"], pause=0.14, act=2),
+        _beat(env, "prop_insert", "lean_in", "gw", ["wide_eyed_shock", "angry_furrowed"], "tense", "whoosh",
+              "Worse yet—buried cables pulsed right toward dark woods!",
+              props=["wall_socket_cord"], pause=0.16, act=2),
+        # Act 3 (24-44s, Shots 10-16): Step-by-step investigation & shocking discovery
+        _beat("haunted_park", "chase_follow", "walk_in", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "footsteps",
+              "Heart pounding, I tracked those cords between oak trees.",
+              props=["wall_socket_cord"], pause=0.14, act=3),
+        _beat("haunted_park", "prop_insert", "grab_prop", "gw", ["wide_eyed_shock", "angry_furrowed"], "tense", "hatch_creak",
+              "Behind thick hedges sat one rusty cellar shaft door!",
+              props=["door"], pause=0.14, act=3),
+        _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+              "Climbing down revealed an impossible humming machine vault!",
+              props=["spaceship_console"], pause=0.16, act=3),
+        _beat("billionaire_bunker", "prop_insert", "idle_look", "gw", ["panicked_scream", "wide_eyed_shock"], "reveal", "factory_hum",
+              f"Inside, {twist_desc} below our street.",
+              props=[sec_prop], pause=0.14, act=3),
+        _beat("billionaire_bunker", "low_angle_hero", "point_up", "villain", ["smirk", "angry_furrowed"], "reveal", "intercom",
+              f"Up on balconies grinned {villain_name} holding brass microphones!",
+              props=["golden_mic", sec_prop], pause=0.14, act=3),
+        _beat("billionaire_bunker", "closeup_face", "recoil", "gw", ["scared_side_glance", "angry_furrowed"], "panic", "click",
+              "Snapping quick phone proof, I crept silently back upstairs.",
+              props=["phone"], pause=0.16, act=3),
+        # Act 4 (44-60s, Shots 17-21): Confide in friend, plan & infiltration
+        _beat("kitchen", "over_shoulder", "talk_fast", "helper", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
+              f"At dawn I showed {helper_name} phone photos over toast.",
+              props=["phone", "food_plate"], pause=0.14, act=4),
+        _beat("kitchen", "closeup_face", "nod", "helper", ["angry_furrowed", "smirk"], "chase", "click",
+              f"{helper_name} nodded fast—we must unplug their cellar cord.",
+              props=["wall_socket_cord"], pause=0.14, act=4),
+        _beat("haunted_park", "push_in", "lean_in", "gw", ["scared_side_glance", "angry_furrowed"], "chase", "whoosh",
+              "Later we hid inside a supply cart outside doors.",
+              props=["vehicle", "door"], pause=0.14, act=4),
+        _beat("billionaire_bunker", "chase_follow", "walk_in", "helper", ["scared_side_glance", "talking_open"], "chase", "footsteps",
+              "Rolling down dark tunnels, our cart stopped behind crates.",
+              props=["vehicle"], pause=0.14, act=4),
+        _beat("billionaire_bunker", "over_shoulder", "idle_look", "gw", ["angry_furrowed", "talking_open"], "tense", "factory_hum",
+              "Across tiles sat their glowing master wall power plug.",
+              props=["wall_socket_cord"], pause=0.16, act=4),
+        # Act 5 (60-76s, Shots 22-26): Intercom exposure, cornered & loyalty twist
+        _beat("billionaire_bunker", "whip_pan", "recoil", "helper", ["panicked_scream", "wide_eyed_shock"], "panic", "intercom",
+              "CLANG! A wrench fell, blasting intercoms: 'Intruders inside!'",
+              props=["golden_mic"], pause=0.16, act=5),
+        _beat("billionaire_bunker", "crash_zoom", "talk_fast", "villain", ["angry_furrowed", "smirk"], "panic", "alarm_clock",
+              f"'{villain_name} orders lockdown!' screamed alarms as heavy doors shut!",
+              props=["door", main_prop], pause=0.14, act=5),
+        _beat("billionaire_bunker", "over_shoulder", "panic_hands", "friend2", ["panicked_scream", "wide_eyed_shock"], "panic", "spark",
+              f"Laser traps cornered {second_friend_name} beside glowing red buttons!",
+              props=["red_button", "laser_blaster"], pause=0.14, act=5),
+        _beat("billionaire_bunker", "low_angle_hero", "cheer", "helper", ["angry_furrowed", "happy_grin"], "reveal", "whoosh",
+              f"Out of fierce loyalty, {helper_name} jammed their master button!",
+              props=["red_button"], pause=0.16, act=5),
+        _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
+              "I lunged fast and unplugged the master wall cord!",
+              props=["wall_socket_cord"], pause=0.20, act=5),
+        # Act 6 (76-88s, Shots 27-28): Resolution + cliffhanger
+        _beat(env, "wide_establish", "cheer", "helper", ["happy_grin", "smirk"], "triumph", "warm_chime",
+              f"Every weird lock snapped open as {helper_name} cheered!",
+              props=["door"], pause=0.16, act=6),
+        _beat(env, "push_in", "shrug", "gw", ["happy_grin", "scared_side_glance"], "reveal", "pop_ding",
+              f"Our peaceful town healed—yet {villain_name} escaped through one door.",
+              props=["door"], pause=0.42, act=6),
     ]
 
     return {
@@ -1164,7 +1527,8 @@ def maybe_attach_end_gag(
     gag_override: bool | None = None,
     fitting_prior_count: int = 0,
 ) -> dict[str, Any]:
-    """Attach clean Backrooms Crab Rave gag on ~1 in 3 fitting episodes ONLY (glitch/mirror/basement/arcade/dream/portal)."""
+    """Attach clean Backrooms Crab Rave gag on ~1 in 4 qualifying surreal/glitch/basement episodes."""
+    del ep_num
     env = str(story.get("environment_type") or "town_square")
     shots = list(story.get("shots") or [])
     combined_txt = (
@@ -1180,11 +1544,10 @@ def maybe_attach_end_gag(
 
     if gag_override is True:
         should_enable = True
-        if not naturally_connected:
-            naturally_connected = True
+        naturally_connected = True
     else:
-        # ~1 in 3 fitting episodes trigger the connected Backrooms Crab Rave gag
-        should_enable = naturally_connected and ((fitting_prior_count % 3) == 2)
+        # ~1 in 4 qualifying episodes trigger the connected Backrooms Crab Rave twist
+        should_enable = naturally_connected and ((fitting_prior_count % 4) == 3)
 
     if not (should_enable and naturally_connected and shots):
         story["end_gag"] = {"enabled": False, "type": None}
@@ -1193,28 +1556,28 @@ def maybe_attach_end_gag(
     transitions: dict[str, tuple[str, str, str]] = {
         "haunted_park": (
             "arcade_basement_glitch",
-            "Suddenly that basement arcade trapdoor popped wide open beneath my sneakers!",
-            "Wait—why is buzzing yellow carpet playing loud rave music down here?!",
+            "Suddenly that basement arcade trapdoor popped open beneath us!",
+            "Wait—why is yellow carpet blasting loud crab rave down here?!",
         ),
         "kitchen": (
             "mirror_portal_glitch",
-            "Right behind the hallway mirror, one hidden cellar trapdoor swung open!",
-            "Hold on—am I still dreaming or is there a whole dance rave down here?!",
+            "Behind our hallway mirror, one secret trapdoor swung open!",
+            "Hold on—did we fall straight inside a Backrooms rave?!",
         ),
         "town_square": (
             "basement_portal_glitch",
-            "Resetting that broken clock opened a buzzing yellow trapdoor beneath Main Street!",
-            "No way—why are yellow suits throwing a wild dance party underground?!",
+            "Resetting that broken clock opened a yellow trapdoor underground!",
+            "No way—why are yellow suits dancing crab rave downstairs?!",
         ),
         "gravity_city": (
             "reality_glitch_trapdoor",
-            "One reality glitch dropped our rooftop door straight into buzzing yellow halls!",
-            "Wait a second—am I dreaming or did we crash a weird basement rave?!",
+            "One reality glitch dropped roof doors into yellow halls!",
+            "Wait—am I dreaming or crashing a weird basement rave?!",
         ),
         "school_hallway": (
             "dream_screen_portal",
-            "That hallway dream projector opened a glowing floor portal right under my shoes!",
-            "Seriously—why are neon suits having a crab rave beneath our school?!",
+            "That hallway locker coil opened a basement trapdoor below!",
+            "Seriously—why are neon suits raving beneath our school?!",
         ),
     }
     reason, line1, line2 = transitions.get(
@@ -1222,7 +1585,7 @@ def maybe_attach_end_gag(
         (
             "surreal_glitch_trapdoor",
             "Wait—that glitching exit door opened straight into endless buzzing yellow rooms!",
-            "Am I hallucinating right now, or why is rave music blasting down the hall?!",
+            "Am I dreaming right now, or why is crab rave blasting down the hall?!",
         ),
     )
 
@@ -1238,6 +1601,7 @@ def maybe_attach_end_gag(
             line1,
             props=["door"],
             pause=0.12,
+            act=6,
         ),
         _beat(
             env,
@@ -1250,10 +1614,11 @@ def maybe_attach_end_gag(
             line2,
             props=["door"],
             pause=0.08,
+            act=6,
         ),
     ]
-    # Keep total spoken length comfortable (~165-215 words) so story + 5.22s gag stays inside 62-85s
-    base_shots = shots[:-2] if len(shots) >= 22 else shots[:-1]
+    # Replace the last 2 Act 6 shots cleanly so 26-32 shots and 200-255 words remain intact!
+    base_shots = shots[:-2] if len(shots) >= 26 else shots[:-1]
     story["shots"] = base_shots + cut_beats
     story["end_gag"] = {
         "enabled": True,
@@ -1285,7 +1650,7 @@ def generate_episode(
     fitting_prior_count = sum(
         1
         for e in known
-        if FITTING_GAG_REGEX.search(f"{e.get('title','')} {e.get('hook','')} {e.get('twist','')}")
+        if e.get("gag_candidate") or FITTING_GAG_REGEX.search(f"{e.get('title','')} {e.get('hook','')} {e.get('twist','')}")
     )
     lessons = load_learned_lessons()
 
@@ -1296,20 +1661,24 @@ def generate_episode(
                 story = json.loads(json.dumps(s))
                 break
 
-    if story is None:
+    if story is None and not premise_override:
         story = _try_llm_story(ep_num, used_titles, list(used_ids), lessons=lessons)
 
     if story is None:
         curated = [s for s in CURATED_STORIES if s["premise_id"] not in used_ids]
         if curated:
+            # Prefer flagship stories not in avoid_envs, keeping robocats_factory / bandaged_blue_eyes first when unused
             pref_envs = set(lessons.get("preferred_environments") or [])
             avoid_envs = set(lessons.get("avoid_environments") or [])
+            flagship_order = {s["premise_id"]: idx for idx, s in enumerate(CURATED_STORIES)}
             curated_sorted = sorted(
                 curated,
                 key=lambda s: (
+                    1 if flagship_order.get(s["premise_id"], 99) < 2 else 0,
                     (2 if s.get("environment_type") in pref_envs else 0)
                     - (3 if s.get("environment_type") in avoid_envs else 0)
-                    - (4 if s.get("environment_type") in recent_envs else 0)
+                    - (4 if s.get("environment_type") in recent_envs else 0),
+                    -flagship_order.get(s["premise_id"], 99),
                 ),
                 reverse=True,
             )
@@ -1317,7 +1686,7 @@ def generate_episode(
         else:
             story = _build_dynamic_story(ep_num, used_ids, recent_envs=recent_envs, lessons=lessons)
 
-    min_shots = max(22, int((lessons.get("pacing_targets") or {}).get("min_shots", 22)))
+    min_shots = max(TARGET_MIN_SHOTS, int((lessons.get("pacing_targets") or {}).get("min_shots", TARGET_MIN_SHOTS)))
     story = _ensure_min_shot_cuts(story, min_shots=min_shots)
     story = maybe_attach_end_gag(
         ep_num,
@@ -1337,6 +1706,7 @@ def generate_episode(
         cm = sh.get("camera_move") or sh.get("cam") or "push_in"
         sh["camera_move"] = cm
         sh["cam"] = cm
+        sh["act"] = sh.get("act") or min(6, 1 + ((idx - 1) * 6) // max(1, len(story["shots"])))
         sh["custom_props"] = [p for p in (sh.get("custom_props") or []) if not str(p).startswith("signboard_")]
         _sync_beat_visuals(sh)
         if not isinstance(sh.get("exact_character_action"), dict):
@@ -1428,9 +1798,9 @@ def commit_episode_to_history(script_path: Path | None = None, youtube_video_id:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Greyish-wolf Standalone Town Story Generator")
+    parser = argparse.ArgumentParser(description="Greyish-wolf 6-Act Standalone Town Story Generator")
     parser.add_argument("--out", type=Path, default=WORK_DIR / "episode_script.json")
-    parser.add_argument("--premise", type=str, default=None, help="Optional premise_id override (e.g. word_limit_100)")
+    parser.add_argument("--premise", type=str, default=None, help="Optional premise_id override (e.g. robocats_factory)")
     parser.add_argument("--episode-number", type=int, default=None)
     parser.add_argument("--gag", action="store_true", help="Force-enable end-of-story Backrooms gag if connected")
     parser.add_argument("--no-gag", action="store_true", help="Disable end-of-story gag")

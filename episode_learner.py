@@ -35,7 +35,9 @@ DEFAULT_VISUAL_RULES = {
     "avoid_camera_obstruction": True,
     "shorts_safe_zone_margins": True,
     "forbid_floating_3d_text": True,
-    "require_3d_face_rig": True,
+    "require_2d_face_plate": True,
+    "forbid_legacy_3d_eyeballs": True,
+    "require_dense_simple_shape_worlds": True,
     "require_world_pbr_textures": True,
 }
 
@@ -43,7 +45,7 @@ DEFAULT_PACING_TARGETS = {
     "min_shots": 22,
     "max_sec_per_cut": 3.4,
     "target_words_min": 160,
-    "target_words_max": 235,
+    "target_words_max": 260,
     "max_hook_words": 15,
 }
 
@@ -309,7 +311,7 @@ def critique_episode(
 
     if prior_qa_warnings:
         findings.append(f"Logged QA alignment warnings: {', '.join(prior_qa_warnings)}.")
-        directives.append("Enforce zero floating 3D text, 3D articulated faces, PBR textured sets, 1:1 prop visibility, and measurable motion delta.")
+        directives.append("Enforce zero floating 3D text, UV-locked 2D graphic face plates (no protruding eyeballs), dense simple-shape PBR worlds, 1:1 prop visibility, and measurable motion delta.")
 
     if low_views:
         findings.append(f"Low early reach ({views} views after {age_hours:.1f}h); strengthen Frame 0 visual rule prop & cliffhanger twist.")
@@ -408,8 +410,8 @@ def render_learned_lessons_md(rules: dict[str, Any], diagnostics: list[dict[str,
         "## Enforced Rules for Story, Blender & QA",
         f"- **Preferred Environments:** {', '.join(rules['preferred_environments'])}",
         f"- **Hook Rule:** Frame 0 `dutch_hook` with `<= {rules['hook_directives']['max_hook_words']}` spoken words stating universe rule + stakes under 2 seconds.",
-        f"- **Cut Pacing:** >= `{rules['pacing_targets']['min_shots']}` shots (`<= {rules['pacing_targets']['max_sec_per_cut']}s` avg cut), `{rules['pacing_targets']['target_words_min']}–{rules['pacing_targets']['target_words_max']}` spoken words (62–85s standalone runtime).",
-        f"- **Blender Visual Enforcement:** `min_motion_delta_non_freeze={rules['visual_enforcements']['min_motion_delta_non_freeze']}`, articulated 3D faces (zero curved decals), zero floating 3D text, full procedural PBR world textures, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.",
+        f"- **Cut Pacing:** >= `{rules['pacing_targets']['min_shots']}` shots (`<= {rules['pacing_targets']['max_sec_per_cut']}s` avg cut), `{rules['pacing_targets']['target_words_min']}–{rules['pacing_targets']['target_words_max']}` spoken words (65–85s standalone runtime).",
+        f"- **Blender Visual Enforcement:** `min_motion_delta_non_freeze={rules['visual_enforcements']['min_motion_delta_non_freeze']}`, UV-locked 2D graphic face plates (zero protruding 3D eyeballs), dense simple-shape multi-layered PBR worlds (zero sparse voids), zero floating 3D text, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.",
         "",
         "## Episode Post-Mortem Log",
     ]

@@ -31,7 +31,7 @@ FPS = float(os.environ.get("RENDER_FPS", "60") or 60.0)
 DEFAULT_VOICE = os.environ.get("EDGE_TTS_VOICE", "en-US-AndrewNeural")
 BG_MUSIC_URL = "https://youtu.be/hmrcPwb7rxE"
 DEFAULT_BG_MUSIC_PATH = AUDIO_ASSETS_DIR / "in_this_town_bg.mp3"
-BG_MUSIC_RELATIVE_DB = float(os.environ.get("BG_MUSIC_RELATIVE_DB", "-18.0") or -18.0)
+BG_MUSIC_RELATIVE_DB = float(os.environ.get("BG_MUSIC_RELATIVE_DB", "-20.0") or -20.0)
 
 
 def find_ffmpeg() -> str:
@@ -368,9 +368,9 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
     shots_in = episode["shots"]
     end_gag = episode.get("end_gag") or {}
     gag_dur = float(end_gag.get("duration_sec") or 0.0) if end_gag.get("enabled") else 0.0
-    # Strict >= 1 minute (62-85s total Short runtime, including optional ~5.2s end gag)
-    est_min = max(57.0, 62.5 - gag_dur)
-    est_max = max(72.0, 84.0 - gag_dur)
+    # Strict 6-act 68-88s total Short runtime (always >= 65.0s and <= 90.0s, including optional ~5.2s end gag)
+    est_min = max(62.5, 68.0 - gag_dur)
+    est_max = max(78.0, 88.0 - gag_dur)
 
     # First pass at +5% energetic storytelling cadence; auto-calibrate rate if outside 62-85s window
     rate_pct = 5
@@ -393,23 +393,23 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
         total_est = raw_sum + 0.25
         if est_min <= total_est <= est_max or attempt == 1:
             break
-        # Calibrate speaking speed naturally so total story + optional gag fits cleanly in 62-85s
+        # Calibrate speaking speed naturally so total story + optional gag fits cleanly in 68-88s
         if total_est < est_min:
             ratio = total_est / max(1.0, est_min + 2.0)
-            rate_pct = max(-15, int(round((100.0 + rate_pct) * ratio - 100.0)))
+            rate_pct = max(-12, int(round((100.0 + rate_pct) * ratio - 100.0)))
         else:
             ratio = total_est / max(1.0, est_max - 2.0)
-            rate_pct = min(22, int(round((100.0 + rate_pct) * ratio - 100.0)))
+            rate_pct = min(18, int(round((100.0 + rate_pct) * ratio - 100.0)))
 
-    # Scale pauses gently so total story + optional end-gag lands cleanly inside 62-85s (>=60s guaranteed)
+    # Scale pauses gently so total story + optional end-gag lands cleanly inside 68-88s (guaranteed >= 65s)
     speech_total = sum(c[2] for c in clips)
-    pauses = [float(c[0].get("pause", 0.18)) for c in clips]
+    pauses = [float(c[0].get("pause", 0.16)) for c in clips]
     pause_sum = sum(pauses)
-    desired_min = max(57.5, 62.5 - gag_dur)
-    desired_max = max(72.0, 85.0 - gag_dur)
+    desired_min = max(63.0, 68.5 - gag_dur)
+    desired_max = max(78.0, 88.0 - gag_dur)
     cur_total = 0.20 + speech_total + pause_sum
     if cur_total < desired_min and pause_sum > 0:
-        scale = min(2.20, (desired_min - 0.20 - speech_total) / pause_sum)
+        scale = min(2.40, (desired_min - 0.20 - speech_total) / pause_sum)
         pauses = [max(0.14, p * scale) for p in pauses]
     elif cur_total > desired_max and pause_sum > 0:
         scale = max(0.35, (desired_max - 0.20 - speech_total) / pause_sum)
@@ -446,6 +446,7 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
         ]
         shot_timeline.append({
             "id": sh["id"],
+            "act": int(sh.get("act") or min(6, 1 + (len(shot_timeline) * 6) // max(1, len(shots_in)))),
             "set": sh.get("set") or sh.get("environment_type", "kitchen"),
             "environment_type": sh.get("environment_type") or sh.get("set", "kitchen"),
             "mood": sh.get("mood", "curious"),
@@ -654,7 +655,7 @@ def synth_music_and_sfx(
             bell = (np.sin(2 * np.pi * 880 * bt_arr) + 0.5 * np.sin(2 * np.pi * 1760 * bt_arr)) * np.exp(-bt_arr * 5.5)
             _add_stereo(sfx, t0 + 0.08, bell, gain=0.42)
 
-        elif cue == "alarm":
+        elif cue in ("alarm", "alarm_clock"):
             at = np.linspace(0, 0.90, int(SR * 0.90), dtype=np.float32)
             al = np.sin(2 * np.pi * (720 + 220 * np.sin(2 * np.pi * 5.0 * at)) * at) * np.exp(-at * 1.4) * 0.28
             _add_stereo(sfx, t0 + 0.05, al, gain=0.45)
@@ -707,16 +708,127 @@ def synth_music_and_sfx(
             thud = (np.sin(2 * np.pi * (110 * np.exp(-dt_arr * 14) + 42) * dt_arr) + 0.35 * _lowpass(rng.normal(0, 1, len(dt_arr)).astype(np.float32), 1100.0)) * np.exp(-dt_arr * 13)
             _add_stereo(sfx, t0 + 0.04, thud, gain=0.58)
 
-    # Smooth ducking under speech calibrated at BG_MUSIC_RELATIVE_DB (-18 dB) vs narration
+        elif cue == "cat_meow":
+            mt = np.linspace(0, 0.42, int(SR * 0.42), dtype=np.float32)
+            f0 = 620.0 + 300.0 * np.sin(np.pi * np.clip(mt / 0.34, 0.0, 1.0)) - 140.0 * (mt / 0.42)
+            vib = 18.0 * np.sin(2 * np.pi * 16.0 * mt)
+            meow = (np.sin(2 * np.pi * (f0 + vib) * mt) + 0.35 * np.sin(4 * np.pi * f0 * mt)) * np.sin(np.pi * mt / 0.42) * np.exp(-mt * 2.1)
+            _add_stereo(sfx, sp0 + 0.06, meow, gain=0.38)
+
+        elif cue == "cat_hiss":
+            ht = np.linspace(0, 0.46, int(SR * 0.46), dtype=np.float32)
+            raw_h = rng.normal(0, 1, len(ht)).astype(np.float32)
+            hiss = (_lowpass(raw_h, 6200.0) - _lowpass(raw_h, 1600.0)) * np.sin(np.pi * np.clip(ht / 0.14, 0.0, 0.5)) * np.exp(-ht * 4.8)
+            _add_stereo(sfx, sp0 + 0.04, hiss, gain=0.52)
+
+        elif cue == "hatch_creak":
+            ct = np.linspace(0, 0.58, int(SR * 0.58), dtype=np.float32)
+            creak_f = 185.0 + 135.0 * np.sin(2 * np.pi * 2.2 * ct) + 40.0 * np.sin(2 * np.pi * 19.0 * ct)
+            creak = (np.tanh(2.2 * np.sin(2 * np.pi * creak_f * ct)) * 0.45 + 0.25 * _lowpass(rng.normal(0, 1, len(ct)).astype(np.float32), 1300.0)) * np.exp(-ct * 2.8)
+            _add_stereo(sfx, t0 + 0.05, creak, gain=0.46)
+
+        elif cue == "factory_hum":
+            ft = np.linspace(0, 0.95, int(SR * 0.95), dtype=np.float32)
+            env_f = np.sin(np.pi * ft / 0.95)
+            hum = (
+                0.55 * np.sin(2 * np.pi * 58.0 * ft)
+                + 0.30 * np.sin(2 * np.pi * 116.0 * ft)
+                + 0.15 * np.sin(2 * np.pi * 174.0 * ft) * (0.65 + 0.35 * np.sin(2 * np.pi * 6.0 * ft))
+            ) * env_f
+            _add_stereo(sfx, t0 + 0.02, hum, gain=0.42)
+
+        elif cue == "intercom":
+            it = np.linspace(0, 0.44, int(SR * 0.44), dtype=np.float32)
+            beep = np.sin(2 * np.pi * 1380.0 * it) * np.exp(-it * 24) * 0.55
+            raw_s = rng.normal(0, 1, len(it)).astype(np.float32)
+            squelch = (_lowpass(raw_s, 3200.0) - _lowpass(raw_s, 900.0)) * np.exp(-it * 6.5) * 0.45
+            _add_stereo(sfx, t0 + 0.02, beep + squelch, gain=0.52)
+
+        elif cue == "fire_crackle":
+            ft = np.linspace(0, 0.72, int(SR * 0.72), dtype=np.float32)
+            flame = _lowpass(rng.normal(0, 1, len(ft)).astype(np.float32), 750.0) * 0.35 * np.sin(np.pi * ft / 0.72)
+            snaps = np.zeros_like(ft)
+            for idx_k in rng.integers(0, max(1, len(ft) - 600), size=9):
+                sp_t = np.linspace(0, 0.012, min(576, len(ft) - idx_k), dtype=np.float32)
+                snaps[idx_k:idx_k + len(sp_t)] += rng.normal(0, 1, len(sp_t)).astype(np.float32) * np.exp(-sp_t * 280) * 0.85
+            _add_stereo(sfx, t0 + 0.04, flame + snaps, gain=0.48)
+
+        elif cue == "glass_break":
+            gt = np.linspace(0, 0.52, int(SR * 0.52), dtype=np.float32)
+            raw_g = rng.normal(0, 1, len(gt)).astype(np.float32)
+            shatter = (raw_g - _lowpass(raw_g, 2100.0)) * np.exp(-gt * 9.5) * 0.65
+            shards = (np.sin(2 * np.pi * 3150 * gt) + 0.7 * np.sin(2 * np.pi * 4680 * gt)) * np.exp(-gt * 11.0) * 0.45
+            _add_stereo(sfx, sp0 + 0.05, shatter + shards, gain=0.56)
+
+        elif cue == "coin_clink":
+            ct = np.linspace(0, 0.30, int(SR * 0.30), dtype=np.float32)
+            coin = (0.5 * np.sin(2 * np.pi * 2460 * ct) + 0.4 * np.sin(2 * np.pi * 3720 * ct) + 0.25 * np.sin(2 * np.pi * 5180 * ct)) * np.exp(-ct * 14.0)
+            _add_stereo(sfx, sp0 + 0.06, coin, gain=0.45)
+
+        elif cue == "thunder_wind":
+            wt = np.linspace(0, 0.90, int(SR * 0.90), dtype=np.float32)
+            wind = _lowpass(rng.normal(0, 1, len(wt)).astype(np.float32), 950.0) * np.sin(np.pi * wt / 0.90) * 0.42
+            rumble = np.tanh(1.4 * np.sin(2 * np.pi * (64.0 * np.exp(-wt * 2.0) + 34.0) * wt)) * np.exp(-wt * 2.4) * 0.52
+            _add_stereo(sfx, t0 + 0.03, wind + rumble, gain=0.55)
+
+        elif cue == "warm_chime":
+            ct = np.linspace(0, 0.80, int(SR * 0.80), dtype=np.float32)
+            chime = np.zeros_like(ct)
+            for j, f_note in enumerate((523.25, 659.25, 783.99, 1046.50)):
+                delay_i = int(j * 0.065 * SR)
+                if delay_i < len(ct):
+                    nt = ct[: len(ct) - delay_i]
+                    chime[delay_i:] += np.sin(2 * np.pi * f_note * nt) * np.exp(-nt * 4.5) * 0.35
+            _add_stereo(sfx, t0 + 0.04, chime, gain=0.48)
+
+    # Smooth ducking under speech + Act 3-5 tension swell + 0.35s pre-reveal silence cuts
     speech_mask = np.zeros(n_samp, dtype=np.float32)
-    for s in shots:
+    tension_mask = np.ones(n_samp, dtype=np.float32)
+    for idx_s, s in enumerate(shots):
         i0 = max(0, int((s["speech_start"] - 0.08) * SR))
         i1 = min(n_samp, int((s["speech_end"] + 0.12) * SR))
         speech_mask[i0:i1] = 1.0
+        act_no = int(s.get("act") or min(6, 1 + (idx_s * 6) // max(1, len(shots))))
+        mood_s = str(s.get("mood") or "curious")
+        if act_no in (3, 4, 5) or mood_s in ("tense", "panic", "chase", "reveal"):
+            si0 = max(0, int(s["shot_start"] * SR))
+            si1 = min(n_samp, int(s["shot_end"] * SR))
+            tension_mask[si0:si1] = 1.38 if act_no == 5 or mood_s == "panic" else 1.24
+
     win = int(SR * 0.24)
     smooth = np.convolve(speech_mask, np.ones(win, dtype=np.float32) / win, mode="same")
-    # Hold exact 1.0x gain during active speech and breathe subtly (+1.4 dB) during brief pauses
-    duck_curve = 1.18 - 0.18 * np.clip(smooth, 0.0, 1.0)
+    ten_win = int(SR * 0.45)
+    ten_smooth = np.convolve(tension_mask, np.ones(ten_win, dtype=np.float32) / ten_win, mode="same")
+
+    # 0.35s pre-reveal music drop right before key reveal / intercom / unplug shock beats
+    reveal_dip = np.ones(n_samp, dtype=np.float32)
+    last_dip_t = -99.0
+    dip_count = 0
+    ramp_n = int(SR * 0.03)
+    for idx_s, s in enumerate(shots):
+        act_no = int(s.get("act") or min(6, 1 + (idx_s * 6) // max(1, len(shots))))
+        t_cut = float(s.get("speech_start", s["shot_start"])) + 0.02
+        is_shock = (
+            act_no >= 2
+            and t_cut > 6.0
+            and (
+                str(s.get("mood") or "") == "reveal"
+                or str(s.get("sfx") or "") in ("intercom", "unplug", "bass_drop", "glass_break")
+            )
+        )
+        if is_shock and dip_count < 4 and (t_cut - last_dip_t) >= 8.0:
+            d0 = max(0, int((t_cut - 0.35) * SR))
+            d1 = min(n_samp, int(t_cut * SR))
+            if d1 - d0 > ramp_n * 2:
+                env_dip = np.full(d1 - d0, 0.02, dtype=np.float32)
+                env_dip[:ramp_n] = np.linspace(1.0, 0.02, ramp_n, dtype=np.float32)
+                env_dip[-ramp_n:] = np.linspace(0.02, 1.0, ramp_n, dtype=np.float32)
+                reveal_dip[d0:d1] = np.minimum(reveal_dip[d0:d1], env_dip)
+                last_dip_t = t_cut
+                dip_count += 1
+
+    # Hold exact 1.0x gain during active speech, breathe gently in pauses, and swell during Acts 3-5
+    duck_curve = (1.16 - 0.16 * np.clip(smooth, 0.0, 1.0)) * ten_smooth * reveal_dip
     music_ducked = music * duck_curve[:, None]
 
     voice_rms = _measure_active_voice_rms(voice_path, meta)

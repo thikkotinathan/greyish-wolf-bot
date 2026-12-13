@@ -47,6 +47,7 @@ from character_builder import (  # noqa: E402
     set_face_expression,
     set_face_mouth_open,
 )
+from environment_builder import count_env_meshes  # noqa: E402
 from procedural_builder import (  # noqa: E402
     UNIVERSE_OFFSETS,
     build_action_prop_rig,
@@ -72,17 +73,19 @@ BASE_SLOTS = {
 SET_SLOTS = {
     "kitchen": {
         "gw": (-0.45, -0.55, 0.0, 0.14),
-        "mom": (0.95, 1.95, 0.0, -0.25),
+        "mom": (0.95, 2.15, 0.0, -0.25),
         "dad": (-2.05, 1.55, 0.0, 0.28),
-        "liam": (-2.4, -0.5, 0.0, 0.65),
-        "maya": (2.2, -0.8, 0.0, -0.60),
-        "teacher": (0.2, 2.2, 0.0, 0.0),
-        "mayor": (0.0, 2.5, 0.0, 0.0),
-        "neighbor": (-2.5, 1.6, 0.0, 0.5),
-        "shop": (2.4, 1.8, 0.0, -0.4),
+        "max": (-2.35, -0.40, 0.0, 0.55),
+        "liam": (-2.35, -0.40, 0.0, 0.55),
+        "maya": (2.20, -1.25, 0.0, -0.55),
+        "teacher": (0.10, 2.35, 0.0, 0.0),
+        "mayor": (-0.15, 2.45, 0.0, 0.0),
+        "neighbor": (-2.55, 1.65, 0.0, 0.45),
+        "shop": (-1.25, 2.25, 0.0, -0.20),
     },
     "school_hallway": {
         "gw": (-0.70, -1.6, 0.0, 0.18),
+        "max": (1.05, -0.35, 0.0, -0.45),
         "liam": (1.05, -0.35, 0.0, -0.45),
         "maya": (-1.45, 0.95, 0.0, 0.35),
         "teacher": (0.35, 2.85, 0.0, -0.15),
@@ -93,15 +96,16 @@ SET_SLOTS = {
         "shop": (1.6, 5.2, 0.0, -0.2),
     },
     "town_square": {
-        "gw": (-0.85, -2.0, 0.0, 0.18),
-        "liam": (1.20, -1.4, 0.0, -0.35),
-        "maya": (-2.75, -0.85, 0.0, 0.35),
-        "neighbor": (-3.8, 1.5, 0.0, 0.45),
-        "shop": (3.8, 1.3, 0.0, -0.45),
-        "teacher": (-3.0, 2.4, 0.0, 0.25),
-        "mom": (2.8, 2.2, 0.0, -0.25),
-        "dad": (3.8, -0.4, 0.0, -0.5),
-        "mayor": (0.0, 4.6, 0.50, 0.0),
+        "gw": (-0.85, -1.80, 0.0, 0.14),
+        "max": (1.05, -1.20, 0.0, -0.30),
+        "liam": (1.05, -1.20, 0.0, -0.30),
+        "maya": (-2.55, -0.65, 0.0, 0.32),
+        "neighbor": (-3.60, 1.45, 0.0, 0.42),
+        "shop": (3.60, 1.35, 0.0, -0.42),
+        "teacher": (-2.85, 2.25, 0.0, 0.25),
+        "mom": (2.45, 0.85, 0.0, -0.25),
+        "dad": (-3.30, -2.0, 0.0, 0.28),
+        "mayor": (2.45, 2.55, 0.0, -0.22),
     },
 }
 for _u in UNIVERSE_OFFSETS:
@@ -114,11 +118,11 @@ SET_DEFAULT_MEMBERS = {
 }
 
 GENERIC_FALLBACK_SLOTS = [
-    (1.45, 0.35, 0.0, -0.35),
-    (-1.85, 0.85, 0.0, 0.35),
-    (0.15, 2.15, 0.0, 0.0),
-    (-2.25, 2.35, 0.0, 0.25),
-    (2.25, 2.35, 0.0, -0.25),
+    (-2.30, -0.35, 0.0, 0.45),
+    (2.15, -1.25, 0.0, -0.45),
+    (-1.45, 1.95, 0.0, 0.20),
+    (-2.55, 2.25, 0.0, 0.28),
+    (1.25, 2.25, 0.0, -0.25),
 ]
 
 NUM_COLORS = {
@@ -158,19 +162,22 @@ def detect_gpu_cycles() -> tuple[bool, str | None, str]:
     return False, None, "CPU"
 
 
-def setup_world_and_lighting(env_primary: str = "town_square"):
+def setup_world_and_lighting(env_primary: str = "town_square", active_envs: set[str] | None = None):
     scene = bpy.context.scene
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
-    scene.view_settings.exposure = -0.45
+    scene.view_settings.exposure = -0.35
 
     sky_by_env = {
-        "spaceship_bridge": ((0.03, 0.05, 0.14, 1.0), 0.70, 2.4),
-        "haunted_park": ((0.16, 0.10, 0.28, 1.0), 0.75, 2.8),
-        "underwater_lab": ((0.05, 0.28, 0.44, 1.0), 0.85, 2.8),
-        "billionaire_bunker": ((0.12, 0.14, 0.18, 1.0), 0.75, 2.6),
+        "spaceship_bridge": ((0.03, 0.06, 0.16, 1.0), (0.06, 0.14, 0.32, 1.0), 0.78, 2.6),
+        "haunted_park": ((0.22, 0.48, 0.88, 1.0), (0.48, 0.72, 0.96, 1.0), 0.92, 3.4),
+        "underwater_lab": ((0.08, 0.38, 0.62, 1.0), (0.20, 0.64, 0.86, 1.0), 0.90, 3.0),
+        "billionaire_bunker": ((0.20, 0.42, 0.74, 1.0), (0.42, 0.66, 0.92, 1.0), 0.90, 3.2),
     }
-    sky_rgba, sky_str, sun_en = sky_by_env.get(env_primary, ((0.44, 0.74, 0.98, 1.0), 0.95, 3.8))
+    zenith_rgba, horizon_rgba, sky_str, sun_en = sky_by_env.get(
+        env_primary,
+        ((0.22, 0.56, 0.95, 1.0), (0.64, 0.86, 0.99, 1.0), 1.05, 3.9),
+    )
 
     world = bpy.data.worlds.new("RobloxDaylight")
     scene.world = world
@@ -180,34 +187,51 @@ def setup_world_and_lighting(env_primary: str = "town_square"):
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputWorld")
     bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Color"].default_value = sky_rgba
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.02
+    ramp.color_ramp.elements[0].color = horizon_rgba
+    ramp.color_ramp.elements[1].position = 0.35
+    ramp.color_ramp.elements[1].color = zenith_rgba
+    nt.links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+    nt.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bg.inputs["Color"])
     bg.inputs["Strength"].default_value = sky_str
     nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
 
     sun_data = bpy.data.lights.new("RobloxSun", type="SUN")
     sun_data.energy = sun_en
-    sun_data.color = (1.0, 0.97, 0.91)
-    sun_data.angle = math.radians(3.5)
+    sun_data.color = (1.0, 0.97, 0.92)
+    sun_data.angle = math.radians(4.0)
     sun_obj = bpy.data.objects.new("RobloxSun", sun_data)
     bpy.context.collection.objects.link(sun_obj)
     sun_obj.rotation_euler = Euler((math.radians(38), math.radians(24), math.radians(26)), "XYZ")
 
-    fill_d = bpy.data.lights.new("FillLight", type="AREA")
-    fill_d.energy = 85.0
-    fill_d.size = 18.0
-    fill_d.color = (0.94, 0.97, 1.0)
-    fill_o = bpy.data.objects.new("FillLight", fill_d)
-    bpy.context.collection.objects.link(fill_o)
-    fill_o.location = (120.0, -8.0, 10.0)
+    outdoor_envs = [
+        e for e in sorted(active_envs or {env_primary, "town_square"})
+        if e in ("town_square", "haunted_park", "gravity_city")
+    ] or ["town_square"]
+    for env_k in outdoor_envs:
+        ox, oy, oz = SET_OFFSETS.get(env_k, SET_OFFSETS["town_square"])
+        fill_d = bpy.data.lights.new(f"FillLight_{env_k}", type="AREA")
+        fill_d.energy = 105.0
+        fill_d.size = 18.0
+        fill_d.color = (0.95, 0.98, 1.0)
+        fill_d.use_shadow = False
+        fill_o = bpy.data.objects.new(f"FillLight_{env_k}", fill_d)
+        bpy.context.collection.objects.link(fill_o)
+        fill_o.location = (ox, oy - 7.5, oz + 9.5)
 
-    rim_d = bpy.data.lights.new("BackRimLight", type="AREA")
-    rim_d.energy = 65.0
-    rim_d.size = 14.0
-    rim_d.color = (1.0, 0.94, 0.86)
-    rim_o = bpy.data.objects.new("BackRimLight", rim_d)
-    bpy.context.collection.objects.link(rim_o)
-    rim_o.location = (120.0, 10.0, 7.5)
-    rim_o.rotation_euler = Euler((math.radians(125), 0.0, 0.0), "XYZ")
+        rim_d = bpy.data.lights.new(f"BackRimLight_{env_k}", type="AREA")
+        rim_d.energy = 75.0
+        rim_d.size = 14.0
+        rim_d.color = (1.0, 0.95, 0.88)
+        rim_d.use_shadow = False
+        rim_o = bpy.data.objects.new(f"BackRimLight_{env_k}", rim_d)
+        bpy.context.collection.objects.link(rim_o)
+        rim_o.location = (ox, oy + 9.5, oz + 7.5)
+        rim_o.rotation_euler = Euler((math.radians(125), 0.0, 0.0), "XYZ")
 
 
 def setup_bloom_compositor():
@@ -290,11 +314,11 @@ def configure_render_engine(
     if hasattr(ee, "use_shadows"):
         ee.use_shadows = True
     if hasattr(ee, "shadow_resolution_scale"):
-        ee.shadow_resolution_scale = 1.0
+        ee.shadow_resolution_scale = 0.75
     if hasattr(ee, "use_fast_gi"):
-        ee.use_fast_gi = True
+        ee.use_fast_gi = False
     elif hasattr(ee, "use_gtao"):
-        ee.use_gtao = True
+        ee.use_gtao = False
     if hasattr(ee, "use_raytracing"):
         ee.use_raytracing = False
     if hasattr(ee, "use_volumetric_shadows"):
@@ -580,7 +604,7 @@ def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> t
         return (ox + fx - 0.60, oy + fy - 0.35, oz + fz + 0.95), 0.0
     if prop_type in ("golden_mic", "beam_stream"):
         if env == "town_square":
-            return (ox + 0.45, oy + 4.10, oz + 0.50), 0.0
+            return (ox + 2.85, oy + 2.15, oz + 0.0), 0.0
         return (ox + fx + 0.35, oy + fy - 0.45, oz + fz), 0.0
     if prop_type.startswith("signboard_"):
         return (ox + fx + 1.40, oy + fy + 0.25, oz + fz + 0.35), 0.16
@@ -601,7 +625,9 @@ def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> t
     if prop_type == "giant_ruler":
         return (ox + fx + 1.25, oy + fy + 0.55, oz + 0.0), 0.0
     if prop_type == "treasure_gold":
-        return (ox + fx - 1.15, oy + fy - 0.25, oz + 0.0), 0.0
+        if env == "kitchen":
+            return (ox + 1.05, oy + 0.45, oz + 1.12), 0.0
+        return (ox + fx - 0.95, oy + fy - 0.35, oz + fz + 0.85), 0.0
     return (ox + fx + 0.65, oy + fy - 0.55, oz + fz + 0.95), 0.0
 
 
@@ -675,10 +701,11 @@ def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict, 
             lk1 = target + Vector((0.15, 0.0, 0.28))
             lens0, lens1 = 24.5, 29.0
         else:
-            l0 = pt + Vector((0.35, -2.15, 0.22))
-            l1 = pt + Vector((-0.15, -1.75, 0.12))
-            lk0, lk1 = pt, pt
-            lens0, lens1 = 25.0, 29.0
+            l0 = pt + Vector((0.55, -2.95, 0.45))
+            l1 = pt + Vector((-0.15, -2.45, 0.35))
+            lk0 = pt + Vector((0.0, 0.0, 0.15))
+            lk1 = pt + Vector((0.0, 0.0, 0.15))
+            lens0, lens1 = 24.0, 27.5
     elif cam_preset == "wide_establish":
         center_t = gw_target.lerp(target, 0.35)
         if is_indoor:
@@ -772,21 +799,23 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
     visual_rules = load_learned_visual_rules()
     if visual_rules:
         print(f"[blender_director] Enforcing {len(visual_rules)} visual rules from {LESSONS_PATH.name} (fps={fps_val:g})")
-    primary_env = timeline.get("environment_type") or (timeline["shots"][0].get("set") if timeline.get("shots") else "town_square")
-    setup_world_and_lighting(primary_env)
+    shots = timeline["shots"]
+    used_envs = {s.get("environment_type") or s.get("set") or "town_square" for s in shots}
+    primary_env = timeline.get("environment_type") or (shots[0].get("set") if shots else "town_square")
+    setup_world_and_lighting(primary_env, active_envs=used_envs)
 
     total_frames = int(timeline["total_frames"])
-    shots = timeline["shots"]
     if visual_rules.get("always_dutch_hook_frame0", True) and shots:
         if (shots[0].get("camera_move") or shots[0].get("cam")) != "dutch_hook":
             shots[0]["camera_move"] = "dutch_hook"
             shots[0]["cam"] = "dutch_hook"
 
     # Lazy build ONLY universes used in this episode (keeps EEVEE super fast)
-    used_envs = {s.get("environment_type") or s.get("set") or "town_square" for s in shots}
     env_props: dict[str, dict] = {}
+    env_mesh_counts: dict[str, int] = {}
     for env in sorted(used_envs):
         env_props[env] = build_universe_environment(env)
+        env_mesh_counts[env] = count_env_meshes(env_props[env].get("root"))
 
     # Always spawn Greyish-wolf protagonist
     gw = build_greyish_wolf("GreyishWolf")
@@ -794,6 +823,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
     rigs: dict[str, dict] = {"gw": gw}
 
     # Spawn cast (human NPCs or procedural aliens / robots / ghosts / monsters)
+    home_friendly_presets = {"best_friend_boy", "best_friend_girl", "mom", "dad", "neighbor"}
     for idx_c, c in enumerate(timeline.get("cast", [])):
         cid = c["id"]
         preset = c.get("preset", "townsperson")
@@ -802,21 +832,28 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
         for env in used_envs:
             if cid not in SET_SLOTS[env]:
                 SET_SLOTS[env][cid] = GENERIC_FALLBACK_SLOTS[idx_c % len(GENERIC_FALLBACK_SLOTS)]
-                SET_DEFAULT_MEMBERS.setdefault(env, {"gw"}).add(cid)
+                if env != "kitchen" or preset in home_friendly_presets:
+                    SET_DEFAULT_MEMBERS.setdefault(env, {"gw"}).add(cid)
 
     # Guarantee all spawned animation rigs stay viewport-enabled (hide_viewport = False)
     _ensure_rigs_evaluated(rigs)
 
-    # Extra townspeople ONLY when town_square or school_hallway is active
-    if "town_square" in used_envs:
-        for bname, bpreset, bloc, brot, bexpr in [
-            ("BgTown1", "townsperson", (115.5, 4.2, 0.0), 0.3, "happy_grin"),
-            ("BgTown2", "neighbor", (125.5, 3.8, 0.0), -0.4, "wide_eyed_shock"),
-            ("BgTown3", "shopkeeper", (113.8, -5.2, 0.0), 0.6, "neutral"),
-        ]:
-            brig = build_custom_character(bname, bpreset)
-            _set_pose(brig, 0, loc=bloc, rot_z=brot)
-            set_face_expression(brig, 0, bexpr)
+    # Extra townspeople across outdoor plaza sets so neighborhoods stay lively like fU74k0avjJY
+    for bg_env, bg_list in [
+        ("town_square", [("BgTown1", "townsperson", (-4.8, 3.2, 0.0), 0.35, "happy"),
+                         ("BgTown2", "neighbor", (4.6, 3.5, 0.0), -0.45, "curious"),
+                         ("BgTown3", "shopkeeper", (-6.2, 4.1, 0.0), 0.52, "neutral")]),
+        ("haunted_park", [("BgPark1", "townsperson", (-4.2, 2.8, 0.0), 0.4, "curious"),
+                          ("BgPark2", "neighbor", (4.2, 3.4, 0.0), -0.35, "happy")]),
+        ("gravity_city", [("BgGrav1", "townsperson", (-4.5, 3.0, 0.0), 0.3, "happy"),
+                          ("BgGrav2", "neighbor", (4.5, 3.0, 0.0), -0.3, "curious")]),
+    ]:
+        if bg_env in used_envs:
+            box_ox, box_oy, box_oz = SET_OFFSETS.get(bg_env, (0.0, 0.0, 0.0))
+            for bname, bpreset, (bx, by, bz), brot, bexpr in bg_list:
+                brig = build_custom_character(bname, bpreset)
+                _set_pose(brig, 0, loc=(box_ox + bx, box_oy + by, box_oz + bz), rot_z=brot)
+                set_face_expression(brig, 0, bexpr)
     if "school_hallway" in used_envs:
         brig = build_custom_character("BgSchool1", "townsperson")
         _set_pose(brig, 0, loc=(58.3, 6.2, 0.0), rot_z=0.2)
@@ -866,6 +903,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
 
     active_prop_keys: set[tuple[str, str]] = set()
     props_manifest: dict[str, dict] = {}
+    bandages_off = False
     plug_already_pulled = False
 
     prev_interp = bpy.context.preferences.edit.keyframe_new_interpolation_type
@@ -1032,6 +1070,12 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                 exprs = s.get("gw_expr", ["neutral", "neutral"])
                 e0 = exprs[0] if len(exprs) > 0 else "neutral"
                 e1 = exprs[1] if len(exprs) > 1 else e0
+                if timeline.get("premise_id") == "bandaged_blue_eyes":
+                    s_low = str(s.get("text") or "").lower()
+                    act_n = int(s.get("act") or 1)
+                    if act_n >= 4 or any(tok in s_low for tok in ("rip", "tore", "blue eyes", "blue sight")):
+                        bandages_off = True
+                    e0 = e1 = "blue_eyes_glow" if bandages_off else "blindfolded"
 
                 _animate_speech_and_blinks(
                     rig, s, f0, f1, fps_val, e0, e1, look_x=look_x_val, is_speaker=(focus_id == "gw" or mood != "freeze")
@@ -1157,7 +1201,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
             rigs, action_props, set_name, desired_props, set(hidden_actors), focus_id, l0, l1, lk0, lk1
         )
         floating_texts = [o.name for o in bpy.data.objects if o.type == "FONT" or o.name.startswith(("Badge_", "signboard_"))]
-        decal_faces = [o.name for o in bpy.data.objects if "FaceDecal" in o.name]
+        legacy_eyeballs = [o.name for o in bpy.data.objects if ("_EyeSclera_" in o.name or "_EyePupil_" in o.name)]
         untextured_mats = []
         for mat in bpy.data.materials:
             if not mat.use_nodes or not mat.node_tree:
@@ -1183,9 +1227,10 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
             "rig_evaluated": _rig_is_evaluated(focus_rig),
             "rig_pose_moving": _rig_has_motion_in_shot(focus_rig, f0, f1),
             "camera_blockers": cam_blockers,
-            "face_rig_3d": bool(focus_rig.get("face_rig")),
+            "face_plate_2d": bool((focus_rig.get("face_rig") or {}).get("face_plate_2d")),
+            "legacy_3d_eyeballs": legacy_eyeballs,
+            "env_mesh_count": env_mesh_counts.get(set_name, 0),
             "floating_text_objects": floating_texts,
-            "decal_face_objects": decal_faces,
             "untextured_flat_materials": untextured_mats,
             "learned_visual_rules": sorted(visual_rules.keys()),
         }

@@ -24,7 +24,13 @@ from character_builder import (  # noqa: E402
     make_tex_mat,
 )
 from environment_builder import (  # noqa: E402
+    build_bunting_string,
     build_cozy_kitchen,
+    build_dense_village_perimeter,
+    build_flower_planter,
+    build_lush_tree,
+    build_market_stall,
+    build_pitched_house,
     build_school_hallway,
     build_town_square,
 )
@@ -163,13 +169,13 @@ def build_custom_character(name: str, preset: str = "alien", overrides: dict | N
         _box(f"{name}_ChestCore", (0, -0.24, 0.52), (0.28, 0.04, 0.20), m_glow, torso, bevel=0.02)
 
     elif preset == "robot":
-        # Box visor helmet, twin antenna spikes, chest screen, shoulder pads
-        _box(f"{name}_HelmTop", (0, 0.02, 0.44), (0.76, 0.76, 0.52), m_skin, head, bevel=0.05)
-        _box(f"{name}_VisorBand", (0, -0.35, 0.40), (0.58, 0.12, 0.16), m_dark, head, bevel=0.02)
-        _box(f"{name}_VisorGlow", (0, -0.39, 0.40), (0.48, 0.06, 0.08), m_glow, head, bevel=0.01)
+        # Friendly stylized Robocat / Bot head trim + pointed ears (leaves front 2D face plate clear!)
+        _box(f"{name}_HelmTop", (0, 0.04, 0.56), (0.72, 0.70, 0.22), m_trim, head, bevel=0.04)
+        for sgn, label in ((-1.0, "R"), (1.0, "L")):
+            add_primitive_part(f"{name}_BotEar_{label}", "cone", (sgn * 0.23, 0.0, 0.78), (0.18, 0.18, 0.30), (0, sgn * 0.18, 0), m_trim, head)
         _box(f"{name}_ChestScreen", (0, -0.24, 0.50), (0.46, 0.05, 0.36), m_glow, torso, bevel=0.02)
-        add_primitive_part(f"{name}_BotAnt", "cyl", (0.24, 0.0, 0.80), (0.04, 0.04, 0.32), (0, 0, 0), m_trim, head)
-        add_primitive_part(f"{name}_BotBulb", "sphere", (0.24, 0.0, 0.96), (0.10, 0.10, 0.10), (0, 0, 0), m_glow, head)
+        add_primitive_part(f"{name}_BotAnt", "cyl", (0.0, 0.14, 0.80), (0.04, 0.04, 0.32), (-0.18, 0, 0), m_trim, head)
+        add_primitive_part(f"{name}_BotBulb", "sphere", (0.0, 0.20, 0.96), (0.11, 0.11, 0.11), (0, 0, 0), m_glow, head)
 
     elif preset == "ghost":
         add_primitive_part(f"{name}_SpectralHalo", "torus", (0, 0, 0.72), (0.62, 0.62, 0.22), (0.15, 0, 0), m_glow, head)
@@ -386,6 +392,36 @@ def build_action_prop_rig(
             _box(f"{name}_GoldBar_{gi}", (gx, 0, gz), (0.36, 0.20, 0.14), m_gold, root, bevel=0.02)
         rig["anim_part"] = root
 
+    elif prop_type == "bicycle":
+        m_basket = make_pbr_mat(f"PropBasket_{name}", (0.92, 0.78, 0.44, 1.0), rough=0.84, surface="wood")
+        for wx in (-0.52, 0.52):
+            add_primitive_part(f"{name}_Wheel_{wx:.2f}", "torus", (wx, 0.0, 0.34), (0.64, 0.64, 0.20), (math.pi * 0.5, 0, 0), m_dark, root)
+            add_primitive_part(f"{name}_Rim_{wx:.2f}", "cyl", (wx, 0.0, 0.34), (0.50, 0.50, 0.04), (math.pi * 0.5, 0, 0), m_metal, root)
+        _box(f"{name}_FrameLow", (0.0, 0.0, 0.46), (0.96, 0.07, 0.07), m_red, root, bevel=0.01, rot=(0, -0.22, 0))
+        _box(f"{name}_ForkF", (0.44, 0.0, 0.56), (0.07, 0.07, 0.56), m_red, root, bevel=0.01, rot=(0, 0.24, 0))
+        _box(f"{name}_SeatPost", (-0.28, 0.0, 0.62), (0.07, 0.07, 0.54), m_metal, root, bevel=0.01)
+        _box(f"{name}_Seat", (-0.30, 0.0, 0.90), (0.24, 0.15, 0.07), m_wood, root, bevel=0.02)
+        _box(f"{name}_HandleBar", (0.38, 0.0, 0.88), (0.08, 0.52, 0.07), m_metal, root, bevel=0.01)
+        _box(f"{name}_Basket", (0.52, 0.0, 0.72), (0.26, 0.36, 0.22), m_basket, root, bevel=0.02)
+        rig["anim_part"] = root
+
+    elif prop_type == "gift_box":
+        _box(f"{name}_Box", (0, 0, 0.26), (0.52, 0.52, 0.52), m_cyan, root, bevel=0.03)
+        _box(f"{name}_RibX", (0, 0, 0.26), (0.55, 0.12, 0.55), m_gold, root, bevel=0.01)
+        _box(f"{name}_RibY", (0, 0, 0.26), (0.12, 0.55, 0.55), m_gold, root, bevel=0.01)
+        _box(f"{name}_Bow", (0, 0, 0.56), (0.28, 0.14, 0.10), m_red, root, bevel=0.02)
+        rig["anim_part"] = root
+
+    elif prop_type == "cat_pet":
+        m_cat = make_pbr_mat(f"PropCat_{name}", (0.16, 0.18, 0.26, 1.0), rough=0.80, surface="hair")
+        _box(f"{name}_CatBody", (0, 0, 0.24), (0.34, 0.52, 0.28), m_cat, root, bevel=0.04)
+        _box(f"{name}_CatHead", (0, -0.24, 0.44), (0.32, 0.30, 0.28), m_cat, root, bevel=0.04)
+        for sx in (-0.11, 0.11):
+            add_primitive_part(f"{name}_Ear_{sx:.2f}", "cone", (sx, -0.24, 0.64), (0.10, 0.10, 0.16), (0, 0, 0), m_cat, root)
+            add_primitive_part(f"{name}_Eye_{sx:.2f}", "sphere", (sx * 0.7, -0.39, 0.46), (0.06, 0.03, 0.07), (0, 0, 0), m_cyan, root)
+        add_primitive_part(f"{name}_Tail", "cyl", (0, 0.32, 0.32), (0.07, 0.07, 0.40), (-0.75, 0, 0), m_cat, root)
+        rig["anim_part"] = root
+
     else:
         _box(f"{name}_FallbackBox", (0, 0, 0.25), (0.42, 0.42, 0.42), m_cyan, root, bevel=0.03)
         rig["anim_part"] = root
@@ -394,7 +430,7 @@ def build_action_prop_rig(
 
 
 # ---------------------------------------------------------------------------
-# 3. INFINITE PROCEDURAL UNIVERSE ENVIRONMENTS
+# 3. HIGH-DENSITY PROCEDURAL UNIVERSE ENVIRONMENTS (ZERO EMPTY VOIDS!)
 # ---------------------------------------------------------------------------
 
 def _build_spaceship_bridge(offset=(180.0, 0.0, 0.0)) -> dict:
@@ -402,37 +438,41 @@ def _build_spaceship_bridge(offset=(180.0, 0.0, 0.0)) -> dict:
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_deck = make_pbr_mat("ShipDeck", (0.20, 0.23, 0.29, 1.0), rough=0.78, specular=0.14)
-    m_hull = make_pbr_mat("ShipHull", (0.32, 0.36, 0.44, 1.0), rough=0.76, specular=0.14)
+    m_deck = make_pbr_mat("ShipDeck", (0.24, 0.28, 0.36, 1.0), rough=0.76, surface="stone")
+    m_hull = make_pbr_mat("ShipHull", (0.38, 0.42, 0.52, 1.0), rough=0.74, surface="metal")
     m_cyan = make_pbr_mat("ShipNeon", (0.12, 0.86, 1.0, 1.0), emit_strength=1.45, specular=0.08)
-    m_red = make_pbr_mat("ShipAlert", (0.98, 0.18, 0.18, 1.0), emit_strength=1.25, specular=0.08)
+    m_red = make_pbr_mat("ShipAlert", (0.98, 0.22, 0.22, 1.0), emit_strength=1.25, specular=0.08)
     m_star = make_pbr_mat("StarGlow", (0.98, 0.98, 1.0, 1.0), emit_strength=2.0)
 
-    _box("SB_Floor", (0, 0, -0.1), (13.0, 16.0, 0.2), m_deck, root, bevel=0.0)
-    _box("SB_WallL", (-5.2, 0, 2.8), (0.4, 16.0, 5.6), m_hull, root, bevel=0.02)
-    _box("SB_WallR", (5.2, 0, 2.8), (0.4, 16.0, 5.6), m_hull, root, bevel=0.02)
-    _box("SB_WallBackLow", (0, 5.2, 0.8), (11.0, 0.4, 1.6), m_hull, root, bevel=0.02)
-    _box("SB_Ceiling", (0, 0, 5.5), (13.0, 16.0, 0.3), m_hull, root, bevel=0.0)
-    # Neon floor strips + cockpit window mullions framing starfield!
+    _box("SB_Floor", (0, 0, -0.1), (14.0, 18.0, 0.2), m_deck, root, bevel=0.0)
+    _box("SB_WallL", (-5.4, 0, 2.8), (0.4, 18.0, 5.6), m_hull, root, bevel=0.02)
+    _box("SB_WallR", (5.4, 0, 2.8), (0.4, 18.0, 5.6), m_hull, root, bevel=0.02)
+    _box("SB_WallBackLow", (0, 5.4, 0.85), (11.2, 0.4, 1.7), m_hull, root, bevel=0.02)
+    _box("SB_Ceiling", (0, 0, 5.5), (14.0, 18.0, 0.3), m_hull, root, bevel=0.0)
+    for ri, ry in enumerate((-3.0, 0.0, 3.0)):
+        _box(f"SB_RibL_{ri}", (-5.1, ry, 2.7), (0.35, 0.35, 5.4), m_hull, root, bevel=0.02)
+        _box(f"SB_RibR_{ri}", (5.1, ry, 2.7), (0.35, 0.35, 5.4), m_hull, root, bevel=0.02)
+        _box(f"SB_RackL_{ri}", (-4.6, ry + 1.1, 1.25), (0.85, 1.15, 2.5), m_deck, root, bevel=0.03)
+        _box(f"SB_RackGL_{ri}", (-4.15, ry + 1.1, 1.5), (0.06, 0.85, 0.8), m_cyan, root, bevel=0.01)
     for sx in (-3.6, 3.6):
-        _box(f"SB_NeonStrip_{sx:.1f}", (sx, 0, 0.02), (0.18, 14.0, 0.04), m_cyan, root, bevel=0.0)
-        _box(f"SB_WinBeam_{sx:.1f}", (sx, 5.1, 3.4), (0.35, 0.35, 4.0), m_hull, root, bevel=0.02)
-    _box("SB_AlertStrip", (0, 5.0, 4.9), (9.5, 0.2, 0.24), m_red, root, bevel=0.01)
+        _box(f"SB_NeonStrip_{sx:.1f}", (sx, 0, 0.02), (0.18, 16.0, 0.04), m_cyan, root, bevel=0.0)
+        _box(f"SB_WinBeam_{sx:.1f}", (sx, 5.2, 3.5), (0.38, 0.38, 4.0), m_hull, root, bevel=0.02)
+    _box("SB_AlertStrip", (0, 5.1, 4.9), (9.8, 0.2, 0.24), m_red, root, bevel=0.01)
 
-    # Procedural starfield + ringed alien planet outside viewport
     rng = random.Random(42)
-    for si in range(28):
-        add_primitive_part(f"SB_Star_{si}", "sphere", (rng.uniform(-16, 16), rng.uniform(12, 26), rng.uniform(1.0, 11.0)), (0.22, 0.22, 0.22), (0, 0, 0), m_star, root)
+    for si in range(32):
+        add_primitive_part(f"SB_Star_{si}", "sphere", (rng.uniform(-16, 16), rng.uniform(11, 26), rng.uniform(1.0, 11.0)), (0.24, 0.24, 0.24), (0, 0, 0), m_star, root)
     add_primitive_part("SB_Planet", "sphere", (4.5, 19.0, 4.8), (3.8, 3.8, 3.8), (0, 0, 0), m_cyan, root)
     add_primitive_part("SB_PlanetRing", "torus", (4.5, 19.0, 4.8), (6.4, 6.4, 0.5), (0.4, 0.3, 0), m_red, root)
 
-    # Main holographic radar table + bright bridge area lights
-    _box("SB_Console", (0, 3.2, 0.65), (4.2, 1.2, 1.3), m_hull, root, bevel=0.04)
-    _box("SB_HoloPad", (0, 3.2, 1.32), (2.4, 0.8, 0.08), m_cyan, root, bevel=0.02)
-    for li, (lx, ly) in enumerate([(0, -1.0), (0, 3.0)]):
+    _box("SB_Console", (0, 3.4, 0.65), (4.4, 1.25, 1.3), m_hull, root, bevel=0.04)
+    _box("SB_HoloPad", (0, 3.4, 1.34), (2.4, 0.8, 0.08), m_cyan, root, bevel=0.02)
+    for cx in (-2.6, 2.6):
+        _box(f"SB_Chair_{cx:.1f}", (cx, 2.2, 0.55), (0.78, 0.72, 1.1), m_deck, root, bevel=0.03)
+    for li, (lx, ly) in enumerate([(0, -1.5), (0, 2.8)]):
         ld = bpy.data.lights.new(f"ShipLight_{li}", type="AREA")
-        ld.energy = 115.0
-        ld.size = 4.5
+        ld.energy = 125.0
+        ld.size = 4.8
         ld.color = (0.88, 0.96, 1.0)
         lo = bpy.data.objects.new(f"ShipLight_{li}", ld)
         bpy.context.collection.objects.link(lo)
@@ -446,26 +486,32 @@ def _build_underwater_lab(offset=(240.0, 0.0, 0.0)) -> dict:
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_floor = make_pbr_mat("OceanFloor", (0.24, 0.30, 0.36, 1.0), rough=0.80, specular=0.14)
-    m_wall = make_pbr_mat("OceanWall", (0.80, 0.88, 0.92, 1.0), rough=0.82, specular=0.12)
-    m_water = make_pbr_mat("OceanGlow", (0.08, 0.58, 0.86, 1.0), emit_strength=0.95, specular=0.10)
-    m_ring = make_pbr_mat("PortholeRing", (0.28, 0.32, 0.38, 1.0), rough=0.68, metallic=0.25)
+    m_floor = make_tex_mat("OceanFloorTile", TEX_DIR / "school_tile.png", rough=0.80, repeat=(6.0, 7.0))
+    m_wall = make_pbr_mat("OceanWall", (0.84, 0.90, 0.94, 1.0), rough=0.82, surface="brick")
+    m_water = make_pbr_mat("OceanGlow", (0.10, 0.64, 0.90, 1.0), emit_strength=0.95, specular=0.10)
+    m_ring = make_pbr_mat("PortholeRing", (0.28, 0.34, 0.42, 1.0), rough=0.58, metallic=0.35, surface="metal")
     m_coral = make_pbr_mat("FishOrange", (0.98, 0.46, 0.14, 1.0), rough=0.72, emit_strength=0.35)
+    m_kelp = make_pbr_mat("OceanKelpGreen", (0.18, 0.72, 0.44, 1.0), rough=0.78, surface="plastic")
 
-    _box("UL_Floor", (0, 0, -0.1), (13.0, 16.0, 0.2), m_floor, root, bevel=0.0)
-    _box("UL_WallBack", (0, 5.0, 2.8), (13.0, 0.4, 5.6), m_wall, root, bevel=0.0)
-    _box("UL_WallL", (-5.0, 0, 2.8), (0.4, 16.0, 5.6), m_wall, root, bevel=0.0)
-    _box("UL_WallR", (5.0, 0, 2.8), (0.4, 16.0, 5.6), m_wall, root, bevel=0.0)
-    _box("UL_Ceiling", (0, 0, 5.5), (13.0, 16.0, 0.3), m_wall, root, bevel=0.0)
+    _box("UL_Floor", (0, 0, -0.1), (14.0, 18.0, 0.2), m_floor, root, bevel=0.0)
+    _box("UL_WallBack", (0, 5.2, 2.8), (14.0, 0.4, 5.6), m_wall, root, bevel=0.0)
+    _box("UL_WallL", (-5.2, 0, 2.8), (0.4, 18.0, 5.6), m_wall, root, bevel=0.0)
+    _box("UL_WallR", (5.2, 0, 2.8), (0.4, 18.0, 5.6), m_wall, root, bevel=0.0)
+    _box("UL_Ceiling", (0, 0, 5.5), (14.0, 18.0, 0.3), m_wall, root, bevel=0.0)
 
-    for px in (-2.4, 0.0, 2.4):
-        add_primitive_part(f"UL_Glass_{px:.1f}", "cyl", (px, 4.78, 2.8), (1.75, 1.75, 0.08), (math.pi * 0.5, 0, 0), m_water, root)
-        add_primitive_part(f"UL_Frame_{px:.1f}", "torus", (px, 4.72, 2.8), (1.85, 1.85, 0.8), (math.pi * 0.5, 0, 0), m_ring, root)
-        _box(f"UL_Fish_{px:.1f}", (px + 0.2, 4.65, 2.85), (0.36, 0.06, 0.20), m_coral, root, bevel=0.02)
+    for px in (-2.5, 0.0, 2.5):
+        add_primitive_part(f"UL_Glass_{px:.1f}", "cyl", (px, 4.92, 2.8), (1.85, 1.85, 0.08), (math.pi * 0.5, 0, 0), m_water, root)
+        add_primitive_part(f"UL_Frame_{px:.1f}", "torus", (px, 4.86, 2.8), (1.95, 1.95, 0.78), (math.pi * 0.5, 0, 0), m_ring, root)
+        _box(f"UL_Fish_{px:.1f}", (px + 0.2, 4.78, 2.85), (0.38, 0.06, 0.22), m_coral, root, bevel=0.02)
+        add_primitive_part(f"UL_Kelp_{px:.1f}", "cyl", (px - 0.35, 4.82, 2.35), (0.14, 0.06, 0.75), (0, 0, 0), m_kelp, root)
+
+    for dx in (-3.6, 3.6):
+        _box(f"UL_Desk_{dx:.1f}", (dx, 1.5, 0.55), (1.4, 2.2, 1.1), m_ring, root, bevel=0.03)
+        add_primitive_part(f"UL_Tank_{dx:.1f}", "cyl", (dx, 1.5, 1.75), (0.72, 0.72, 1.3), (0, 0, 0), m_water, root)
 
     ld = bpy.data.lights.new("OceanLabLight", type="AREA")
-    ld.energy = 110.0
-    ld.size = 5.0
+    ld.energy = 125.0
+    ld.size = 5.5
     lo = bpy.data.objects.new("OceanLabLight", ld)
     bpy.context.collection.objects.link(lo)
     lo.parent = root
@@ -474,84 +520,155 @@ def _build_underwater_lab(offset=(240.0, 0.0, 0.0)) -> dict:
 
 
 def _build_haunted_park(offset=(300.0, 0.0, 0.0)) -> dict:
+    """High-density cobblestone park & fairground town square with shops, Ferris wheel, trees, shaft arch & lamps (zero bare purple void)."""
     root = bpy.data.objects.new("HauntedParkRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_ground = make_pbr_mat("ParkGround", (0.20, 0.18, 0.26, 1.0), rough=0.88, specular=0.10)
-    m_booth = make_pbr_mat("ParkBooth", (0.88, 0.22, 0.32, 1.0), rough=0.80, specular=0.12)
-    m_neon = make_pbr_mat("ParkSpookNeon", (0.68, 0.24, 0.96, 1.0), emit_strength=1.25)
-    m_pumpkin = make_pbr_mat("ParkPumpkin", (0.98, 0.48, 0.08, 1.0), emit_strength=0.65)
+    m_cobble = make_tex_mat("ParkCobble", TEX_DIR / "cobblestone.png", rough=0.82, repeat=(12.0, 12.0))
+    m_grass = make_tex_mat("ParkGrass", TEX_DIR / "grass_studs.png", rough=0.88, repeat=(22.0, 22.0))
+    m_booth = make_pbr_mat("ParkBooth", (0.90, 0.24, 0.32, 1.0), rough=0.78, surface="wood")
+    m_neon = make_pbr_mat("ParkFairNeon", (0.20, 0.86, 0.98, 1.0), emit_strength=1.35)
+    m_gold = make_pbr_mat("ParkGoldGlow", (0.98, 0.78, 0.22, 1.0), emit_strength=1.15)
+    m_arcade = make_pbr_mat("ArcadeCab", (0.18, 0.24, 0.44, 1.0), rough=0.72, surface="metal")
+    m_stone = make_pbr_mat("ShaftArchStone", (0.58, 0.60, 0.62, 1.0), rough=0.84, surface="stone")
+    m_moss = make_pbr_mat("ShaftMossGreen", (0.24, 0.64, 0.28, 1.0), rough=0.86, surface="plastic")
 
-    _box("HP_Ground", (0, 0, -0.3), (60.0, 60.0, 0.6), m_ground, root, bevel=0.0)
-    # Haunted Ferris Wheel silhouette at y=+10
-    add_primitive_part("HP_WheelRim", "torus", (0, 10.5, 6.5), (8.2, 8.2, 0.5), (math.pi * 0.5, 0, 0), m_neon, root)
+    # Sunlit/twilight cobblestone fairground promenade + park grass fringe
+    _box("HP_Grass", (0, 0, -0.50), (110.0, 110.0, 1.0), m_grass, root, bevel=0.0)
+    _box("HP_Plaza", (0, 2.0, -0.02), (34.0, 34.0, 0.12), m_cobble, root, bevel=0.01)
+
+    # Full 360 village buildings, trees, streetlamps, planters & bunting wrapping perimeter
+    build_dense_village_perimeter(root, "HP", dark_night=True)
+
+    # Brightly lit Ferris Wheel behind skyline on right + Arcade / Ticket Booth landmarks on midground flanks
+    add_primitive_part("HP_WheelRim", "torus", (4.8, 13.8, 7.2), (9.2, 9.2, 0.5), (math.pi * 0.5, 0, 0), m_gold, root)
+    add_primitive_part("HP_WheelInner", "torus", (4.8, 13.8, 7.2), (6.4, 6.4, 0.35), (math.pi * 0.5, 0, 0), m_neon, root)
     for si in range(6):
         ang = (si / 6.0) * math.pi
-        _box(f"HP_Spoke_{si}", (0, 10.5, 6.5), (0.16, 0.16, 8.0), m_booth, root, bevel=0.0, rot=(0, ang, 0))
-    # Ticket booth & jack-o-lantern pedestals
-    _box("HP_Booth", (-3.4, 4.2, 1.4), (2.2, 1.8, 2.8), m_booth, root, bevel=0.04)
-    _box("HP_BoothWin", (-3.4, 3.28, 1.7), (1.4, 0.1, 1.0), m_neon, root, bevel=0.01)
-    for px in (-2.4, 2.4):
-        _box(f"HP_Pillar_{px:.1f}", (px, 2.0, 0.6), (0.65, 0.65, 1.2), m_ground, root, bevel=0.02)
-        add_primitive_part(f"HP_Pumpkin_{px:.1f}", "sphere", (px, 2.0, 1.45), (0.52, 0.52, 0.46), (0, 0, 0), m_pumpkin, root)
+        _box(f"HP_Spoke_{si}", (4.8, 13.8, 7.2), (0.16, 0.16, 8.8), m_booth, root, bevel=0.0, rot=(0, ang, 0))
+    for gi in range(8):
+        ga = (gi / 8.0) * math.pi * 2.0
+        _box(f"HP_Gond_{gi}", (4.8 + math.cos(ga) * 4.6, 13.8, 7.2 + math.sin(ga) * 4.6), (0.85, 0.72, 0.78), m_booth if (gi % 2 == 0) else m_neon, root, bevel=0.04)
+
+    # Arcade cabinet bay & warm ticket stand
+    _box("HP_Booth", (-5.2, 5.0, 1.4), (2.4, 1.9, 2.8), m_booth, root, bevel=0.04)
+    _box("HP_BoothWin", (-5.2, 4.02, 1.7), (1.5, 0.1, 1.0), m_gold, root, bevel=0.01)
+    for ai, ax in enumerate((-3.2, -1.8)):
+        _box(f"HP_ArcCab_{ai}", (ax, 5.4, 1.15), (0.95, 0.85, 2.3), m_arcade, root, bevel=0.04)
+        _box(f"HP_ArcScr_{ai}", (ax, 4.95, 1.48), (0.68, 0.08, 0.58), m_neon, root, bevel=0.01)
+
+    # Mossy Forest Cellar Shaft Entrance Arch on back-right clearing (visible for forest/shaft beats)
+    _box("HP_ShaftBase", (5.4, 5.4, 0.30), (2.4, 2.4, 0.60), m_stone, root, bevel=0.04)
+    _box("HP_ShaftRimL", (4.35, 5.4, 1.1), (0.45, 1.4, 1.8), m_stone, root, bevel=0.03)
+    _box("HP_ShaftRimR", (6.45, 5.4, 1.1), (0.45, 1.4, 1.8), m_stone, root, bevel=0.03)
+    _box("HP_ShaftTop", (5.4, 5.4, 2.0), (2.6, 1.5, 0.45), m_moss, root, bevel=0.04)
     return {"root": root}
 
 
 def _build_billionaire_bunker(offset=(360.0, 0.0, 0.0)) -> dict:
+    """Bright, multi-layered underground factory/vault hall: conveyor belts, robocats, iron ribs, vats, gears & catwalk."""
     root = bpy.data.objects.new("BunkerRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_steel = make_pbr_mat("VaultSteel", (0.28, 0.30, 0.34, 1.0), rough=0.72, metallic=0.25, specular=0.18)
-    m_gold = make_pbr_mat("VaultGold", (0.96, 0.78, 0.16, 1.0), rough=0.42, metallic=0.55)
-    m_laser = make_pbr_mat("VaultLaser", (0.98, 0.08, 0.12, 1.0), emit_strength=2.2)
+    m_floor = make_tex_mat("BunkerTileFloor", TEX_DIR / "school_tile.png", rough=0.72, repeat=(7.0, 8.0))
+    m_brick = make_pbr_mat("BunkerBrickWall", (0.34, 0.37, 0.43, 1.0), rough=0.80, surface="brick")
+    m_steel = make_pbr_mat("VaultSteelRib", (0.22, 0.25, 0.31, 1.0), rough=0.58, metallic=0.32, surface="metal")
+    m_gold = make_pbr_mat("VaultGold", (0.95, 0.76, 0.16, 1.0), rough=0.38, metallic=0.50, surface="metal")
+    m_cyan = make_pbr_mat("FactoryCyanGlow", (0.14, 0.88, 1.0, 1.0), emit_strength=1.35)
+    m_red = make_pbr_mat("FactoryAlertRed", (0.98, 0.22, 0.22, 1.0), emit_strength=1.45)
+    m_crate = make_pbr_mat("FactoryCrateWood", (0.64, 0.42, 0.22, 1.0), rough=0.84, surface="wood")
+    m_bot = make_pbr_mat("RobocatChassis", (0.58, 0.64, 0.72, 1.0), rough=0.45, metallic=0.38, surface="metal")
 
-    _box("BB_Floor", (0, 0, -0.1), (13.0, 16.0, 0.2), m_steel, root, bevel=0.0)
-    _box("BB_WallBack", (0, 5.2, 2.8), (13.0, 0.5, 5.6), m_steel, root, bevel=0.0)
-    _box("BB_WallL", (-5.0, 0, 2.8), (0.5, 16.0, 5.6), m_steel, root, bevel=0.0)
-    _box("BB_WallR", (5.0, 0, 2.8), (0.5, 16.0, 5.6), m_steel, root, bevel=0.0)
-    _box("BB_Ceiling", (0, 0, 5.5), (13.0, 16.0, 0.3), m_steel, root, bevel=0.0)
+    _box("BB_Floor", (0, 0, -0.1), (16.0, 20.0, 0.2), m_floor, root, bevel=0.0)
+    _box("BB_WallBack", (0, 7.6, 3.2), (16.0, 0.5, 6.4), m_brick, root, bevel=0.0)
+    _box("BB_WallL", (-6.2, 0, 3.2), (0.5, 20.0, 6.4), m_brick, root, bevel=0.0)
+    _box("BB_WallR", (6.2, 0, 3.2), (0.5, 20.0, 6.4), m_brick, root, bevel=0.0)
+    _box("BB_WallFront", (0, -9.8, 3.2), (16.0, 0.5, 6.4), m_brick, root, bevel=0.0)
+    _box("BB_Ceiling", (0, 0, 6.4), (16.0, 20.0, 0.35), m_steel, root, bevel=0.0)
 
-    add_primitive_part("BB_VaultWheel", "torus", (0, 4.9, 2.2), (2.8, 2.8, 0.7), (math.pi * 0.5, 0, 0), m_gold, root)
-    for lx, lz in [(-1.8, 1.4), (1.8, 2.2)]:
-        add_primitive_part(f"BB_Laser_{lx:.1f}", "cyl", (0, 2.6, lz), (0.04, 0.04, 9.6), (0, math.pi * 0.5, 0), m_laser, root)
-    _box("BB_GoldPedestal", (-2.6, 2.8, 0.5), (1.2, 1.2, 1.0), m_steel, root, bevel=0.03)
-    _box("BB_GoldStack", (-2.6, 2.8, 1.15), (0.7, 0.5, 0.3), m_gold, root, bevel=0.02)
+    # Structural I-beam pillars, overhead catwalk balcony & glowing pipe conduits
+    for rx in (-5.6, 5.6):
+        for ry in (-4.0, 0.0, 4.0):
+            _box(f"BB_Rib_{rx:.1f}_{ry:.1f}", (rx, ry, 3.2), (0.55, 0.55, 6.4), m_steel, root, bevel=0.02)
+    _box("BB_Catwalk", (0, 6.4, 3.55), (11.2, 1.9, 0.22), m_steel, root, bevel=0.02)
+    _box("BB_CatwalkRail", (0, 5.5, 4.15), (11.2, 0.12, 0.95), m_gold, root, bevel=0.01)
+    _box("BB_SafetyStripeL", (-3.8, 0.5, 0.015), (0.28, 12.0, 0.03), m_gold, root, bevel=0.0)
+    _box("BB_SafetyStripeR", (3.8, 0.5, 0.015), (0.28, 12.0, 0.03), m_gold, root, bevel=0.0)
 
-    ld = bpy.data.lights.new("VaultLight", type="AREA")
-    ld.energy = 115.0
-    ld.size = 4.5
-    lo = bpy.data.objects.new("VaultLight", ld)
-    bpy.context.collection.objects.link(lo)
-    lo.parent = root
-    lo.location = (0, 0, 5.0)
+    # Operating Factory Conveyor Belt with 3 stylized Robocats + Assembly Arms + Glowing Vats & Brass Gears!
+    _box("BB_ConveyorBase", (-0.6, 4.6, 0.55), (8.4, 1.35, 1.1), m_steel, root, bevel=0.03)
+    _box("BB_ConveyorBelt", (-0.6, 4.6, 1.12), (8.2, 1.15, 0.08), m_cyan, root, bevel=0.01)
+    for bi, bx in enumerate((-3.0, -0.6, 1.8)):
+        _box(f"BB_BotBody_{bi}", (bx, 4.6, 1.36), (0.48, 0.72, 0.38), m_bot, root, bevel=0.03)
+        _box(f"BB_BotHead_{bi}", (bx, 4.24, 1.66), (0.42, 0.36, 0.34), m_bot, root, bevel=0.03)
+        _box(f"BB_BotEye_{bi}", (bx, 4.05, 1.68), (0.26, 0.06, 0.08), m_red, root, bevel=0.01)
+        _box(f"BB_ArmMast_{bi}", (bx, 5.45, 2.25), (0.22, 0.22, 1.95), m_gold, root, bevel=0.02)
+        _box(f"BB_ArmBoom_{bi}", (bx, 4.95, 2.95), (0.18, 1.15, 0.18), m_gold, root, bevel=0.02, rot=(0.35, 0, 0))
+
+    # Glowing Vats, Giant Gears & Server Console Banks along side walls
+    add_primitive_part("BB_VaultWheel", "torus", (0, 7.25, 2.1), (2.6, 2.6, 0.65), (math.pi * 0.5, 0, 0), m_gold, root)
+    add_primitive_part("BB_Gear2", "torus", (3.6, 7.25, 2.1), (1.8, 1.8, 0.55), (math.pi * 0.5, 0, 0), m_steel, root)
+    for vx in (-4.8, 4.8):
+        add_primitive_part(f"BB_VatBase_{vx:.1f}", "cyl", (vx, 3.2, 0.35), (1.35, 1.35, 0.70), (0, 0, 0), m_steel, root)
+        add_primitive_part(f"BB_VatGlass_{vx:.1f}", "cyl", (vx, 3.2, 1.65), (1.10, 1.10, 2.0), (0, 0, 0), m_cyan, root)
+    _box("BB_CrateA", (-4.8, -1.6, 0.55), (1.1, 1.1, 1.1), m_crate, root, bevel=0.03)
+    _box("BB_CrateB", (-4.6, -2.7, 0.45), (0.9, 0.9, 0.9), m_crate, root, bevel=0.03)
+    _box("BB_ServerBank", (4.9, -1.2, 1.45), (1.0, 2.2, 2.9), m_steel, root, bevel=0.03)
+    _box("BB_ServerGlow", (4.38, -1.2, 1.75), (0.06, 1.7, 1.4), m_cyan, root, bevel=0.01)
+
+    for li, (lx, ly, en) in enumerate([(0.0, -2.0, 140.0), (0.0, 3.5, 165.0), (-3.5, 1.0, 85.0), (3.5, 1.0, 85.0)]):
+        ld = bpy.data.lights.new(f"VaultLight_{li}", type="AREA")
+        ld.energy = en
+        ld.size = 5.0
+        ld.color = (0.96, 0.97, 1.0) if (li < 2) else (0.70, 0.90, 1.0)
+        if li > 0:
+            ld.use_shadow = False
+        lo = bpy.data.objects.new(f"VaultLight_{li}", ld)
+        bpy.context.collection.objects.link(lo)
+        lo.parent = root
+        lo.location = (lx, ly, 5.85)
     return {"root": root}
 
 
 def _build_gravity_city(offset=(420.0, 0.0, 0.0)) -> dict:
+    """High-density floating sky-city cobblestone promenade with pitched cottages, clouds below, bunting & balloon."""
     root = bpy.data.objects.new("GravityCityRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_asphalt = make_pbr_mat("GravAsphalt", (0.22, 0.24, 0.28, 1.0), rough=0.86, specular=0.10)
-    m_bldg = make_pbr_mat("GravBldg", (0.48, 0.68, 0.92, 1.0), rough=0.80, specular=0.12)
-    m_neon = make_pbr_mat("GravNeon", (0.16, 0.92, 0.88, 1.0), emit_strength=1.2)
+    m_cobble = make_tex_mat("SkyCobble", TEX_DIR / "cobblestone.png", rough=0.80, repeat=(11.0, 11.0))
+    m_rail = make_pbr_mat("SkyDockRail", (0.58, 0.36, 0.20, 1.0), rough=0.82, surface="wood")
+    m_balloon = make_pbr_mat("SkyBalloonCoral", (0.96, 0.38, 0.32, 1.0), rough=0.74, surface="fabric")
+    m_gold = make_pbr_mat("SkyMagnetGold", (0.96, 0.78, 0.18, 1.0), rough=0.45, metallic=0.35, surface="metal")
+    m_cloud = make_pbr_mat("SkyCityCloud", (0.98, 0.99, 1.0, 1.0), rough=0.92, emit_strength=0.22)
 
-    _box("GC_Deck", (0, 0, -0.2), (55.0, 55.0, 0.4), m_asphalt, root, bevel=0.0)
-    for bi, (bx, by, rot_y) in enumerate([(-6.5, 8.0, 0.22), (6.5, 9.0, -0.18), (0.0, 14.0, 0.05)]):
-        _box(f"GC_Tower_{bi}", (bx, by, 5.5), (4.2, 4.2, 11.0), m_bldg, root, bevel=0.06, rot=(0, rot_y, 0))
-        _box(f"GC_Neon_{bi}", (bx, by - 2.15, 6.0), (2.4, 0.1, 0.6), m_neon, root, bevel=0.01, rot=(0, rot_y, 0))
+    _box("GC_Deck", (0, 2.0, -0.05), (32.0, 32.0, 0.18), m_cobble, root, bevel=0.02)
+    for rx in (-7.2, 7.2):
+        _box(f"GC_RailSide_{rx:.1f}", (rx, 2.0, 0.55), (0.18, 22.0, 1.1), m_rail, root, bevel=0.02)
+
+    build_dense_village_perimeter(root, "GC", dark_night=False)
+
+    # Moored hot-air balloon + sky magnet ring above cobblestone deck
+    add_primitive_part("GC_BalloonBag", "sphere", (-3.8, 7.2, 6.8), (3.4, 3.4, 4.0), (0, 0, 0), m_balloon, root)
+    _box("GC_BalloonBasket", (-3.8, 7.2, 3.4), (1.3, 1.3, 0.95), m_rail, root, bevel=0.03)
+    add_primitive_part("GC_MagnetRing", "torus", (3.6, 6.8, 4.4), (2.4, 2.4, 0.55), (0.35, 0.2, 0), m_gold, root)
+
+    for ci in range(10):
+        ang = (ci / 10.0) * math.pi * 2.0
+        add_primitive_part(f"GC_LowCloud_{ci}", "sphere", (math.cos(ang) * 18.0, math.sin(ang) * 18.0, -3.2), (10.0, 6.5, 3.5), (0, 0, 0), m_cloud, root)
     return {"root": root}
 
 
 def _build_shrink_school(offset=(480.0, 0.0, 0.0)) -> dict:
-    # Reuse school hallway base props then scale up oversized lockers & desk!
     info = build_school_hallway(offset=offset)
     root = info["root"]
-    m_desk = make_pbr_mat("GiantDesk", (0.72, 0.46, 0.22, 1.0), rough=0.82, specular=0.12)
-    m_ruler = make_pbr_mat("GiantRuler", (0.96, 0.78, 0.16, 1.0), rough=0.80, specular=0.12)
+    m_desk = make_pbr_mat("GiantDesk", (0.72, 0.46, 0.22, 1.0), rough=0.82, specular=0.12, surface="wood")
+    m_ruler = make_pbr_mat("GiantRuler", (0.96, 0.78, 0.16, 1.0), rough=0.80, specular=0.12, surface="wood")
+    m_book = make_pbr_mat("GiantBookBlue", (0.24, 0.52, 0.88, 1.0), rough=0.80, surface="fabric")
     _box("SS_MegaDesk", (-2.2, 2.2, 1.15), (2.6, 1.6, 2.3), m_desk, root, bevel=0.04)
+    _box("SS_MegaBook", (-2.1, 2.1, 2.42), (0.95, 0.72, 0.22), m_book, root, bevel=0.02, rot=(0, 0, 0.25))
     _box("SS_WallRuler", (2.0, 4.2, 2.4), (0.55, 0.12, 4.8), m_ruler, root, bevel=0.02)
     return info
 
@@ -582,7 +699,7 @@ UNIVERSE_BUILDERS = {
 
 
 def build_universe_environment(env_type: str) -> dict:
-    """Build any Roblox story universe set at its deterministic spatial offset."""
+    """Build any high-density Roblox story universe set at its deterministic spatial offset."""
     offset = UNIVERSE_OFFSETS.get(env_type, UNIVERSE_OFFSETS["town_square"])
     builder = UNIVERSE_BUILDERS.get(env_type, build_town_square)
     return builder(offset=offset)

@@ -111,10 +111,20 @@ def check_frame_integrity(
         stat = ImageStat.Stat(gray)
         mean_luma = round(float(stat.mean[0]), 1)
         std_luma = round(float(stat.stddev[0]), 1)
-        if mean_luma < 12.0:
+        if mean_luma < 14.0:
             issues.append(f"too_dark_luma:{mean_luma:.1f}")
-        if std_luma < 10.0:
+        if std_luma < 12.0:
             issues.append(f"flat_blank_frame:{std_luma:.1f}")
+        # Regional 3x3 anti-void monotony check (flags bare solid/purple void backgrounds)
+        small = gray.resize((180, 320))
+        flat_tiles = 0
+        for ry in range(3):
+            for rx in range(3):
+                crop = small.crop((rx * 60, ry * 106, (rx + 1) * 60, (ry + 1) * 106))
+                if float(ImageStat.Stat(crop).stddev[0]) < 5.5:
+                    flat_tiles += 1
+        if flat_tiles >= 7 and std_luma < 26.0:
+            issues.append(f"sparse_monotone_void:tiles={flat_tiles}:std={std_luma:.1f}")
     return issues, mean_luma, std_luma
 
 
@@ -168,13 +178,21 @@ def check_script_visual_alignment(
     if m_entry.get("camera_blockers"):
         gaps.append(f"camera_blocking_geometry:{','.join(m_entry['camera_blockers'])}")
 
-    # 2b. Zero floating 3D text, require 3D articulated faces (no curved UV decals), require PBR procedural/image textures
+    # 2b. Zero floating 3D text, require UV-locked 2D graphic face plates (no protruding 3D eyeballs), enforce dense worlds & PBR textures
     float_objs = list(m_entry.get("floating_text_objects") or [])
     if float_objs or sh.get("num_gw") or sh.get("num_other") or any(str(p).startswith("signboard_") for p in (sh.get("custom_props") or [])):
         gaps.append(f"floating_3d_text:{','.join(float_objs) if float_objs else 'badge_or_signboard'}")
-    decal_objs = list(m_entry.get("decal_face_objects") or [])
-    if decal_objs or (m_entry and m_entry.get("face_rig_3d") is False):
-        gaps.append(f"legacy_or_missing_3d_face_rig:{','.join(decal_objs) if decal_objs else 'no_face_rig_3d'}")
+    bad_eyeballs = list(m_entry.get("legacy_3d_eyeballs") or [])
+    if bad_eyeballs:
+        gaps.append(f"legacy_protruding_3d_eyeballs:{','.join(bad_eyeballs[:3])}")
+    if m_entry and not m_entry.get("face_plate_2d", True):
+        gaps.append("missing_2d_graphic_face_plate")
+    env_cnt = m_entry.get("env_mesh_count")
+    if env_cnt is not None:
+        sname = str(m_entry.get("set") or sh.get("set") or "")
+        min_meshes = 30 if sname in ("town_square", "haunted_park", "gravity_city") else 18
+        if int(env_cnt) < min_meshes:
+            gaps.append(f"sparse_void_environment:{sname}:{env_cnt}<{min_meshes}")
     untextured = list(m_entry.get("untextured_flat_materials") or [])
     if untextured:
         gaps.append(f"flat_untextured_materials:{','.join(untextured[:4])}")
@@ -272,8 +290,8 @@ def verify_video_and_timeline_sync(
         float(gag_cfg_tl.get("duration_sec") or 0.0) if gag_cfg_tl.get("enabled") else 0.0
     )
     if len(timeline.get("shots") or []) >= 12 and total_expected_tl > 0.0:
-        if total_expected_tl < 60.0 or total_expected_tl > 90.0:
-            errors.append(f"duration_out_of_60_90s_target:{total_expected_tl:.2f}s")
+        if total_expected_tl < 62.0 or total_expected_tl > 90.0:
+            errors.append(f"duration_out_of_65_85s_target:{total_expected_tl:.2f}s")
 
     if video_path and video_path.exists() and ffmpeg_bin:
         probe = subprocess.run(

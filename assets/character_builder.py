@@ -206,8 +206,8 @@ def _attach_procedural_pbr(
         nt.links.new(map_r.outputs["Result"], bsdf.inputs["Roughness"])
 
         bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Strength"].default_value = 0.08 if surface == "hair" else (0.04 if surface in ("skin", "metal") else 0.025)
-        bump.inputs["Distance"].default_value = 0.008
+        bump.inputs["Strength"].default_value = 0.045 if surface == "hair" else (0.015 if surface in ("skin", "metal") else 0.025)
+        bump.inputs["Distance"].default_value = 0.005
         nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -379,6 +379,26 @@ def create_uv_box(
     return obj
 
 
+def _make_torus_bmesh(major_r: float = 0.5, minor_r: float = 0.14, major_seg: int = 24, minor_seg: int = 10) -> bmesh.types.BMesh:
+    bm = bmesh.new()
+    rings = []
+    for i in range(major_seg):
+        u = 2.0 * math.pi * (i / float(major_seg))
+        cu, su = math.cos(u), math.sin(u)
+        ring = []
+        for j in range(minor_seg):
+            v = 2.0 * math.pi * (j / float(minor_seg))
+            r = major_r + minor_r * math.cos(v)
+            ring.append(bm.verts.new((r * cu, r * su, minor_r * math.sin(v))))
+        rings.append(ring)
+    for i in range(major_seg):
+        inext = (i + 1) % major_seg
+        for j in range(minor_seg):
+            jnext = (j + 1) % minor_seg
+            bm.faces.new((rings[i][j], rings[inext][j], rings[inext][jnext], rings[i][jnext]))
+    return bm
+
+
 def add_primitive_part(
     name: str,
     kind: str,
@@ -390,38 +410,143 @@ def add_primitive_part(
     bevel: float = 0.0,
     smooth: bool = True,
 ) -> bpy.types.Object:
-    if kind == "cube":
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    elif kind == "cyl":
-        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.5, depth=1.0, location=loc)
-    elif kind == "cone":
-        bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.5, radius2=0.04, depth=1.0, location=loc)
-    elif kind == "sphere":
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=12, radius=0.5, location=loc)
-    elif kind == "torus":
-        bpy.ops.mesh.primitive_torus_add(
-            major_segments=24, minor_segments=10, major_radius=0.5, minor_radius=0.14, location=loc
-        )
+    """Fast O(1) pure-bmesh primitive builder (avoids O(N^2) bpy.ops depsgraph stalls)."""
+    if kind == "torus":
+        bm = _make_torus_bmesh(0.5, 0.14, major_seg=24, minor_seg=10)
     else:
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
+        bm = bmesh.new()
+        if kind == "cyl":
+            bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=20, radius1=0.5, radius2=0.5, depth=1.0)
+        elif kind == "cone":
+            bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=12, radius1=0.5, radius2=0.04, depth=1.0)
+        elif kind == "sphere":
+            bmesh.ops.create_uvsphere(bm, u_segments=18, v_segments=12, radius=0.5)
+        else:
+            bmesh.ops.create_cube(bm, size=1.0)
+            if bevel > 0.0:
+                bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=2, affect="EDGES", clamp_overlap=True)
 
-    obj = bpy.context.active_object
-    obj.name = name
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        if smooth:
+            f.smooth = True
+        for li, loop in enumerate(f.loops):
+            loop[uv_layer].uv = ((li % 2) * 0.9 + 0.05, (li // 2) * 0.9 + 0.05)
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.location = loc
     obj.scale = scale
     obj.rotation_euler = rot
-    if smooth and obj.type == "MESH":
-        for poly in obj.data.polygons:
-            poly.use_smooth = True
-    if bevel > 0.0 and kind == "cube":
-        bm = bmesh.new()
-        bm.from_mesh(obj.data)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=2, affect="EDGES", clamp_overlap=True)
-        bm.to_mesh(obj.data)
-        bm.free()
     obj.data.materials.append(mat)
     if parent is not None:
         obj.parent = parent
     return obj
+
+
+def _create_face_atlas_material(name: str, skin_rgba: tuple[float, float, float, float]) -> tuple[bpy.types.Material, bpy.types.Node]:
+    """Opaque alpha-composited 5x4 face_atlas.png shader so vector strokes stay razor-sharp."""
+    mat_name = f"{name}_FacePlate2DMat"
+    mat = bpy.data.materials.new(name=mat_name)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 0.72
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.12
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.05
+
+    expr_val = nt.nodes.new("ShaderNodeValue")
+    expr_val.name = "ExprIndex"
+    expr_val.label = "ExprIndex"
+    expr_val.outputs[0].default_value = 0.0
+
+    rnd = nt.nodes.new("ShaderNodeMath")
+    rnd.operation = "ROUND"
+    nt.links.new(expr_val.outputs[0], rnd.inputs[0])
+
+    col = nt.nodes.new("ShaderNodeMath")
+    col.operation = "MODULO"
+    col.inputs[1].default_value = 5.0
+    nt.links.new(rnd.outputs[0], col.inputs[0])
+
+    add_eps = nt.nodes.new("ShaderNodeMath")
+    add_eps.operation = "ADD"
+    add_eps.inputs[1].default_value = 0.05
+    nt.links.new(rnd.outputs[0], add_eps.inputs[0])
+
+    div_r = nt.nodes.new("ShaderNodeMath")
+    div_r.operation = "DIVIDE"
+    div_r.inputs[1].default_value = 5.0
+    nt.links.new(add_eps.outputs[0], div_r.inputs[0])
+
+    row = nt.nodes.new("ShaderNodeMath")
+    row.operation = "FLOOR"
+    nt.links.new(div_r.outputs[0], row.inputs[0])
+
+    row_inv = nt.nodes.new("ShaderNodeMath")
+    row_inv.operation = "SUBTRACT"
+    row_inv.inputs[0].default_value = 3.0
+    nt.links.new(row.outputs[0], row_inv.inputs[1])
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["UV"], sep.inputs["Vector"])
+
+    u_add = nt.nodes.new("ShaderNodeMath")
+    u_add.operation = "ADD"
+    nt.links.new(sep.outputs["X"], u_add.inputs[0])
+    nt.links.new(col.outputs[0], u_add.inputs[1])
+
+    u_mul = nt.nodes.new("ShaderNodeMath")
+    u_mul.operation = "MULTIPLY"
+    u_mul.inputs[1].default_value = 0.20
+    nt.links.new(u_add.outputs[0], u_mul.inputs[0])
+
+    v_add = nt.nodes.new("ShaderNodeMath")
+    v_add.operation = "ADD"
+    nt.links.new(sep.outputs["Y"], v_add.inputs[0])
+    nt.links.new(row_inv.outputs[0], v_add.inputs[1])
+
+    v_mul = nt.nodes.new("ShaderNodeMath")
+    v_mul.operation = "MULTIPLY"
+    v_mul.inputs[1].default_value = 0.25
+    nt.links.new(v_add.outputs[0], v_mul.inputs[0])
+
+    comb = nt.nodes.new("ShaderNodeCombineXYZ")
+    nt.links.new(u_mul.outputs[0], comb.inputs["X"])
+    nt.links.new(v_mul.outputs[0], comb.inputs["Y"])
+
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    img = load_image_cached(FACES_DIR / "face_atlas.png")
+    try:
+        img.alpha_mode = "STRAIGHT"
+    except Exception:
+        pass
+    tex.image = img
+    tex.extension = "CLIP"
+    tex.interpolation = "Linear"
+
+    mix_col = nt.nodes.new("ShaderNodeMix")
+    mix_col.data_type = "RGBA"
+    mix_col.inputs[6].default_value = skin_rgba
+
+    nt.links.new(comb.outputs["Vector"], tex.inputs["Vector"])
+    nt.links.new(tex.outputs["Alpha"], mix_col.inputs[0])
+    nt.links.new(tex.outputs["Color"], mix_col.inputs[7])
+    nt.links.new(mix_col.outputs[2], bsdf.inputs["Base Color"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat, expr_val
 
 
 def create_roblox_cylindrical_head(
@@ -432,7 +557,7 @@ def create_roblox_cylindrical_head(
     radius: float = 0.335,
     height: float = 0.62,
 ) -> tuple[bpy.types.Object, dict]:
-    """Build smooth beveled Roblox head + recessed 3D articulated eyes, lids, eyebrows & mouth."""
+    """Build smooth beveled Roblox head + UV-locked 2D graphic face plate flush on -Y surface."""
     del face_atlas_meta
     segs = 32
     bevel_r = 0.115
@@ -475,89 +600,67 @@ def create_roblox_cylindrical_head(
     head_obj = bpy.data.objects.new(f"{name}_HeadMesh", head_mesh)
     bpy.context.collection.objects.link(head_obj)
     head_obj.parent = parent
-    m_skin = make_pbr_mat(f"{name}_Skin", skin_rgba, rough=0.78, specular=0.14, surface="skin")
+    m_skin = make_pbr_mat(f"{name}_Skin", skin_rgba, rough=0.72, specular=0.14, surface="skin")
     head_obj.data.materials.append(m_skin)
 
-    # Articulated 3D facial components anchored cleanly on front (-Y) tangent planes (zero warped/rotating UV decals)
-    face_root = bpy.data.objects.new(f"{name}_FaceRig3D", None)
-    bpy.context.collection.objects.link(face_root)
-    face_root.parent = parent
+    # Flush curved 2D graphic face plate locked strictly to front (-Y) head arc
+    plate_bm = bmesh.new()
+    uv_layer = plate_bm.loops.layers.uv.new("UVMap")
+    arc_cols = 14
+    arc_rows = 4
+    theta_span = math.radians(84.0)  # +/- 42 deg around -Y front face for bold readable proportions
+    z0, z1 = 0.135, height - 0.080
+    pr_plate = radius + 0.0022
+    grid = []
+    for ri in range(arc_rows + 1):
+        v_frac = ri / float(arc_rows)
+        zv = z0 + (z1 - z0) * v_frac
+        row_v = []
+        for ci in range(arc_cols + 1):
+            u_frac = ci / float(arc_cols)
+            ang = -math.pi * 0.5 + (u_frac - 0.5) * theta_span
+            row_v.append(plate_bm.verts.new((pr_plate * math.cos(ang), pr_plate * math.sin(ang), zv)))
+        grid.append(row_v)
 
-    m_sclera = make_pbr_mat(f"{name}_EyeSclera", (0.98, 0.98, 0.99, 1.0), rough=0.18, specular=0.35, surface="gloss")
-    m_pupil = make_pbr_mat(f"{name}_EyePupil", (0.015, 0.018, 0.025, 1.0), rough=0.14, specular=0.38, surface="gloss")
-    m_catch = make_pbr_mat(f"{name}_EyeCatch", (1.0, 1.0, 1.0, 1.0), rough=0.10, emit_strength=0.65, surface="gloss")
-    m_rim = make_pbr_mat(f"{name}_FaceDarkLine", (0.04, 0.042, 0.055, 1.0), rough=0.62, specular=0.12, surface="hair")
-    m_cavity = make_pbr_mat(f"{name}_MouthCavity", (0.055, 0.022, 0.026, 1.0), rough=0.58, specular=0.12, surface="skin")
-    m_teeth = make_pbr_mat(f"{name}_MouthTeeth", (0.97, 0.97, 0.98, 1.0), rough=0.22, specular=0.28, surface="gloss")
-    m_tongue = make_pbr_mat(f"{name}_MouthTongue", (0.86, 0.34, 0.38, 1.0), rough=0.45, specular=0.16, surface="skin")
+    for ri in range(arc_rows):
+        for ci in range(arc_cols):
+            v00 = grid[ri][ci]
+            v10 = grid[ri][ci + 1]
+            v11 = grid[ri + 1][ci + 1]
+            v01 = grid[ri + 1][ci]
+            f = plate_bm.faces.new((v00, v10, v11, v01))
+            f.smooth = True
+            u_a = 0.02 + 0.96 * (ci / float(arc_cols))
+            u_b = 0.02 + 0.96 * ((ci + 1) / float(arc_cols))
+            v_a = 0.02 + 0.96 * (ri / float(arc_rows))
+            v_b = 0.02 + 0.96 * ((ri + 1) / float(arc_rows))
+            for loop, uv in zip(f.loops, ((u_a, v_a), (u_b, v_a), (u_b, v_b), (u_a, v_b))):
+                loop[uv_layer].uv = uv
 
-    eye_parts = {}
-    brow_parts = {}
-    for side, sx in (("L", 0.112), ("R", -0.112)):
-        surf_y = -math.sqrt(max(0.02, radius * radius - sx * sx))
-        surf_rz = math.atan2(sx, abs(surf_y))  # Normal points directly outward along front face normal!
+    bmesh.ops.recalc_face_normals(plate_bm, faces=plate_bm.faces)
+    plate_mesh = bpy.data.meshes.new(f"{name}_FacePlateMesh")
+    plate_bm.to_mesh(plate_mesh)
+    plate_bm.free()
 
-        eroot = bpy.data.objects.new(f"{name}_EyeRoot_{side}", None)
-        bpy.context.collection.objects.link(eroot)
-        eroot.parent = face_root
-        eroot.location = (sx, surf_y + 0.015, 0.354)
-        eroot.rotation_euler = (0.0, 0.0, surf_rz)
-
-        # Recessed dark lash frame + glossy 3D sclera
-        rim = add_primitive_part(f"{name}_EyeRim_{side}", "sphere", (0.0, -0.015, 0.0), (0.104, 0.036, 0.126), (0.0, 0.0, 0.0), m_rim, eroot)
-        rim.visible_shadow = False
-        sclera = add_primitive_part(f"{name}_EyeSclera_{side}", "sphere", (0.0, -0.022, 0.0), (0.094, 0.044, 0.114), (0.0, 0.0, 0.0), m_sclera, eroot)
-        sclera.visible_shadow = False
-
-        # Tracking 3D pupil + white catchlight anchored directly to sclera front plane
-        pupil = add_primitive_part(f"{name}_EyePupil_{side}", "sphere", (0.0, -0.042, 0.0), (0.048, 0.026, 0.062), (0.0, 0.0, 0.0), m_pupil, eroot)
-        pupil.visible_shadow = False
-        catch = add_primitive_part(f"{name}_EyeCatch_{side}", "sphere", (0.012, -0.011, 0.018), (0.018, 0.011, 0.018), (0.0, 0.0, 0.0), m_catch, pupil)
-        catch.visible_shadow = False
-
-        # Articulated upper & lower eyelids for realistic blinks, squints, suspicion & shock
-        lid_up = add_primitive_part(f"{name}_LidUp_{side}", "cube", (0.0, -0.034, 0.052), (0.102, 0.038, 0.022), (0.0, 0.0, 0.0), m_skin, eroot, bevel=0.008)
-        lid_up.visible_shadow = False
-        lid_lo = add_primitive_part(f"{name}_LidLo_{side}", "cube", (0.0, -0.034, -0.052), (0.100, 0.036, 0.014), (0.0, 0.0, 0.0), m_skin, eroot, bevel=0.006)
-        lid_lo.visible_shadow = False
-
-        # Articulated 3D eyebrow resting on front curvature slightly proud of skin
-        brow = add_primitive_part(f"{name}_Brow_{side}", "cube", (sx, surf_y - 0.012, 0.436), (0.114, 0.032, 0.024), (0.0, 0.0, surf_rz), m_rim, face_root, bevel=0.010)
-        brow.visible_shadow = False
-
-        eye_parts[side] = {"root": eroot, "sclera": sclera, "pupil": pupil, "lid_up": lid_up, "lid_lo": lid_lo, "base_y": surf_y + 0.015}
-        brow_parts[side] = {"obj": brow, "base_x": sx, "base_y": surf_y - 0.012, "base_z": 0.436, "surf_rz": surf_rz}
-
-    # Articulated 3D mouth assembly on front face center (-Y) recessed smoothly flush with surface
-    mouth_root = bpy.data.objects.new(f"{name}_MouthRoot", None)
-    bpy.context.collection.objects.link(mouth_root)
-    mouth_root.parent = face_root
-    mouth_root.location = (0.0, -(radius - 0.005), 0.236)
-
-    m_cav = add_primitive_part(f"{name}_MouthCavity", "sphere", (0.0, -0.010, 0.0), (0.108, 0.026, 0.022), (0.0, 0.0, 0.0), m_cavity, mouth_root)
-    m_cav.visible_shadow = False
-    m_th = add_primitive_part(f"{name}_MouthTeeth", "cube", (0.0, -0.016, 0.014), (0.082, 0.016, 0.014), (0.0, 0.0, 0.0), m_teeth, mouth_root, bevel=0.004)
-    m_th.visible_shadow = False
-    m_tg = add_primitive_part(f"{name}_MouthTongue", "sphere", (0.0, -0.015, -0.014), (0.056, 0.018, 0.016), (0.0, 0.0, 0.0), m_tongue, mouth_root)
-    m_tg.visible_shadow = False
-    m_cl = add_primitive_part(f"{name}_MouthCornerL", "sphere", (0.048, -0.008, 0.0), (0.042, 0.024, 0.015), (0.0, 0.0, math.radians(12)), m_cavity, mouth_root)
-    m_cl.visible_shadow = False
-    m_cr = add_primitive_part(f"{name}_MouthCornerR", "sphere", (-0.048, -0.008, 0.0), (0.042, 0.024, 0.015), (0.0, 0.0, math.radians(-12)), m_cavity, mouth_root)
-    m_cr.visible_shadow = False
+    face_mat, expr_val = _create_face_atlas_material(name, skin_rgba)
+    face_obj = bpy.data.objects.new(f"{name}_FacePlate", plate_mesh)
+    bpy.context.collection.objects.link(face_obj)
+    face_obj.parent = head_obj
+    face_obj.location = (0.0, 0.0, 0.0)
+    face_obj.rotation_euler = (0.0, 0.0, 0.0)
+    face_obj.scale = (1.0, 1.0, 1.0)
+    face_obj.lock_location = (True, True, True)
+    face_obj.lock_rotation = (True, True, True)
+    face_obj.lock_scale = (True, True, True)
+    face_obj.visible_shadow = False
+    face_obj.data.materials.append(face_mat)
 
     face_rig = {
-        "face_rig_3d": True,
-        "root": face_root,
-        "eyes": eye_parts,
-        "brows": brow_parts,
-        "mouth": {
-            "root": mouth_root,
-            "cavity": m_cav,
-            "teeth": m_th,
-            "tongue": m_tg,
-            "corner_l": m_cl,
-            "corner_r": m_cr,
-        },
+        "face_plate_2d": True,
+        "root": face_obj,
+        "plate": face_obj,
+        "mat": face_mat,
+        "expr_node": expr_val,
     }
     return head_obj, face_rig
 
@@ -634,8 +737,18 @@ def _add_human_hair(name: str, head: bpy.types.Object, hair_style: str, hair_rgb
     m_hair = make_pbr_mat(f"{name}_Hair", hair_rgba, rough=0.82, specular=0.14, surface="hair")
 
     if hair_style == "two_tone_messy":
-        m_blonde = make_pbr_mat(f"{name}_HairBlonde", (0.94, 0.78, 0.34, 1.0), rough=0.80, specular=0.14, surface="hair")
-        _add_spiky_hair(name, head, m_hair, mat_secondary=m_blonde, cover_forehead=True)
+        m_brown = make_pbr_mat(f"{name}_HairBrownTip", (0.14, 0.09, 0.07, 1.0), rough=0.80, specular=0.14, surface="hair")
+        _add_spiky_hair(name, head, m_hair, mat_secondary=m_brown, cover_forehead=True)
+
+    elif hair_style == "pigtails":
+        add_primitive_part(f"{name}_PigCap", "sphere", (0, 0.03, 0.49), (0.76, 0.75, 0.50), (0, 0, 0), m_hair, head)
+        add_primitive_part(f"{name}_PigBack", "cyl", (0, 0.12, 0.34), (0.72, 0.52, 0.32), (0, 0, 0), m_hair, head, bevel=0.04)
+        for bx in (-0.16, -0.05, 0.06, 0.17):
+            add_primitive_part(f"{name}_PigBang_{bx:.2f}", "cone", (bx, -0.26, 0.52), (0.14, 0.12, 0.18), (math.radians(-145), 0, 0), m_hair, head)
+        m_bow = make_pbr_mat(f"{name}_RibbonBow", (0.96, 0.32, 0.64, 1.0), rough=0.72, specular=0.16, surface="fabric")
+        for sx in (-1.0, 1.0):
+            add_primitive_part(f"{name}_PigTie_{sx:.0f}", "sphere", (sx * 0.38, 0.02, 0.46), (0.13, 0.13, 0.13), (0, 0, 0), m_bow, head)
+            add_primitive_part(f"{name}_PigTail_{sx:.0f}", "cyl", (sx * 0.43, 0.04, 0.25), (0.22, 0.22, 0.44), (0.08, sx * 0.22, 0), m_hair, head, bevel=0.04)
 
     elif hair_style == "spiky":
         _add_spiky_hair(name, head, m_hair, cover_forehead=True)
@@ -758,11 +871,11 @@ def build_greyish_wolf(name: str = "GreyishWolf", scale: float = 1.0) -> dict:
 
     _, face_rig = create_roblox_cylindrical_head(name, skin_rgba, head)
 
-    # 1) Thick black ribbed neck gaiter/scarf wrapped snugly around lower chin/neck
+    # 1) Thick black ribbed neck gaiter/scarf wrapped snugly around lower chin/neck (kept cleanly below mouth)
     m_gaiter = make_pbr_mat(f"{name}_Gaiter", (0.055, 0.058, 0.072, 1.0), rough=0.88, specular=0.10, surface="fabric")
-    add_primitive_part(f"{name}_GaiterBase", "cyl", (0, 0, 0.055), (0.71, 0.71, 0.16), (0, 0, 0), m_gaiter, head, bevel=0.02)
-    for ri, rz in enumerate([0.00, 0.038, 0.076, 0.114]):
-        add_primitive_part(f"{name}_GaiterRib_{ri}", "torus", (0, 0, rz), (0.71, 0.71, 0.45), (0, 0, 0), m_gaiter, head)
+    add_primitive_part(f"{name}_GaiterBase", "cyl", (0, 0, 0.030), (0.71, 0.71, 0.13), (0, 0, 0), m_gaiter, head, bevel=0.02)
+    for ri, rz in enumerate([-0.012, 0.020, 0.052, 0.084]):
+        add_primitive_part(f"{name}_GaiterRib_{ri}", "torus", (0, 0, rz), (0.71, 0.71, 0.40), (0, 0, 0), m_gaiter, head)
 
     # 2) Messy layered jet-black spiky hair covering crown & forehead without blocking 3D brows
     m_jet_hair = make_pbr_mat(f"{name}_JetHair", (0.03, 0.032, 0.04, 1.0), rough=0.82, specular=0.14, surface="hair")
@@ -996,22 +1109,45 @@ def build_human_npc(name: str, preset: str = "townsperson", overrides: dict | No
 
 
 # ---------------------------------------------------------------------------
-# 3D EXPRESSION POSE TABLES (Anchored to FaceRig3D, ZERO surface rotation!)
+# UV-LOCKED 2D GRAPHIC EXPRESSION CONTROLLER (5x4 Atlas, Zero Decal Drift!)
 # ---------------------------------------------------------------------------
-# (brow_z_off, brow_tilt_inward_deg, asym_l_off, pupil_scale, lid_squint, blink, look_x, look_z, mouth_w, mouth_open, corner_z, corner_tilt_deg, teeth_vis, tongue_vis)
-_EXPR_SPECS: dict[str, tuple[float, float, float, float, float, float, float, float, float, float, float, float, float, float]] = {
-    "neutral":            (0.000,   0.0, 0.000, 1.00, 0.00, 0.0,  0.000, 0.000, 0.90, 0.16,  0.002,   6.0, 0.00, 0.00),
-    "happy_grin":         (0.012,  -6.0, 0.000, 1.04, 0.14, 0.0,  0.000, 0.003, 1.12, 0.44,  0.015,  24.0, 0.90, 0.15),
-    "wide_eyed_shock":    (0.024,  -6.0, 0.000, 0.80, 0.00, 0.0,  0.000, 0.004, 0.80, 0.78, -0.004, -10.0, 0.45, 0.50),
-    "panicked_scream":    (0.026,  10.0, 0.000, 0.76, 0.00, 0.0, -0.006, 0.005, 0.98, 0.96, -0.008, -16.0, 0.80, 0.85),
-    "scared_side_glance": (0.014,  14.0, 0.000, 0.86, 0.10, 0.0,  0.018, 0.002, 0.80, 0.28, -0.010, -18.0, 0.00, 0.00),
-    "sad_frown":          (-0.006, 18.0, 0.000, 0.95, 0.24, 0.0,  0.000,-0.008, 0.84, 0.16, -0.014, -22.0, 0.00, 0.00),
-    "crying":             (-0.008, 22.0, 0.000, 0.90, 0.40, 0.0,  0.000,-0.010, 0.90, 0.62, -0.016, -24.0, 0.30, 0.40),
-    "angry_furrowed":     (-0.014,-22.0, 0.000, 0.92, 0.38, 0.0,  0.000, 0.000, 0.92, 0.24, -0.010, -16.0, 0.55, 0.00),
-    "smirk":              (0.010,  -4.0, 0.014, 1.00, 0.26, 0.0, -0.010, 0.003, 1.00, 0.22,  0.012,  18.0, 0.45, 0.00),
-    "blink_closed":       (-0.003,  0.0, 0.000, 1.00, 0.00, 1.0,  0.000, 0.000, 0.88, 0.15,  0.002,   4.0, 0.00, 0.00),
-    "talking_open":       (0.008,  -3.0, 0.000, 1.00, 0.00, 0.0,  0.000, 0.002, 0.92, 0.58,  0.006,   8.0, 0.72, 0.48),
+EXPR_TO_INDEX: dict[str, int] = {
+    "neutral": 0,
+    "happy": 1,
+    "happy_grin": 2,
+    "curious": 3,
+    "shocked": 4,
+    "wide_eyed_shock": 5,
+    "panicked_scream": 6,
+    "scared_side_glance": 7,
+    "sad": 8,
+    "sad_frown": 9,
+    "crying": 10,
+    "angry": 11,
+    "angry_furrowed": 12,
+    "determined": 13,
+    "smirk": 14,
+    "blink_closed": 15,
+    "talking_open": 16,
+    "blindfolded": 17,
+    "blue_eyes_glow": 18,
 }
+
+
+def _force_constant_interpolation(node_tree: bpy.types.NodeTree | None):
+    if not node_tree or not node_tree.animation_data or not node_tree.animation_data.action:
+        return
+    act = node_tree.animation_data.action
+    curves = getattr(act, "fcurves", None)
+    if curves is None and hasattr(act, "layers"):
+        curves = []
+        for lyr in act.layers:
+            for strip in getattr(lyr, "strips", []):
+                for cb in getattr(strip, "channelbags", []):
+                    curves.extend(getattr(cb, "fcurves", []))
+    for fc in curves or ():
+        for kp in fc.keyframe_points:
+            kp.interpolation = "CONSTANT"
 
 
 def set_face_expression(
@@ -1023,122 +1159,44 @@ def set_face_expression(
     mouth_open_override: float | None = None,
     interp: str = "CONSTANT",
 ):
-    """Keyframe 3D articulated sclera/pupils, blinking eyelids, tilting eyebrows & mouth shapes."""
+    """Keyframe discrete 2D graphic face texture swap on UV-locked _FacePlate (zero slide/drift)."""
+    del look_x, look_z, mouth_open_override, interp
     fr = rig.get("face_rig")
     if not fr:
         return
-    if expr not in _EXPR_SPECS:
-        expr = "neutral"
-    (
-        brow_z, brow_tilt, asym_l, p_sc, squint, blink,
-        def_lx, def_lz, m_w, m_open, c_z, c_deg, teeth_v, tongue_v
-    ) = _EXPR_SPECS[expr]
+    expr_key = expr if expr in EXPR_TO_INDEX else "neutral"
+    if expr_key != "blink_closed":
+        rig["active_base_expr"] = expr_key
+    idx_val = float(EXPR_TO_INDEX[expr_key])
 
-    lx = max(-0.020, min(0.020, def_lx + look_x))
-    lz = max(-0.016, min(0.016, def_lz + look_z))
-    m_op = m_open if mouth_open_override is None else max(0.14, min(1.15, mouth_open_override))
-
-    prev_interp = bpy.context.preferences.edit.keyframe_new_interpolation_type
-    bpy.context.preferences.edit.keyframe_new_interpolation_type = interp
-
-    for side in ("L", "R"):
-        ep = fr["eyes"][side]
-        pup = ep["pupil"]
-        pup.location = (lx, -0.041, lz)
-        pup.scale = (0.048 * p_sc, 0.026, 0.062 * p_sc)
-        pup.keyframe_insert("location", frame=frame)
-        pup.keyframe_insert("scale", frame=frame)
-
-        up = ep["lid_up"]
-        lo = ep["lid_lo"]
-        if blink >= 0.9:
-            up.location = (0.0, -0.042, 0.025)
-            up.scale = (0.102, 0.038, 0.058)
-            lo.location = (0.0, -0.042, -0.025)
-            lo.scale = (0.100, 0.036, 0.056)
-        else:
-            up.location = (0.0, -0.024 - 0.014 * squint, 0.053 - 0.022 * squint)
-            up.scale = (0.102, 0.038, 0.016 + 0.034 * squint)
-            lo.location = (0.0, -0.024 - 0.014 * squint, -0.053 + 0.018 * squint)
-            lo.scale = (0.100, 0.036, 0.012 + 0.026 * squint)
-        up.keyframe_insert("location", frame=frame)
-        up.keyframe_insert("scale", frame=frame)
-        lo.keyframe_insert("location", frame=frame)
-        lo.keyframe_insert("scale", frame=frame)
-
-        bp = fr["brows"][side]
-        b_obj = bp["obj"]
-        side_off = asym_l if side == "L" else -asym_l * 0.35
-        b_obj.location = (bp["base_x"], bp["base_y"], bp["base_z"] + brow_z + side_off)
-        # Positive inward tilt for L (-Y around local brow Y), negative for R so inner brow dips cleanly
-        tilt_rad = math.radians(brow_tilt if side == "L" else -brow_tilt)
-        b_obj.rotation_euler = (0.0, tilt_rad, bp["surf_rz"])
-        b_obj.keyframe_insert("location", frame=frame)
-        b_obj.keyframe_insert("rotation_euler", frame=frame)
-
-    mp = fr["mouth"]
-    cav = mp["cavity"]
-    th = mp["teeth"]
-    tg = mp["tongue"]
-    cl = mp["corner_l"]
-    cr = mp["corner_r"]
-
-    cav_z = 0.020 + 0.062 * max(0.0, m_op - 0.14)
-    cav.scale = (0.108 * m_w, 0.026, cav_z)
-    cav.keyframe_insert("scale", frame=frame)
-
-    th_vis = max(0.001, teeth_v * min(1.0, max(0.0, m_op - 0.20) * 1.6))
-    th.location = (0.0, -0.016, cav_z * 0.28)
-    th.scale = (0.082 * m_w * th_vis, 0.016 * th_vis, 0.014 * th_vis)
-    th.keyframe_insert("location", frame=frame)
-    th.keyframe_insert("scale", frame=frame)
-
-    tg_vis = max(0.001, tongue_v * min(1.0, max(0.0, m_op - 0.35) * 1.6))
-    tg.location = (0.0, -0.015, -cav_z * 0.26)
-    tg.scale = (0.056 * tg_vis, 0.018 * tg_vis, 0.016 * tg_vis)
-    tg.keyframe_insert("location", frame=frame)
-    tg.keyframe_insert("scale", frame=frame)
-
-    smirk_asym = 0.007 if expr == "smirk" else 0.0
-    cl.location = (0.048 * m_w, -0.008, c_z + smirk_asym)
-    cl.rotation_euler = (0.0, math.radians(-c_deg), math.radians(12))
-    cr.location = (-0.048 * m_w, -0.008, c_z - smirk_asym)
-    cr.rotation_euler = (0.0, math.radians(c_deg), math.radians(-12))
-    cl.keyframe_insert("location", frame=frame)
-    cl.keyframe_insert("rotation_euler", frame=frame)
-    cr.keyframe_insert("location", frame=frame)
-    cr.keyframe_insert("rotation_euler", frame=frame)
-
-    bpy.context.preferences.edit.keyframe_new_interpolation_type = prev_interp
+    expr_node = fr.get("expr_node")
+    mat = fr.get("mat")
+    if expr_node is not None and mat is not None:
+        prev_interp = bpy.context.preferences.edit.keyframe_new_interpolation_type
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = "CONSTANT"
+        expr_node.outputs[0].default_value = idx_val
+        expr_node.outputs[0].keyframe_insert("default_value", frame=frame)
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = prev_interp
+        _force_constant_interpolation(mat.node_tree)
 
 
 def set_face_mouth_open(rig: dict, frame: int, open_amt: float, width_mult: float = 1.0):
-    """Lightweight syllable mouth keyframe for speech lip-sync."""
+    """Clean Roblox graphic syllable swap (restores active_base_expr between spoken words)."""
+    del width_mult
     fr = rig.get("face_rig")
     if not fr:
         return
-    m_op = max(0.14, min(1.10, float(open_amt)))
-    mp = fr["mouth"]
-    cav = mp["cavity"]
-    th = mp["teeth"]
-    tg = mp["tongue"]
-    prev_interp = bpy.context.preferences.edit.keyframe_new_interpolation_type
-    bpy.context.preferences.edit.keyframe_new_interpolation_type = "BEZIER"
-
-    cav_z = 0.018 + 0.060 * max(0.0, m_op - 0.14)
-    cav.scale = (0.106 * width_mult, 0.026, cav_z)
-    cav.keyframe_insert("scale", frame=frame)
-
-    th_vis = max(0.001, min(1.0, max(0.0, m_op - 0.28) * 1.5))
-    th.location = (0.0, -0.016, cav_z * 0.28)
-    th.scale = (0.078 * th_vis, 0.016 * th_vis, 0.014 * th_vis)
-    th.keyframe_insert("location", frame=frame)
-    th.keyframe_insert("scale", frame=frame)
-
-    tg_vis = max(0.001, min(1.0, max(0.0, m_op - 0.45) * 1.8))
-    tg.location = (0.0, -0.015, -cav_z * 0.26)
-    tg.scale = (0.052 * tg_vis, 0.018 * tg_vis, 0.015 * tg_vis)
-    tg.keyframe_insert("location", frame=frame)
-    tg.keyframe_insert("scale", frame=frame)
-
-    bpy.context.preferences.edit.keyframe_new_interpolation_type = prev_interp
+    base = str(rig.get("active_base_expr") or "neutral")
+    if base in ("wide_eyed_shock", "shocked", "panicked_scream", "crying", "happy_grin", "blindfolded", "blue_eyes_glow"):
+        return
+    expr_key = "talking_open" if float(open_amt) >= 0.42 else base
+    idx_val = float(EXPR_TO_INDEX.get(expr_key, 0))
+    expr_node = fr.get("expr_node")
+    mat = fr.get("mat")
+    if expr_node is not None and mat is not None:
+        prev_interp = bpy.context.preferences.edit.keyframe_new_interpolation_type
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = "CONSTANT"
+        expr_node.outputs[0].default_value = idx_val
+        expr_node.outputs[0].keyframe_insert("default_value", frame=frame)
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = prev_interp
+        _force_constant_interpolation(mat.node_tree)

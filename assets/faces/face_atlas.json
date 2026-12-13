@@ -1,95 +1,178 @@
 {
-  "cols": 4,
-  "rows": 3,
+  "cols": 5,
+  "rows": 4,
   "cell_px": 512,
   "expressions": {
     "neutral": {
+      "index": 0,
       "col": 0,
       "row": 0,
       "u_offset": 0.0,
-      "v_offset": 0.6666666666666666,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "v_offset": 0.75,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "happy": {
+      "index": 1,
+      "col": 1,
+      "row": 0,
+      "u_offset": 0.2,
+      "v_offset": 0.75,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     },
     "happy_grin": {
-      "col": 1,
+      "index": 2,
+      "col": 2,
       "row": 0,
-      "u_offset": 0.25,
-      "v_offset": 0.6666666666666666,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "u_offset": 0.4,
+      "v_offset": 0.75,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "curious": {
+      "index": 3,
+      "col": 3,
+      "row": 0,
+      "u_offset": 0.6,
+      "v_offset": 0.75,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "shocked": {
+      "index": 4,
+      "col": 4,
+      "row": 0,
+      "u_offset": 0.8,
+      "v_offset": 0.75,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     },
     "wide_eyed_shock": {
-      "col": 2,
-      "row": 0,
-      "u_offset": 0.5,
-      "v_offset": 0.6666666666666666,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "index": 5,
+      "col": 0,
+      "row": 1,
+      "u_offset": 0.0,
+      "v_offset": 0.5,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     },
     "panicked_scream": {
-      "col": 3,
-      "row": 0,
-      "u_offset": 0.75,
-      "v_offset": 0.6666666666666666,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "index": 6,
+      "col": 1,
+      "row": 1,
+      "u_offset": 0.2,
+      "v_offset": 0.5,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     },
     "scared_side_glance": {
-      "col": 0,
-      "row": 1,
-      "u_offset": 0.0,
-      "v_offset": 0.3333333333333333,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
-    },
-    "sad_frown": {
-      "col": 1,
-      "row": 1,
-      "u_offset": 0.25,
-      "v_offset": 0.3333333333333333,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
-    },
-    "crying": {
+      "index": 7,
       "col": 2,
       "row": 1,
-      "u_offset": 0.5,
-      "v_offset": 0.3333333333333333,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "u_offset": 0.4,
+      "v_offset": 0.5,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     },
-    "angry_furrowed": {
+    "sad": {
+      "index": 8,
       "col": 3,
       "row": 1,
-      "u_offset": 0.75,
-      "v_offset": 0.3333333333333333,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "u_offset": 0.6,
+      "v_offset": 0.5,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     },
-    "smirk": {
+    "sad_frown": {
+      "index": 9,
+      "col": 4,
+      "row": 1,
+      "u_offset": 0.8,
+      "v_offset": 0.5,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "crying": {
+      "index": 10,
       "col": 0,
       "row": 2,
       "u_offset": 0.0,
-      "v_offset": 0.0,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "v_offset": 0.25,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     },
-    "blink_closed": {
+    "angry": {
+      "index": 11,
       "col": 1,
       "row": 2,
-      "u_offset": 0.25,
-      "v_offset": 0.0,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "u_offset": 0.2,
+      "v_offset": 0.25,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     },
-    "talking_open": {
+    "angry_furrowed": {
+      "index": 12,
       "col": 2,
       "row": 2,
-      "u_offset": 0.5,
+      "u_offset": 0.4,
+      "v_offset": 0.25,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "determined": {
+      "index": 13,
+      "col": 3,
+      "row": 2,
+      "u_offset": 0.6,
+      "v_offset": 0.25,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "smirk": {
+      "index": 14,
+      "col": 4,
+      "row": 2,
+      "u_offset": 0.8,
+      "v_offset": 0.25,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "blink_closed": {
+      "index": 15,
+      "col": 0,
+      "row": 3,
+      "u_offset": 0.0,
       "v_offset": 0.0,
-      "u_scale": 0.25,
-      "v_scale": 0.3333333333333333
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "talking_open": {
+      "index": 16,
+      "col": 1,
+      "row": 3,
+      "u_offset": 0.2,
+      "v_offset": 0.0,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "blindfolded": {
+      "index": 17,
+      "col": 2,
+      "row": 3,
+      "u_offset": 0.4,
+      "v_offset": 0.0,
+      "u_scale": 0.2,
+      "v_scale": 0.25
+    },
+    "blue_eyes_glow": {
+      "index": 18,
+      "col": 3,
+      "row": 3,
+      "u_offset": 0.6,
+      "v_offset": 0.0,
+      "u_scale": 0.2,
+      "v_scale": 0.25
     }
   }
 }
