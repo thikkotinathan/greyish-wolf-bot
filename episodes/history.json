@@ -16,20 +16,20 @@
       "youtube_video_id": "FL_O04Yehmo",
       "publish_at_ist": "2026-12-07T11:12:41+05:30",
       "metrics": {
-        "view_count": 8,
+        "view_count": 9,
         "like_count": 2,
         "comment_count": 0,
-        "engagement_rate_pct": 25.0,
+        "engagement_rate_pct": 22.22,
         "duration_sec": 103.0,
         "published_at": "2026-12-07T05:43:31Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T10:46:53.620856+05:30"
+        "metrics_updated_at_ist": "2026-12-13T10:56:34.498748+05:30"
       },
       "performance_tier": "needs_improvement",
       "qa_warnings": [],
-      "post_mortem": "First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (8 views after 143.6h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 143.7h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     },
     {
       "episode_number": 2,
@@ -59,10 +59,10 @@
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T10:46:53.620877+05:30"
+        "metrics_updated_at_ist": "2026-12-13T10:56:34.498768+05:30"
       },
       "performance_tier": "needs_improvement",
-      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (8 views after 14.8h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (8 views after 14.9h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     },
     {
       "episode_number": 3,
@@ -85,12 +85,12 @@
         "like_count": 0,
         "comment_count": 0,
         "engagement_rate_pct": 0.0,
-        "duration_sec": null,
+        "duration_sec": 70.0,
         "published_at": "2026-12-13T05:16:35Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T10:46:53.620885+05:30"
+        "metrics_updated_at_ist": "2026-12-13T10:56:34.498773+05:30"
       },
       "performance_tier": "pending",
       "post_mortem": "Clean Gneef pacing, hook length, and prop execution; preserve winning pattern."
