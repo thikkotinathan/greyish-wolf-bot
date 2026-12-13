@@ -227,8 +227,10 @@ def build_pitched_house(
     shutter_rgba: tuple[float, float, float, float],
     yaw: float = 0.0,
     with_awning: bool = False,
+    with_porch: bool = True,
+    plaque_num: int | None = None,
 ):
-    """Multi-story storybook Roblox house/shop with pitched roof, shutters, flower boxes & dormer."""
+    """Multi-story storybook @Wickton-style Roblox house with porch, stairs, railings, house-number plaque & shutters."""
     hw, hd, hh = size[0] * 0.5, size[1] * 0.5, size[2]
     h_root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(h_root)
@@ -243,6 +245,7 @@ def build_pitched_house(
     m_stone = make_pbr_mat("HouseStonePlinth", (0.72, 0.71, 0.69, 1.0), rough=0.84, surface="stone")
     m_win = make_pbr_mat("HouseWinSky", (0.58, 0.84, 0.98, 1.0), rough=0.35, emit_strength=0.45, specular=0.22)
     m_door = make_pbr_mat(f"Door_{name}", (0.48, 0.24, 0.16, 1.0), rough=0.80, surface="wood")
+    m_porch = make_pbr_mat("PorchDeckWood", (0.56, 0.36, 0.20, 1.0), rough=0.82, surface="wood")
     m_gold = make_pbr_mat("HouseGoldBrass", (0.94, 0.74, 0.18, 1.0), rough=0.40, metallic=0.35, surface="metal")
     m_box = make_pbr_mat("FlowerBoxWood", (0.38, 0.22, 0.12, 1.0), rough=0.84, surface="wood")
     m_leaf = make_pbr_mat("PlanterBushGreen", (0.22, 0.68, 0.26, 1.0), rough=0.84, surface="plastic")
@@ -261,13 +264,46 @@ def build_pitched_house(
     _box(f"{name}_DormerWin", (0.0, -hd * 0.34 - 0.46, hh + roof_h * 0.42), (0.72, 0.08, 0.72), m_win, h_root, bevel=0.01)
 
     front_y = -hd - 0.04
-    # Front Door + Stone Step + Handle (left-of-center)
+    # Front Door + Stone Step + Handle (left-of-center) anchored cleanly into front facade
     dx = -hw * 0.36 if size[0] >= 5.2 else 0.0
-    _box(f"{name}_Step", (dx, front_y - 0.20, 0.12), (1.55, 0.55, 0.24), m_stone, h_root, bevel=0.02)
-    _box(f"{name}_DoorFrame", (dx, front_y, 1.25), (1.35, 0.14, 2.35), m_trim, h_root, bevel=0.02)
-    _box(f"{name}_DoorLeaf", (dx, front_y - 0.03, 1.22), (1.12, 0.12, 2.15), m_door, h_root, bevel=0.02)
-    _box(f"{name}_DoorGlass", (dx, front_y - 0.06, 1.72), (0.68, 0.06, 0.75), m_win, h_root, bevel=0.01)
-    _part(f"{name}_DoorKnob", "sphere", (dx + 0.40, front_y - 0.11, 1.10), (0.12, 0.12, 0.12), m_gold, h_root)
+    if with_porch and not with_awning:
+        porch_w = size[0] * 0.88
+        porch_d = 1.85
+        porch_cy = front_y - porch_d * 0.5 + 0.08
+        _box(f"{name}_PorchDeck", (0.0, porch_cy, 0.14), (porch_w, porch_d, 0.28), m_porch, h_root, bevel=0.02)
+        _box(f"{name}_PorchRim", (0.0, porch_cy, 0.27), (porch_w + 0.08, porch_d + 0.08, 0.06), m_trim, h_root, bevel=0.01)
+        _box(f"{name}_Step", (dx, front_y - porch_d - 0.16, 0.08), (1.65, 0.48, 0.16), m_porch, h_root, bevel=0.02)
+        rail_y = front_y - porch_d + 0.16
+        for rx in (-porch_w * 0.45, dx - 0.82, dx + 0.82, porch_w * 0.45):
+            _box(f"{name}_Post_{rx:.2f}", (rx, rail_y, 0.72), (0.13, 0.13, 0.88), m_trim, h_root, bevel=0.01)
+        # Side roof-canopy overhang posts + white railing leaving opening ahead of door
+        right_span = (porch_w * 0.45) - (dx + 0.82)
+        if right_span > 0.35:
+            rcx = (dx + 0.82 + porch_w * 0.45) * 0.5
+            _box(f"{name}_RailTopR", (rcx, rail_y, 1.02), (right_span, 0.10, 0.09), m_trim, h_root, bevel=0.01)
+            _box(f"{name}_RailBotR", (rcx, rail_y, 0.42), (right_span, 0.08, 0.08), m_trim, h_root, bevel=0.01)
+        left_span = (dx - 0.82) - (-porch_w * 0.45)
+        if left_span > 0.35:
+            lcx = (-porch_w * 0.45 + dx - 0.82) * 0.5
+            _box(f"{name}_RailTopL", (lcx, rail_y, 1.02), (left_span, 0.10, 0.09), m_trim, h_root, bevel=0.01)
+            _box(f"{name}_RailBotL", (lcx, rail_y, 0.42), (left_span, 0.08, 0.08), m_trim, h_root, bevel=0.01)
+        _box(f"{name}_DoorFrame", (dx, front_y, 1.40), (1.35, 0.14, 2.35), m_trim, h_root, bevel=0.02)
+        _box(f"{name}_DoorLeaf", (dx, front_y - 0.03, 1.37), (1.12, 0.12, 2.15), m_door, h_root, bevel=0.02)
+        _box(f"{name}_DoorGlass", (dx, front_y - 0.06, 1.87), (0.68, 0.06, 0.75), m_win, h_root, bevel=0.01)
+        _part(f"{name}_DoorKnob", "sphere", (dx + 0.40, front_y - 0.11, 1.25), (0.12, 0.12, 0.12), m_gold, h_root)
+    else:
+        _box(f"{name}_Step", (dx, front_y - 0.20, 0.12), (1.55, 0.55, 0.24), m_stone, h_root, bevel=0.02)
+        _box(f"{name}_DoorFrame", (dx, front_y, 1.25), (1.35, 0.14, 2.35), m_trim, h_root, bevel=0.02)
+        _box(f"{name}_DoorLeaf", (dx, front_y - 0.03, 1.22), (1.12, 0.12, 2.15), m_door, h_root, bevel=0.02)
+        _box(f"{name}_DoorGlass", (dx, front_y - 0.06, 1.72), (0.68, 0.06, 0.75), m_win, h_root, bevel=0.01)
+        _part(f"{name}_DoorKnob", "sphere", (dx + 0.40, front_y - 0.11, 1.10), (0.12, 0.12, 0.12), m_gold, h_root)
+
+    if plaque_num is not None:
+        plaque_path = TEX_DIR / f"plaque_{int(plaque_num)}.png"
+        m_plaque = make_tex_mat(f"Plaque_{plaque_num}", plaque_path, rough=0.45) if plaque_path.exists() else m_gold
+        px_loc = (dx + 0.98 if size[0] >= 5.2 else 0.0, front_y - 0.04, 1.88 if with_porch else 1.78)
+        _box(f"{name}_PlaqueRim", px_loc, (0.58, 0.06, 0.42), m_gold, h_root, bevel=0.01)
+        _box(f"{name}_PlaqueFace", (px_loc[0], px_loc[1] - 0.02, px_loc[2]), (0.50, 0.04, 0.34), m_plaque, h_root, bevel=0.0)
 
     # Framed multi-pane windows + colored shutters + flower boxes across 1st and 2nd floors
     win_specs = [(hw * 0.36, 1.55), (-hw * 0.38, hh * 0.74), (hw * 0.38, hh * 0.74)]
@@ -363,11 +399,11 @@ def build_star_fountain(name: str, parent: bpy.types.Object, loc: tuple[float, f
     f_root.parent = parent
     f_root.location = loc
 
-    m_stone = make_pbr_mat("FountainMarble", (0.91, 0.92, 0.94, 1.0), rough=0.72, surface="stone")
-    m_trim = make_pbr_mat("FountainTrim", (0.82, 0.84, 0.88, 1.0), rough=0.76, surface="stone")
-    m_water = make_pbr_mat("FountainGlowWater", (0.20, 0.84, 0.98, 1.0), rough=0.25, emit_strength=0.65, specular=0.25)
-    m_gold = make_pbr_mat("FountainGold", (0.95, 0.76, 0.14, 1.0), rough=0.35, metallic=0.45, specular=0.30, surface="metal")
-    m_star_glow = make_pbr_mat("WishStarGlow", (1.0, 0.96, 0.44, 1.0), rough=0.20, emit_strength=1.65)
+    m_stone = make_pbr_mat("FountainMarble", (0.86, 0.87, 0.90, 1.0), rough=0.74, surface="stone")
+    m_trim = make_pbr_mat("FountainTrim", (0.76, 0.78, 0.83, 1.0), rough=0.78, surface="stone")
+    m_water = make_pbr_mat("FountainGlowWater", (0.14, 0.72, 0.90, 1.0), rough=0.25, emit_strength=0.40, specular=0.22)
+    m_gold = make_pbr_mat("FountainGold", (0.94, 0.74, 0.14, 1.0), rough=0.36, metallic=0.45, specular=0.28, surface="metal")
+    m_star_glow = make_pbr_mat("WishStarGlow", (1.0, 0.92, 0.36, 1.0), rough=0.24, emit_strength=0.85)
 
     # Tiered round pedestal + outer basin rim + glowing pool water + perimeter stars
     _part(f"{name}_Step1", "cyl", (0, 0, 0.08), (5.2, 5.2, 0.16), m_trim, f_root)
@@ -401,7 +437,7 @@ def build_star_fountain(name: str, parent: bpy.types.Object, loc: tuple[float, f
 
     # Warm soft starlight glow emitted from the fountain star
     fl = bpy.data.lights.new(f"{name}_StarGlowLight", type="POINT")
-    fl.energy = 80.0
+    fl.energy = 45.0
     fl.color = (1.0, 0.94, 0.62)
     fl.use_shadow = False
     flo = bpy.data.objects.new(f"{name}_StarGlowLight", fl)
@@ -439,27 +475,30 @@ def build_dense_village_perimeter(
     """Wrap 360-degree storybook town houses, trees, lamps, bunting, fences & hills so ZERO void exists."""
     m_wood = make_pbr_mat(f"{prefix}_BenchWood", (0.50, 0.28, 0.14, 1.0), rough=0.82, surface="wood")
     m_pole = make_pbr_mat(f"{prefix}_LampPole", (0.14, 0.16, 0.20, 1.0), rough=0.68, metallic=0.25, surface="metal")
-    m_lamp = make_pbr_mat(f"{prefix}_LampGlow", (1.0, 0.92, 0.62, 1.0), emit_strength=1.55)
+    m_lamp = make_pbr_mat(f"{prefix}_LampGlow", (1.0, 0.92, 0.62, 1.0), emit_strength=1.10)
     m_fence = make_pbr_mat(f"{prefix}_WhiteFence", (0.95, 0.96, 0.98, 1.0), rough=0.82, surface="wood")
     m_hill = make_pbr_mat(f"{prefix}_RollingHill", (0.30, 0.72, 0.34, 1.0) if not dark_night else (0.18, 0.42, 0.28, 1.0), rough=0.88, surface="stone")
-    m_cloud = make_pbr_mat(f"{prefix}_SkyCloud", (0.98, 0.99, 1.0, 1.0), rough=0.92, emit_strength=0.22)
+    m_cloud = make_pbr_mat(f"{prefix}_SkyCloud", (0.98, 0.99, 1.0, 1.0), rough=0.95, emit_strength=0.0, surface="fabric")
 
     # Encircling town buildings across North, NW, NE, West, East & South-flank (0 gaps on any angle!)
     houses = [
-        ("V_Cream", (-8.5, 13.8, 0.0), (7.0, 5.6, 7.0), (0.94, 0.92, 0.84, 1.0), (0.24, 0.44, 0.76, 1.0), (0.16, 0.32, 0.68, 1.0), -0.18, False),
-        ("V_Mint", (-1.5, 16.5, 0.0), (7.2, 5.8, 6.8), (0.64, 0.86, 0.76, 1.0), (0.82, 0.28, 0.24, 1.0), (0.14, 0.44, 0.24, 1.0), 0.0, True),
-        ("V_Rose", (6.5, 14.5, 0.0), (6.8, 5.6, 6.6), (0.94, 0.68, 0.66, 1.0), (0.76, 0.22, 0.22, 1.0), (0.68, 0.18, 0.22, 1.0), 0.22, False),
-        ("V_Butter", (12.8, 9.2, 0.0), (6.6, 5.6, 6.6), (0.95, 0.84, 0.48, 1.0), (0.86, 0.42, 0.16, 1.0), (0.18, 0.46, 0.28, 1.0), 1.15, True),
-        ("V_Sky", (-13.0, 7.6, 0.0), (6.6, 5.6, 6.4), (0.70, 0.84, 0.96, 1.0), (0.24, 0.38, 0.72, 1.0), (0.18, 0.30, 0.64, 1.0), -1.18, False),
-        ("V_Coral", (-13.5, -1.8, 0.0), (6.4, 5.6, 6.0), (0.96, 0.74, 0.68, 1.0), (0.84, 0.32, 0.26, 1.0), (0.18, 0.46, 0.34, 1.0), -1.52, True),
-        ("V_Gold", (13.4, -1.4, 0.0), (6.4, 5.6, 6.2), (0.95, 0.86, 0.52, 1.0), (0.24, 0.46, 0.78, 1.0), (0.76, 0.22, 0.22, 1.0), 1.54, False),
-        ("V_Sage", (-11.6, -12.5, 0.0), (6.4, 5.4, 6.0), (0.74, 0.88, 0.76, 1.0), (0.78, 0.28, 0.24, 1.0), (0.16, 0.42, 0.24, 1.0), -2.45, False),
-        ("V_Lav", (11.6, -12.5, 0.0), (6.4, 5.4, 6.0), (0.86, 0.80, 0.96, 1.0), (0.26, 0.42, 0.74, 1.0), (0.18, 0.32, 0.64, 1.0), 2.45, False),
-        ("V_NorthW", (-18.5, 15.5, 0.0), (7.6, 5.8, 7.6), (0.96, 0.88, 0.78, 1.0), (0.82, 0.34, 0.22, 1.0), (0.20, 0.44, 0.28, 1.0), -0.45, False),
-        ("V_NorthE", (17.5, 15.5, 0.0), (7.6, 5.8, 7.6), (0.82, 0.92, 0.96, 1.0), (0.24, 0.40, 0.74, 1.0), (0.78, 0.24, 0.26, 1.0), 0.45, False),
+        ("V_Cream", (-7.2, 11.4, 0.0), (6.6, 5.4, 6.8), (0.94, 0.92, 0.84, 1.0), (0.24, 0.44, 0.76, 1.0), (0.16, 0.32, 0.68, 1.0), -0.28, False, 4),
+        ("V_Mint", (-1.5, 16.5, 0.0), (7.2, 5.8, 6.8), (0.64, 0.86, 0.76, 1.0), (0.82, 0.28, 0.24, 1.0), (0.14, 0.44, 0.24, 1.0), 0.0, True, 3),
+        ("V_Rose", (8.6, 11.8, 0.0), (6.4, 5.4, 6.4), (0.94, 0.68, 0.66, 1.0), (0.76, 0.22, 0.22, 1.0), (0.68, 0.18, 0.22, 1.0), 0.34, False, 2),
+        ("V_Butter", (12.8, 9.2, 0.0), (6.6, 5.6, 6.6), (0.95, 0.84, 0.48, 1.0), (0.86, 0.42, 0.16, 1.0), (0.18, 0.46, 0.28, 1.0), 1.15, True, 12),
+        ("V_Sky", (-13.0, 7.6, 0.0), (6.6, 5.6, 6.4), (0.70, 0.84, 0.96, 1.0), (0.24, 0.38, 0.72, 1.0), (0.18, 0.30, 0.64, 1.0), -1.18, False, 7),
+        ("V_Coral", (-13.5, -1.8, 0.0), (6.4, 5.6, 6.0), (0.96, 0.74, 0.68, 1.0), (0.84, 0.32, 0.26, 1.0), (0.18, 0.46, 0.34, 1.0), -1.52, True, 1),
+        ("V_Gold", (13.4, -1.4, 0.0), (6.4, 5.6, 6.2), (0.95, 0.86, 0.52, 1.0), (0.24, 0.46, 0.78, 1.0), (0.76, 0.22, 0.22, 1.0), 1.54, False, 4),
+        ("V_Sage", (-11.6, -12.5, 0.0), (6.4, 5.4, 6.0), (0.74, 0.88, 0.76, 1.0), (0.78, 0.28, 0.24, 1.0), (0.16, 0.42, 0.24, 1.0), -2.45, False, None),
+        ("V_Lav", (11.6, -12.5, 0.0), (6.4, 5.4, 6.0), (0.86, 0.80, 0.96, 1.0), (0.26, 0.42, 0.74, 1.0), (0.18, 0.32, 0.64, 1.0), 2.45, False, None),
+        ("V_NorthW", (-18.5, 15.5, 0.0), (7.6, 5.8, 7.6), (0.96, 0.88, 0.78, 1.0), (0.82, 0.34, 0.22, 1.0), (0.20, 0.44, 0.28, 1.0), -0.45, False, None),
+        ("V_NorthE", (17.5, 15.5, 0.0), (7.6, 5.8, 7.6), (0.82, 0.92, 0.96, 1.0), (0.24, 0.40, 0.74, 1.0), (0.78, 0.24, 0.26, 1.0), 0.45, False, None),
     ]
-    for hname, hloc, hsize, wc, rc, sc, hyaw, haw in houses:
-        build_pitched_house(f"{prefix}_{hname}", root, hloc, hsize, wc, rc, sc, yaw=hyaw, with_awning=haw)
+    for hname, hloc, hsize, wc, rc, sc, hyaw, haw, hplaque in houses:
+        build_pitched_house(
+            f"{prefix}_{hname}", root, hloc, hsize, wc, rc, sc,
+            yaw=hyaw, with_awning=haw, with_porch=True, plaque_num=hplaque,
+        )
 
     # Market stall on left plaza + colorful overhead street bunting banners
     build_market_stall(f"{prefix}_MarketStall", root, (-7.4, 4.4, 0.0), yaw=0.52)
@@ -467,14 +506,14 @@ def build_dense_village_perimeter(
     build_bunting_string(f"{prefix}_BuntB", root, (-7.8, 7.6, 4.45), (9.2, 1.2, 4.45), sag=0.70, count=12)
     build_bunting_string(f"{prefix}_BuntC", root, (-9.0, 9.8, 4.55), (8.6, 10.6, 4.55), sag=0.60, count=11)
 
-    # Lush green + cherry blossom trees & floral stone planters around the plaza perimeter
+    # Lush green + cherry blossom trees & floral stone planters clear of front porches
     trees = [
-        (-8.8, 9.2, 1.05, False),
-        (9.2, 7.2, 1.10, True),
+        (-10.8, 6.2, 1.05, False),
+        (10.2, 4.4, 1.10, True),
         (-9.6, -5.6, 1.0, False),
         (9.6, -5.4, 1.0, False),
-        (3.8, 12.6, 1.15, True),
-        (-4.8, 11.4, 1.05, False),
+        (2.8, 11.4, 1.15, True),
+        (-3.6, 12.6, 1.05, False),
         (16.2, 4.2, 1.20, False),
         (-16.2, 4.2, 1.20, True),
     ]
@@ -494,7 +533,7 @@ def build_dense_village_perimeter(
         _box(f"{prefix}_LampPost_{si}", (sx, sy, 2.15), (0.16, 0.16, 3.8), m_pole, root, bevel=0.02)
         _box(f"{prefix}_LampHead_{si}", (sx, sy, 4.18), (0.50, 0.50, 0.58), m_lamp, root, bevel=0.04)
         pl = bpy.data.lights.new(f"{prefix}_LampPt_{si}", type="POINT")
-        pl.energy = 85.0 if dark_night else 45.0
+        pl.energy = 70.0 if dark_night else 32.0
         pl.color = (1.0, 0.90, 0.66)
         pl.use_shadow = False
         plo = bpy.data.objects.new(f"{prefix}_LampPt_{si}", pl)
@@ -516,41 +555,47 @@ def build_dense_village_perimeter(
 
 
 def build_cozy_kitchen(offset=(0.0, 0.0, 0.0)) -> dict:
-    """Rich multi-layered Roblox home kitchen/dining interior with sunny tree window & furniture."""
+    """Rich multi-layered Roblox home kitchen/dining interior with wainscoting, open acting stage & furniture zone."""
     root = bpy.data.objects.new("KitchenRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_floor = make_tex_mat("KitchenFloor", TEX_DIR / "kitchen_tile.png", rough=0.80, repeat=(7.0, 7.0))
-    m_wall = make_pbr_mat("KitchenWall", (0.97, 0.94, 0.87, 1.0), rough=0.86, specular=0.10, surface="brick")
-    m_trim = make_pbr_mat("KitchenTrim", (0.48, 0.82, 0.76, 1.0), rough=0.80, specular=0.12, surface="wood")
+    m_floor = make_tex_mat("KitchenFloor", TEX_DIR / "kitchen_tile.png", rough=0.74, repeat=(7.0, 7.0))
+    m_wall = make_pbr_mat("KitchenWall", (0.58, 0.76, 0.70, 1.0), rough=0.88, specular=0.08, surface="plaster")
+    m_wain = make_pbr_mat("KitchenWainscot", (0.34, 0.21, 0.13, 1.0), rough=0.80, specular=0.14, surface="wood")
+    m_trim = make_pbr_mat("KitchenTrim", (0.92, 0.92, 0.90, 1.0), rough=0.78, specular=0.12, surface="wood")
     m_cab = make_pbr_mat("KitchenCab", (0.95, 0.96, 0.98, 1.0), rough=0.78, specular=0.12, surface="wood")
-    m_wood = make_pbr_mat("KitchenWood", (0.64, 0.40, 0.20, 1.0), rough=0.82, specular=0.12, surface="wood")
-    m_fridge = make_pbr_mat("KitchenFridge", (0.86, 0.90, 0.94, 1.0), rough=0.45, metallic=0.18, specular=0.22, surface="metal")
+    m_ceil = make_pbr_mat("KitchenCeiling", (0.95, 0.96, 0.96, 1.0), rough=0.90, specular=0.05, surface="plaster")
+    m_wood = make_pbr_mat("KitchenWood", (0.58, 0.35, 0.18, 1.0), rough=0.78, specular=0.14, surface="wood")
+    m_fridge = make_pbr_mat("KitchenFridge", (0.84, 0.88, 0.92, 1.0), rough=0.42, metallic=0.22, specular=0.24, surface="metal")
     m_silver = make_pbr_mat("KitchenSilver", (0.72, 0.75, 0.80, 1.0), rough=0.38, metallic=0.45, specular=0.28, surface="metal")
-    m_stove = make_pbr_mat("KitchenStove", (0.20, 0.22, 0.26, 1.0), rough=0.55, metallic=0.22, specular=0.18, surface="metal")
-    m_pot = make_pbr_mat("KitchenPotRed", (0.92, 0.24, 0.22, 1.0), rough=0.48, metallic=0.12, specular=0.20, surface="metal")
-    m_sky_win = make_pbr_mat("KitchenSkyWin", (0.55, 0.85, 1.0, 1.0), rough=0.85, emit_strength=1.10, specular=0.05)
+    m_stove = make_pbr_mat("KitchenStove", (0.18, 0.20, 0.24, 1.0), rough=0.52, metallic=0.26, specular=0.20, surface="metal")
+    m_pot = make_pbr_mat("KitchenPotRed", (0.88, 0.22, 0.20, 1.0), rough=0.48, metallic=0.12, specular=0.20, surface="metal")
+    m_sky_win = make_pbr_mat("KitchenSkyWin", (0.52, 0.82, 0.98, 1.0), rough=0.78, emit_strength=0.62, specular=0.08)
     m_clock = make_tex_mat("ClockFaceTex", TEX_DIR / "clock_face.png", rough=0.80)
     m_dark = make_pbr_mat("ClockHands", (0.10, 0.10, 0.14, 1.0), rough=0.62, metallic=0.25, specular=0.16, surface="metal")
-    m_cereal = make_pbr_mat("CerealBox", (0.96, 0.68, 0.16, 1.0), rough=0.82, specular=0.12, surface="plastic")
-    m_rug = make_pbr_mat("KitchenRugFabric", (0.88, 0.42, 0.34, 1.0), rough=0.92, specular=0.06, surface="fabric")
-    m_leaf = make_pbr_mat("KitchenPlantLeaf", (0.22, 0.70, 0.28, 1.0), rough=0.84, surface="plastic")
-    m_gold = make_pbr_mat("KitchenLampShade", (0.98, 0.84, 0.42, 1.0), rough=0.68, emit_strength=0.65)
+    m_cereal = make_pbr_mat("CerealBox", (0.94, 0.64, 0.16, 1.0), rough=0.80, specular=0.12, surface="plastic")
+    m_rug = make_pbr_mat("KitchenRugFabric", (0.82, 0.36, 0.30, 1.0), rough=0.92, specular=0.06, surface="fabric")
+    m_leaf = make_pbr_mat("KitchenPlantLeaf", (0.20, 0.66, 0.26, 1.0), rough=0.84, surface="plastic")
+    m_gold = make_pbr_mat("KitchenLampShade", (0.98, 0.82, 0.40, 1.0), rough=0.68, emit_strength=0.42)
 
-    # Full enclosed walls, checkered tile floor, wood beams & baseboards
+    # Full enclosed walls, checkered tile floor, wood wainscoting & ceiling beams
     _box("K_Floor", (0, -2.0, -0.10), (14.0, 18.0, 0.20), m_floor, root, bevel=0.0)
     _box("K_WallBack", (0, 4.4, 2.8), (14.0, 0.35, 5.6), m_wall, root, bevel=0.0)
     _box("K_WallLeft", (-5.2, -2.0, 2.8), (0.35, 18.0, 5.6), m_wall, root, bevel=0.0)
     _box("K_WallRight", (5.2, -2.0, 2.8), (0.35, 18.0, 5.6), m_wall, root, bevel=0.0)
     _box("K_WallBehindCam", (0, -10.5, 2.8), (14.0, 0.35, 5.6), m_wall, root, bevel=0.0)
-    _box("K_Ceiling", (0, -2.0, 5.6), (14.0, 18.0, 0.25), m_cab, root, bevel=0.0)
+    _box("K_Ceiling", (0, -2.0, 5.6), (14.0, 18.0, 0.25), m_ceil, root, bevel=0.0)
     for bx in (-2.6, 2.6):
         _box(f"K_Beam_{bx:.1f}", (bx, -1.5, 5.38), (0.28, 16.0, 0.22), m_wood, root, bevel=0.02)
 
-    _box("K_TrimBack", (0, 4.20, 0.14), (10.4, 0.08, 0.28), m_trim, root, bevel=0.01)
-    _box("K_TrimLeft", (-5.0, -2.0, 0.14), (0.08, 17.6, 0.28), m_trim, root, bevel=0.01)
-    _box("K_TrimRight", (5.0, -2.0, 0.14), (0.08, 17.6, 0.28), m_trim, root, bevel=0.01)
+    # Architectural dark-wood wainscoting + white dado rail (gz6d8E_o0CY tactile depth!)
+    _box("K_WainBack", (0, 4.20, 0.62), (10.4, 0.08, 1.24), m_wain, root, bevel=0.01)
+    _box("K_WainLeft", (-5.0, -2.0, 0.62), (0.08, 17.6, 1.24), m_wain, root, bevel=0.01)
+    _box("K_WainRight", (5.0, -2.0, 0.62), (0.08, 17.6, 1.24), m_wain, root, bevel=0.01)
+    _box("K_TrimBack", (0, 4.18, 1.26), (10.4, 0.11, 0.10), m_trim, root, bevel=0.01)
+    _box("K_TrimLeft", (-4.98, -2.0, 1.26), (0.11, 17.6, 0.10), m_trim, root, bevel=0.01)
+    _box("K_TrimRight", (4.98, -2.0, 1.26), (0.11, 17.6, 0.10), m_trim, root, bevel=0.01)
 
     # Sunny Kitchen Window + curtains + outer tree tops visible in glass
     _box("K_WinFrame", (-2.2, 4.20, 2.55), (2.3, 0.16, 1.75), m_cab, root, bevel=0.03)
@@ -561,7 +606,7 @@ def build_cozy_kitchen(offset=(0.0, 0.0, 0.0)) -> dict:
     _box("K_CurtainL", (-3.45, 4.05, 2.55), (0.38, 0.14, 1.95), m_rug, root, bevel=0.02)
     _box("K_CurtainR", (-0.95, 4.05, 2.55), (0.38, 0.14, 1.95), m_rug, root, bevel=0.02)
 
-    # Side walls dressed with bookshelf, art frame, hallway door & cozy rug
+    # Side walls dressed with bookshelf, art frame, hallway door & cozy acting-zone rug
     _box("K_WallArt", (-5.0, 1.2, 2.5), (0.08, 1.45, 1.05), m_wood, root, bevel=0.02)
     _box("K_WallArtIn", (-4.95, 1.2, 2.5), (0.04, 1.20, 0.80), m_trim, root, bevel=0.0)
     _box("K_SideShelf", (-4.65, -2.4, 1.05), (0.65, 1.85, 2.10), m_wood, root, bevel=0.03)
@@ -570,8 +615,8 @@ def build_cozy_kitchen(offset=(0.0, 0.0, 0.0)) -> dict:
     _box("K_HallDoor", (4.96, 1.8, 1.35), (0.18, 1.35, 2.7), m_wood, root, bevel=0.03)
     _box("K_HallDoorTrim", (5.00, 1.8, 1.35), (0.10, 1.55, 2.85), m_cab, root, bevel=0.02)
 
-    # Counters, cabinets, extractor hood, toaster, stove & sink
-    _box("K_CounterBase", (0.8, 3.65, 0.55), (5.8, 1.15, 1.1), m_trim, root, bevel=0.03)
+    # Back Counters, cabinets, extractor hood, toaster, stove & sink
+    _box("K_CounterBase", (0.8, 3.65, 0.55), (5.8, 1.15, 1.1), m_wain, root, bevel=0.03)
     _box("K_CounterTop", (0.8, 3.62, 1.15), (6.0, 1.24, 0.12), m_wood, root, bevel=0.02)
     _box("K_UpperCabR", (2.6, 3.85, 3.35), (2.2, 0.75, 1.15), m_cab, root, bevel=0.03)
     _box("K_Stove", (0.4, 3.60, 0.62), (1.35, 1.26, 1.22), m_stove, root, bevel=0.03)
@@ -589,28 +634,28 @@ def build_cozy_kitchen(offset=(0.0, 0.0, 0.0)) -> dict:
     _part("K_PlantPot", "cyl", (4.15, 3.6, 0.32), (0.58, 0.58, 0.64), m_pot, root)
     _part("K_PlantTop", "sphere", (4.15, 3.6, 0.92), (0.76, 0.76, 0.74), m_leaf, root)
 
-    # Dining Table & Chairs + Hanging Pendant Lamp
-    _box("K_TableTop", (1.6, 0.6, 1.05), (2.3, 1.5, 0.12), m_wood, root, bevel=0.03)
-    for lx, ly in [(0.65, 0.0), (2.55, 0.0), (0.65, 1.2), (2.55, 1.2)]:
+    # Right-Bay Dining Table & Chairs (shifted strictly to x=2.60..4.35 so center & left acting lanes stay 100% unobstructed!)
+    _box("K_TableTop", (2.65, 0.75, 1.05), (1.90, 1.35, 0.12), m_wood, root, bevel=0.03)
+    for lx, ly in [(1.82, 0.18), (3.48, 0.18), (1.82, 1.32), (3.48, 1.32)]:
         _box(f"K_TableLeg_{lx}_{ly}", (lx, ly, 0.52), (0.14, 0.14, 1.04), m_wood, root, bevel=0.02)
-    _box("K_Cereal", (1.35, 0.65, 1.30), (0.28, 0.14, 0.38), m_cereal, root, bevel=0.01, rot=(0, 0, 0.3))
-    _box("K_Plate", (2.0, 0.45, 1.13), (0.36, 0.36, 0.05), m_cab, root, bevel=0.01)
-    _part("K_PendantCord", "cyl", (1.6, 0.6, 4.75), (0.04, 0.04, 1.6), m_dark, root)
-    _part("K_PendantShade", "cone", (1.6, 0.6, 3.92), (0.85, 0.85, 0.42), m_gold, root)
+    _box("K_Cereal", (2.42, 0.85, 1.30), (0.28, 0.14, 0.38), m_cereal, root, bevel=0.01, rot=(0, 0, 0.3))
+    _box("K_Plate", (2.98, 0.62, 1.13), (0.36, 0.36, 0.05), m_cab, root, bevel=0.01)
+    _part("K_PendantCord", "cyl", (2.65, 0.75, 4.75), (0.04, 0.04, 1.6), m_dark, root)
+    _part("K_PendantShade", "cone", (2.65, 0.75, 3.92), (0.85, 0.85, 0.42), m_gold, root)
 
-    for ci, (cx, cy, rotz) in enumerate([(1.6, -0.45, 0.0), (2.9, 0.6, -1.57)]):
-        _box(f"K_ChairSeat_{ci}", (cx, cy, 0.62), (0.64, 0.62, 0.10), m_wood, root, bevel=0.02, rot=(0, 0, rotz))
-        _box(f"K_ChairBack_{ci}", (cx - 0.25 * math.sin(rotz), cy - 0.25 * math.cos(rotz), 1.02), (0.64, 0.10, 0.80), m_wood, root, bevel=0.02, rot=(0, 0, rotz))
+    for ci, (cx, cy, rotz) in enumerate([(2.65, -0.25, 0.0), (3.85, 0.75, -1.57)]):
+        _box(f"K_ChairSeat_{ci}", (cx, cy, 0.62), (0.62, 0.60, 0.10), m_wood, root, bevel=0.02, rot=(0, 0, rotz))
+        _box(f"K_ChairBack_{ci}", (cx - 0.24 * math.sin(rotz), cy - 0.24 * math.cos(rotz), 1.02), (0.62, 0.10, 0.80), m_wood, root, bevel=0.02, rot=(0, 0, rotz))
 
     _box("K_WallClock", (0.35, 4.18, 3.35), (0.95, 0.10, 0.95), m_clock, root, bevel=0.02)
     k_hand_min = _box("K_ClockMin", (0.35, 4.10, 3.35), (0.05, 0.04, 0.34), m_dark, root, bevel=0.0)
     k_hand_hr = _box("K_ClockHr", (0.35, 4.09, 3.35), (0.06, 0.04, 0.24), m_dark, root, bevel=0.0)
 
-    for li, (lx, ly, lz, en) in enumerate([(0.0, 0.5, 4.9, 125.0), (0.0, -3.5, 4.3, 85.0)]):
+    for li, (lx, ly, lz, en) in enumerate([(0.0, 0.5, 4.9, 82.0), (0.0, -3.5, 4.3, 44.0)]):
         ld = bpy.data.lights.new(f"KitchenLight_{li}", type="AREA")
         ld.energy = en
-        ld.size = 4.5
-        ld.color = (1.0, 0.97, 0.92)
+        ld.size = 4.2
+        ld.color = (1.0, 0.96, 0.90)
         if li > 0:
             ld.use_shadow = False
         lo = bpy.data.objects.new(f"KitchenLight_{li}", ld)
@@ -618,50 +663,54 @@ def build_cozy_kitchen(offset=(0.0, 0.0, 0.0)) -> dict:
         lo.parent = root
         lo.location = (lx, ly, lz)
     rim_k = bpy.data.lights.new("KitchenWindowRim", type="AREA")
-    rim_k.energy = 75.0
+    rim_k.energy = 45.0
     rim_k.size = 2.6
-    rim_k.color = (0.76, 0.90, 1.0)
+    rim_k.color = (0.78, 0.91, 1.0)
     rim_k.use_shadow = False
     rim_ko = bpy.data.objects.new("KitchenWindowRim", rim_k)
     bpy.context.collection.objects.link(rim_ko)
     rim_ko.parent = root
     rim_ko.location = (-2.2, 3.6, 2.55)
-    _box("K_FloorRug", (0.2, 0.5, 0.012), (3.4, 2.5, 0.025), m_rug, root, bevel=0.01)
+    _box("K_FloorRug", (-0.45, 0.25, 0.012), (2.9, 2.2, 0.025), m_rug, root, bevel=0.01)
 
     return {"root": root, "clock_min": k_hand_min, "clock_hr": k_hand_hr}
 
 
 def build_school_hallway(offset=(60.0, 0.0, 0.0)) -> dict:
-    """Bright colorful Roblox school hallway with lockers, trophy case, hall bench, bulletin & skylights."""
+    """Rich tactile Roblox school hallway matching gz6d8E_o0CY: warm cream/sage walls, dark walnut wainscot & non-blown lights."""
     root = bpy.data.objects.new("SchoolRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_floor = make_tex_mat("SchoolFloor", TEX_DIR / "school_tile.png", rough=0.80, repeat=(5.0, 11.0))
-    m_wall = make_pbr_mat("SchoolWall", (0.94, 0.94, 0.90, 1.0), rough=0.88, specular=0.10, surface="brick")
-    m_wainscot = make_pbr_mat("SchoolWainscot", (0.72, 0.82, 0.92, 1.0), rough=0.84, specular=0.10, surface="wood")
-    m_locker_b = make_pbr_mat("LockerBlue", (0.20, 0.48, 0.88, 1.0), rough=0.76, metallic=0.05, specular=0.16)
-    m_locker_c = make_pbr_mat("LockerCoral", (0.92, 0.36, 0.32, 1.0), rough=0.76, metallic=0.05, specular=0.16)
-    m_silver = make_pbr_mat("SchoolSilver", (0.72, 0.75, 0.80, 1.0), rough=0.52, metallic=0.25, specular=0.25)
-    m_door = make_pbr_mat("SchoolDoorWood", (0.62, 0.38, 0.20, 1.0), rough=0.82, specular=0.12)
-    m_glass = make_pbr_mat("SchoolGlass", (0.65, 0.90, 1.0, 1.0), rough=0.80, emit_strength=0.65, specular=0.08)
-    m_cork = make_pbr_mat("BulletinCork", (0.76, 0.56, 0.34, 1.0), rough=0.90, specular=0.08)
-    m_note_y = make_pbr_mat("NoteYellow", (0.98, 0.88, 0.24, 1.0), rough=0.82, specular=0.10)
-    m_note_p = make_pbr_mat("NotePink", (0.96, 0.52, 0.68, 1.0), rough=0.82, specular=0.10)
-    m_ceil_glow = make_pbr_mat("SkylightGlow", (0.98, 0.99, 1.0, 1.0), emit_strength=1.35, specular=0.05)
+    m_floor = make_tex_mat("SchoolFloor", TEX_DIR / "school_tile.png", rough=0.66, repeat=(5.0, 11.0))
+    m_wall = make_pbr_mat("SchoolWall", (0.78, 0.80, 0.74, 1.0), rough=0.88, specular=0.08, surface="plaster")
+    m_ceiling = make_pbr_mat("SchoolCeiling", (0.93, 0.94, 0.96, 1.0), rough=0.90, specular=0.06, surface="plaster")
+    m_wainscot = make_pbr_mat("SchoolWainscot", (0.34, 0.21, 0.13, 1.0), rough=0.80, specular=0.14, surface="wood")
+    m_dado = make_pbr_mat("SchoolDadoTrim", (0.90, 0.90, 0.86, 1.0), rough=0.78, specular=0.12, surface="wood")
+    m_locker_b = make_pbr_mat("LockerBlue", (0.16, 0.42, 0.78, 1.0), rough=0.66, metallic=0.12, specular=0.18, surface="metal")
+    m_locker_c = make_pbr_mat("LockerCoral", (0.82, 0.30, 0.26, 1.0), rough=0.66, metallic=0.12, specular=0.18, surface="metal")
+    m_silver = make_pbr_mat("SchoolSilver", (0.70, 0.74, 0.80, 1.0), rough=0.45, metallic=0.35, specular=0.25, surface="metal")
+    m_door = make_pbr_mat("SchoolDoorWood", (0.52, 0.30, 0.16, 1.0), rough=0.80, specular=0.12, surface="wood")
+    m_glass = make_pbr_mat("SchoolGlass", (0.58, 0.82, 0.94, 1.0), rough=0.72, emit_strength=0.35, specular=0.12)
+    m_cork = make_pbr_mat("BulletinCork", (0.70, 0.50, 0.28, 1.0), rough=0.90, specular=0.08, surface="wood")
+    m_note_y = make_pbr_mat("NoteYellow", (0.96, 0.84, 0.22, 1.0), rough=0.82, specular=0.10)
+    m_note_p = make_pbr_mat("NotePink", (0.94, 0.48, 0.64, 1.0), rough=0.82, specular=0.10)
+    m_ceil_glow = make_pbr_mat("SkylightGlow", (0.98, 0.97, 0.92, 1.0), emit_strength=0.45, specular=0.05)
     m_clock = make_tex_mat("SchoolClockTex", TEX_DIR / "clock_face.png", rough=0.80)
     m_dark = make_pbr_mat("SchoolClockHand", (0.10, 0.10, 0.14, 1.0), rough=0.82, specular=0.10)
-    m_gold = make_pbr_mat("SchoolTrophyGold", (0.95, 0.76, 0.16, 1.0), rough=0.38, metallic=0.45, surface="metal")
-    m_leaf = make_pbr_mat("SchoolPlantLeaf", (0.24, 0.72, 0.30, 1.0), rough=0.84, surface="plastic")
+    m_gold = make_pbr_mat("SchoolTrophyGold", (0.94, 0.74, 0.16, 1.0), rough=0.38, metallic=0.45, surface="metal")
+    m_leaf = make_pbr_mat("SchoolPlantLeaf", (0.20, 0.64, 0.26, 1.0), rough=0.84, surface="plastic")
 
     _box("S_Floor", (0, 0, -0.10), (7.6, 22.0, 0.20), m_floor, root, bevel=0.0)
     _box("S_WallL", (-3.6, 0, 2.7), (0.35, 22.0, 5.4), m_wall, root, bevel=0.0)
     _box("S_WallR", (3.6, 0, 2.7), (0.35, 22.0, 5.4), m_wall, root, bevel=0.0)
-    _box("S_WainL", (-3.40, 0, 0.65), (0.08, 21.8, 1.3), m_wainscot, root, bevel=0.0)
-    _box("S_WainR", (3.40, 0, 0.65), (0.08, 21.8, 1.3), m_wainscot, root, bevel=0.0)
+    _box("S_WainL", (-3.40, 0, 0.64), (0.08, 21.8, 1.28), m_wainscot, root, bevel=0.0)
+    _box("S_WainR", (3.40, 0, 0.64), (0.08, 21.8, 1.28), m_wainscot, root, bevel=0.0)
+    _box("S_DadoL", (-3.37, 0, 1.30), (0.11, 21.8, 0.10), m_dado, root, bevel=0.01)
+    _box("S_DadoR", (3.37, 0, 1.30), (0.11, 21.8, 0.10), m_dado, root, bevel=0.01)
     _box("S_WallBack", (0, 10.6, 2.7), (7.6, 0.35, 5.4), m_wall, root, bevel=0.0)
     _box("S_WallFront", (0, -10.6, 2.7), (7.6, 0.35, 5.4), m_wall, root, bevel=0.0)
-    _box("S_Ceiling", (0, 0, 5.4), (7.6, 22.0, 0.25), m_wall, root, bevel=0.0)
+    _box("S_Ceiling", (0, 0, 5.4), (7.6, 22.0, 0.25), m_ceiling, root, bevel=0.0)
 
     _box("S_ExitDoorL", (-0.85, 10.35, 1.35), (1.55, 0.16, 2.7), m_door, root, bevel=0.03)
     _box("S_ExitDoorR", (0.85, 10.35, 1.35), (1.55, 0.16, 2.7), m_door, root, bevel=0.03)
@@ -671,21 +720,22 @@ def build_school_hallway(offset=(60.0, 0.0, 0.0)) -> dict:
     for side, lx, h_sign in [("L", -3.05, 1.0), ("R", 3.05, -1.0)]:
         for i in range(9):
             ly = -6.0 + i * 1.45
-            if side == "R" and i in (3, 4, 5):
+            if side == "R" and i in (4, 5, 6, 7):
                 continue
             lm = m_locker_b if (i % 2 == 0) else m_locker_c
             _box(f"S_Lock_{side}_{i}", (lx, ly, 1.25), (0.68, 1.34, 2.50), lm, root, bevel=0.025)
             _box(f"S_LockHandle_{side}_{i}", (lx + h_sign * 0.36, ly + 0.38, 1.35), (0.06, 0.08, 0.24), m_silver, root, bevel=0.01)
             _box(f"S_LockVent_{side}_{i}", (lx + h_sign * 0.35, ly, 2.15), (0.04, 0.55, 0.18), m_dark, root, bevel=0.0)
 
-    # Cork bulletin board + trophy shelf + wooden hallway bench + drinking fountain + potted plants
-    _box("S_BoardFrame", (3.35, 0.0, 2.05), (0.12, 2.4, 1.45), m_door, root, bevel=0.02)
-    _box("S_BoardCork", (3.28, 0.0, 2.05), (0.06, 2.15, 1.20), m_cork, root, bevel=0.0)
-    _box("S_Note1", (3.24, -0.55, 2.25), (0.04, 0.45, 0.45), m_note_y, root, bevel=0.0)
-    _box("S_Note2", (3.24, 0.40, 1.95), (0.04, 0.52, 0.40), m_note_p, root, bevel=0.0)
-    _box("S_ClassDoor", (3.32, 2.4, 1.35), (0.18, 1.35, 2.7), m_door, root, bevel=0.03)
-    _box("S_Bench", (2.85, 0.0, 0.48), (0.72, 2.1, 0.14), m_door, root, bevel=0.02)
-    _box("S_Fountain", (3.12, 4.6, 0.92), (0.48, 0.56, 0.50), m_silver, root, bevel=0.03)
+    # Cork bulletin board + wooden bench + framed classroom door completely inside open locker bay (y in -0.98..4.93)
+    _box("S_BoardFrame", (3.35, 0.25, 2.05), (0.12, 2.2, 1.40), m_door, root, bevel=0.02)
+    _box("S_BoardCork", (3.28, 0.25, 2.05), (0.06, 1.98, 1.18), m_cork, root, bevel=0.0)
+    _box("S_Note1", (3.24, -0.30, 2.25), (0.04, 0.44, 0.44), m_note_y, root, bevel=0.0)
+    _box("S_Note2", (3.24, 0.62, 1.95), (0.04, 0.50, 0.40), m_note_p, root, bevel=0.0)
+    _box("S_ClassDoorFrame", (3.36, 2.65, 1.40), (0.14, 1.56, 2.80), m_wainscot, root, bevel=0.02)
+    _box("S_ClassDoor", (3.32, 2.65, 1.35), (0.18, 1.35, 2.7), m_door, root, bevel=0.03)
+    _box("S_Bench", (2.92, 0.25, 0.48), (0.68, 1.9, 0.14), m_door, root, bevel=0.02)
+    _box("S_Fountain", (3.12, 4.35, 0.92), (0.48, 0.56, 0.50), m_silver, root, bevel=0.03)
     _part("S_Trophy", "cone", (-3.15, 7.2, 2.72), (0.34, 0.34, 0.48), m_gold, root, rot=(math.pi, 0, 0))
     for px in (-2.55, 2.55):
         _part(f"S_Pot_{px:.1f}", "cyl", (px, 9.6, 0.34), (0.56, 0.56, 0.68), m_locker_c, root)
@@ -696,15 +746,106 @@ def build_school_hallway(offset=(60.0, 0.0, 0.0)) -> dict:
     for idx_l, yi in enumerate([-4.5, 0.0, 4.5, 8.5]):
         _box(f"S_Sky_{yi}", (0, yi, 5.22), (2.2, 2.0, 0.08), m_ceil_glow, root, bevel=0.01)
         ld = bpy.data.lights.new(f"SchoolLight_{yi}", type="AREA")
-        ld.energy = 95.0
-        ld.size = 3.5
-        ld.color = (0.96, 0.98, 1.0)
+        ld.energy = 58.0
+        ld.size = 3.2
+        ld.color = (1.0, 0.96, 0.90)
         if idx_l != 1:
             ld.use_shadow = False
         lo = bpy.data.objects.new(f"SchoolLight_{yi}", ld)
         bpy.context.collection.objects.link(lo)
         lo.parent = root
         lo.location = (0, yi, 4.95)
+
+    return {"root": root}
+
+
+def build_cozy_living_room(offset=(540.0, 0.0, 0.0)) -> dict:
+    """Enclosed 4-wall family living room with sofa, woven area rug, coffee table, bookcase, lamp & day/night window."""
+    root = bpy.data.objects.new("LivingRoomRoot", None)
+    bpy.context.collection.objects.link(root)
+    root.location = offset
+
+    m_floor = make_pbr_mat("LivingWoodFloor", (0.56, 0.36, 0.19, 1.0), rough=0.76, specular=0.14, surface="wood")
+    m_wall = make_pbr_mat("LivingPlasterWall", (0.92, 0.89, 0.82, 1.0), rough=0.88, specular=0.08, surface="plaster")
+    m_wain = make_pbr_mat("LivingWainscot", (0.36, 0.22, 0.13, 1.0), rough=0.80, specular=0.14, surface="wood")
+    m_trim = make_pbr_mat("LivingTrimWhite", (0.96, 0.96, 0.94, 1.0), rough=0.78, specular=0.12, surface="wood")
+    m_ceil = make_pbr_mat("LivingCeiling", (0.95, 0.95, 0.94, 1.0), rough=0.90, specular=0.06, surface="plaster")
+    m_sofa = make_pbr_mat("LivingSofaBlue", (0.24, 0.44, 0.68, 1.0), rough=0.90, specular=0.06, surface="fabric")
+    m_pillow = make_pbr_mat("LivingPillowWarm", (0.92, 0.68, 0.24, 1.0), rough=0.88, specular=0.06, surface="fabric")
+    m_rug = make_pbr_mat("LivingAreaRug", (0.76, 0.32, 0.26, 1.0), rough=0.94, specular=0.05, surface="fabric")
+    m_rug_b = make_pbr_mat("LivingRugBorder", (0.92, 0.86, 0.74, 1.0), rough=0.94, specular=0.05, surface="fabric")
+    m_wood = make_pbr_mat("LivingFurnitureWood", (0.48, 0.28, 0.15, 1.0), rough=0.80, specular=0.14, surface="wood")
+    m_win = make_pbr_mat("HouseWinSky", (0.58, 0.84, 0.98, 1.0), rough=0.35, emit_strength=0.45, specular=0.22)
+    m_lamp = make_pbr_mat("LivingLampGlow", (1.0, 0.88, 0.56, 1.0), rough=0.60, emit_strength=0.65)
+    m_art1 = make_pbr_mat("LivingArtSky", (0.32, 0.66, 0.88, 1.0), rough=0.72, specular=0.10)
+    m_art2 = make_pbr_mat("LivingArtHills", (0.30, 0.72, 0.34, 1.0), rough=0.78, specular=0.08)
+    m_leaf = make_pbr_mat("LivingPlantGreen", (0.20, 0.64, 0.26, 1.0), rough=0.84, surface="plastic")
+
+    # 4 Enclosed walls + floor + ceiling (zero gaps, zero barcodes)
+    _box("L_Floor", (0, -1.5, -0.10), (12.0, 17.0, 0.20), m_floor, root, bevel=0.0)
+    _box("L_WallBack", (0, 6.2, 2.7), (12.0, 0.35, 5.4), m_wall, root, bevel=0.0)
+    _box("L_WallLeft", (-5.2, -1.5, 2.7), (0.35, 17.0, 5.4), m_wall, root, bevel=0.0)
+    _box("L_WallRight", (5.2, -1.5, 2.7), (0.35, 17.0, 5.4), m_wall, root, bevel=0.0)
+    _box("L_WallBehindCam", (0, -9.8, 2.7), (12.0, 0.35, 5.4), m_wall, root, bevel=0.0)
+    _box("L_Ceiling", (0, -1.5, 5.4), (12.0, 17.0, 0.25), m_ceil, root, bevel=0.0)
+    for bx in (-2.5, 2.5):
+        _box(f"L_Beam_{bx:.1f}", (bx, -1.5, 5.18), (0.28, 16.5, 0.22), m_wain, root, bevel=0.02)
+
+    # Dark wood wainscoting + crisp white trim
+    _box("L_WainBack", (0, 6.0, 0.60), (10.4, 0.08, 1.20), m_wain, root, bevel=0.01)
+    _box("L_WainL", (-5.0, -1.5, 0.60), (0.08, 16.6, 1.20), m_wain, root, bevel=0.01)
+    _box("L_WainR", (5.0, -1.5, 0.60), (0.08, 16.6, 1.20), m_wain, root, bevel=0.01)
+    _box("L_DadoBack", (0, 5.98, 1.22), (10.4, 0.11, 0.10), m_trim, root, bevel=0.01)
+    _box("L_DadoL", (-4.98, -1.5, 1.22), (0.11, 16.6, 0.10), m_trim, root, bevel=0.01)
+    _box("L_DadoR", (4.98, -1.5, 1.22), (0.11, 16.6, 0.10), m_trim, root, bevel=0.01)
+
+    # Central woven area rug (flat on z=0.014, acts cleanly as central stage)
+    _box("L_RugOut", (0.0, 0.3, 0.010), (4.8, 3.8, 0.020), m_rug_b, root, bevel=0.005)
+    _box("L_RugIn", (0.0, 0.3, 0.016), (4.2, 3.2, 0.016), m_rug, root, bevel=0.005)
+
+    # Family Sofa tucked against back-center-left + cushions & throw pillows + Art + Window visible in 9:16 frame
+    _box("L_SofaBase", (-1.15, 4.55, 0.36), (3.4, 1.35, 0.56), m_sofa, root, bevel=0.05)
+    _box("L_SofaBack", (-1.15, 5.08, 0.92), (3.4, 0.36, 0.95), m_sofa, root, bevel=0.05)
+    for ax in (-2.75, 0.45):
+        _box(f"L_SofaArm_{ax:.1f}", (ax, 4.55, 0.62), (0.30, 1.35, 0.66), m_sofa, root, bevel=0.04)
+    _box("L_PillowL", (-2.30, 4.72, 0.80), (0.48, 0.24, 0.44), m_pillow, root, bevel=0.04, rot=(0.15, 0, 0.3))
+    _box("L_PillowR", (0.00, 4.72, 0.80), (0.48, 0.24, 0.44), m_pillow, root, bevel=0.04, rot=(0.15, 0, -0.3))
+
+    # Framed wall picture above sofa & wide framed front window on back-right wall
+    _box("L_ArtFrame", (-1.15, 5.98, 2.45), (1.9, 0.10, 1.25), m_wood, root, bevel=0.02)
+    _box("L_ArtCanvas", (-1.15, 5.93, 2.55), (1.62, 0.05, 0.85), m_art1, root, bevel=0.0)
+    _box("L_ArtHill", (-1.15, 5.91, 2.15), (1.62, 0.05, 0.36), m_art2, root, bevel=0.0)
+
+    _box("L_WinFrame", (1.85, 5.98, 2.45), (2.2, 0.14, 1.75), m_trim, root, bevel=0.02)
+    _box("L_WinGlass", (1.85, 5.92, 2.45), (1.92, 0.06, 1.48), m_win, root, bevel=0.0)
+    _box("L_WinBarV", (1.85, 5.88, 2.45), (0.08, 0.05, 1.48), m_trim, root, bevel=0.0)
+    _box("L_WinBarH", (1.85, 5.88, 2.45), (1.92, 0.05, 0.08), m_trim, root, bevel=0.0)
+
+    # Oak Coffee Table + Bookcase on back-right wall + Standing Lamp & Potted Ficus visible in 9:16 portrait shots
+    _box("L_TableTop", (2.6, 2.4, 0.56), (1.45, 1.00, 0.10), m_wood, root, bevel=0.02)
+    for ldx in (-0.60, 0.60):
+        for ldy in (-0.38, 0.38):
+            _box(f"L_TableLeg_{ldx}_{ldy}", (2.6 + ldx, 2.4 + ldy, 0.26), (0.12, 0.12, 0.52), m_wood, root, bevel=0.01)
+
+    _box("L_Bookcase", (3.65, 4.95, 1.55), (1.75, 0.78, 3.1), m_wood, root, bevel=0.03)
+    for si, sz in enumerate((0.65, 1.30, 1.95, 2.55)):
+        _box(f"L_Shelf_{si}", (3.65, 4.82, sz), (1.62, 0.72, 0.08), m_trim, root, bevel=0.01)
+    _box("L_FloorLampPost", (-3.55, 4.75, 1.05), (0.14, 0.14, 2.1), m_wain, root, bevel=0.02)
+    _part("L_FloorLampShade", "cyl", (-3.55, 4.75, 2.22), (0.58, 0.58, 0.48), m_lamp, root)
+    _part("L_CornerPot", "cyl", (-3.6, 2.8, 0.34), (0.56, 0.56, 0.68), m_wood, root)
+    _part("L_CornerPlant", "sphere", (-3.6, 2.8, 0.98), (0.88, 0.88, 0.92), m_leaf, root)
+
+    for idx_l, (lx, ly) in enumerate([(0.0, 1.5), (0.0, -3.5)]):
+        ld = bpy.data.lights.new(f"LivingLight_{idx_l}", type="AREA")
+        ld.energy = 68.0
+        ld.size = 3.8
+        ld.color = (1.0, 0.94, 0.84)
+        if idx_l != 0:
+            ld.use_shadow = False
+        lo = bpy.data.objects.new(f"LivingLight_{idx_l}", ld)
+        bpy.context.collection.objects.link(lo)
+        lo.parent = root
+        lo.location = (lx, ly, 4.95)
 
     return {"root": root}
 
@@ -739,9 +880,9 @@ def build_town_square(offset=(120.0, 0.0, 0.0)) -> dict:
     # Dense 360-degree storybook village perimeter (pitched roofs, shutters, flower boxes, trees, bunting, hills)
     build_dense_village_perimeter(root, "T", dark_night=False)
 
-    # Hero Centerpiece Wishing Star Fountain & Blue/Yellow Floor Stage Pads (fU74k0avjJY centerpiece!)
+    # Hero Centerpiece Wishing Star Fountain & Blue/Yellow Floor Stage Pads (well separated so zero character overlap!)
     build_star_fountain("T_Fountain", root, (0.0, 6.4, 0.0))
-    build_stage_star_pads("T_StarPads", root, (-0.85, -1.8), (1.05, -1.2))
+    build_stage_star_pads("T_StarPads", root, (-1.15, -1.80), (1.30, -1.10))
 
     # Tall Town Clock Tower rising grandly behind-right of Fountain
     _box("T_TowerBase", (5.8, 15.6, 3.0), (5.0, 4.4, 6.0), m_brick, root, bevel=0.06)
@@ -754,6 +895,72 @@ def build_town_square(offset=(120.0, 0.0, 0.0)) -> dict:
     t_hand_hr = _box("T_ClockHr", (5.8, 13.50, 8.3), (0.14, 0.06, 0.56), m_dark, root, bevel=0.01)
 
     return {"root": root, "clock_min": t_hand_min, "clock_hr": t_hand_hr}
+
+
+# Explicit local static obstacle footprints (x_min, y_min, x_max, y_max, label) for zero-overlap stage layout
+ENV_OBSTACLES: dict[str, list[tuple[float, float, float, float, str]]] = {
+    "kitchen": [
+        (-5.2, 2.65, 5.2, 4.6, "K_BackCounters"),
+        (1.25, -0.85, 4.35, 1.75, "K_DiningTableAndChairs"),
+        (-5.2, -3.55, -4.15, -1.25, "K_SideShelf"),
+        (3.65, 3.05, 4.80, 4.15, "K_CornerPlant"),
+    ],
+    "school_hallway": [
+        (-3.8, -7.2, -2.55, 10.8, "S_LeftLockersWall"),
+        (2.35, -7.2, 3.8, 10.8, "S_RightLockersBenchWall"),
+        (-3.0, 9.0, -2.0, 10.2, "S_PlantL"),
+        (2.0, 9.0, 3.0, 10.2, "S_PlantR"),
+    ],
+    "town_square": [
+        (-2.85, 3.55, 2.85, 9.25, "T_StarFountain"),
+        (-9.0, 3.0, -5.7, 5.8, "T_MarketStall"),
+        (-7.4, -5.5, -5.4, -3.7, "T_PlanterFL"),
+        (5.4, -5.5, 7.4, -3.7, "T_PlanterFR"),
+        (-6.8, 0.2, -4.8, 2.2, "T_PlanterML"),
+        (4.8, 0.8, 6.8, 2.8, "T_PlanterMR"),
+    ],
+    "haunted_park": [
+        (-4.0, 4.4, -1.0, 6.2, "HP_ArcadeBays"),
+        (-6.8, 3.8, -3.8, 6.2, "HP_Booth"),
+        (4.0, 4.0, 6.9, 6.9, "HP_ShaftArch"),
+    ],
+    "billionaire_bunker": [
+        (-5.0, 3.75, 3.8, 5.85, "BB_Conveyor"),
+        (-5.7, 2.1, -3.9, 4.2, "BB_VatL"),
+        (3.9, 2.1, 5.7, 4.2, "BB_VatR"),
+        (-5.6, -3.3, -3.9, -0.9, "BB_Crates"),
+        (4.1, -2.5, 5.7, 0.1, "BB_ServerBank"),
+    ],
+    "spaceship_bridge": [
+        (-2.6, 2.6, 2.6, 4.3, "SB_Console"),
+        (-3.2, 1.6, -2.0, 2.8, "SB_ChairL"),
+        (2.0, 1.6, 3.2, 2.8, "SB_ChairR"),
+    ],
+    "underwater_lab": [
+        (-4.5, 0.2, -2.7, 2.8, "UL_TankL"),
+        (2.7, 0.2, 4.5, 2.8, "UL_TankR"),
+    ],
+    "gravity_city": [
+        (-5.8, 5.2, -1.8, 9.2, "GC_Balloon"),
+    ],
+    "shrink_school": [
+        (-3.8, -7.2, -2.55, 10.8, "SS_LeftLockersWall"),
+        (2.35, -7.2, 3.8, 10.8, "SS_RightLockersBenchWall"),
+        (-3.6, 1.2, -0.8, 3.2, "SS_MegaDesk"),
+    ],
+    "living_room": [
+        (-3.2, 3.6, 0.85, 6.2, "L_Sofa"),
+        (1.65, 1.65, 3.55, 3.15, "L_CoffeeTable"),
+        (2.60, 4.35, 4.75, 5.65, "L_Bookcase"),
+        (-4.2, 4.1, -2.9, 5.4, "L_FloorLamp"),
+        (-4.3, 2.1, -2.9, 3.5, "L_CornerPlant"),
+    ],
+}
+
+ENV_TABLE_SURFACES: dict[str, tuple[float, float, float]] = {
+    "kitchen": (2.65, 0.75, 1.11),
+    "living_room": (2.90, 2.30, 0.62),
+}
 
 
 def count_env_meshes(env_root: bpy.types.Object | None) -> int:

@@ -26,6 +26,7 @@ from character_builder import (  # noqa: E402
 from environment_builder import (  # noqa: E402
     build_bunting_string,
     build_cozy_kitchen,
+    build_cozy_living_room,
     build_dense_village_perimeter,
     build_flower_planter,
     build_lush_tree,
@@ -34,6 +35,26 @@ from environment_builder import (  # noqa: E402
     build_school_hallway,
     build_town_square,
 )
+
+
+def measure_hierarchy_bounds(root_obj: bpy.types.Object) -> tuple[float, float, float, float, float, float]:
+    """Compute world-space (min_x, max_x, min_y, max_y, min_z, max_z) across all mesh descendants."""
+    bpy.context.view_layer.update()
+    xs, ys, zs = [], [], []
+    objs = [root_obj, *root_obj.children_recursive]
+    for obj in objs:
+        if obj.type != "MESH" or not obj.bound_box:
+            continue
+        mw = obj.matrix_world
+        for corner in obj.bound_box:
+            wc = mw @ Vector(corner)
+            xs.append(wc.x)
+            ys.append(wc.y)
+            zs.append(wc.z)
+    if not xs:
+        lx, ly, lz = root_obj.location
+        return (lx, lx, ly, ly, lz, lz)
+    return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
 
 
 def _box(name, loc, size, mat, parent=None, bevel=0.025, rot=(0.0, 0.0, 0.0)):
@@ -207,14 +228,30 @@ def build_custom_character(name: str, preset: str = "alien", overrides: dict | N
 # 2. PROCEDURAL ACTION PROP RIGS (1:1 NARRATION INTERACTION)
 # ---------------------------------------------------------------------------
 
+def _add_side_table_pedestal(name: str, parent: bpy.types.Object, top_h: float = 0.84, width: float = 0.88, depth: float = 0.72) -> float:
+    """Create a grounded oak/walnut pedestal table with legs down to z=0.0 and return top_z."""
+    m_oak = make_pbr_mat(f"TableOak_{name}", (0.48, 0.28, 0.14, 1.0), rough=0.80, specular=0.14, surface="wood")
+    m_leg = make_pbr_mat(f"TableLeg_{name}", (0.28, 0.17, 0.10, 1.0), rough=0.82, specular=0.12, surface="wood")
+    top_t = 0.07
+    leg_h = top_h - top_t
+    _box(f"{name}_TableTop", (0.0, 0.0, top_h - top_t * 0.5), (width, depth, top_t), m_oak, parent, bevel=0.015)
+    hx = width * 0.40
+    hy = depth * 0.38
+    for lx in (-hx, hx):
+        for ly in (-hy, hy):
+            _box(f"{name}_TableLeg_{lx:.2f}_{ly:.2f}", (lx, ly, leg_h * 0.5), (0.08, 0.08, leg_h), m_leg, parent, bevel=0.01)
+    return top_h
+
+
 def build_action_prop_rig(
     prop_type: str,
     name: str,
     location: tuple[float, float, float] = (0.0, 0.0, 0.0),
     rot_z: float = 0.0,
     parent: bpy.types.Object | None = None,
+    on_surface: bool = False,
 ) -> dict:
-    """Spawn a procedural geometric prop with named animated sub-parts (plug, button, lever, cord, etc.)."""
+    """Spawn a grounded, tactile procedural prop with named animated sub-parts (min_z=0.0 when floor-mounted)."""
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
     root.location = location
@@ -222,112 +259,171 @@ def build_action_prop_rig(
     if parent:
         root.parent = parent
 
-    m_white = make_pbr_mat(f"PropWhite_{name}", (0.94, 0.95, 0.97, 1.0), rough=0.80, specular=0.12)
-    m_dark = make_pbr_mat(f"PropDark_{name}", (0.09, 0.10, 0.13, 1.0), rough=0.82, specular=0.12)
-    m_metal = make_pbr_mat(f"PropMetal_{name}", (0.72, 0.75, 0.80, 1.0), rough=0.45, metallic=0.35, specular=0.25)
-    m_red = make_pbr_mat(f"PropRed_{name}", (0.94, 0.14, 0.14, 1.0), rough=0.72, emit_strength=0.45, specular=0.16)
-    m_green = make_pbr_mat(f"PropGreen_{name}", (0.14, 0.88, 0.34, 1.0), rough=0.72, emit_strength=0.85, specular=0.14)
-    m_cyan = make_pbr_mat(f"PropCyan_{name}", (0.12, 0.84, 1.0, 1.0), rough=0.55, emit_strength=1.20, specular=0.16)
-    m_gold = make_pbr_mat(f"PropGold_{name}", (0.96, 0.76, 0.14, 1.0), rough=0.48, metallic=0.35, emit_strength=0.25)
-    m_wood = make_pbr_mat(f"PropWood_{name}", (0.58, 0.36, 0.18, 1.0), rough=0.84, specular=0.12)
-    m_slate = make_pbr_mat(f"PropSlate_{name}", (0.18, 0.24, 0.20, 1.0), rough=0.88, specular=0.08)
+    m_white = make_pbr_mat(f"PropWhite_{name}", (0.94, 0.95, 0.97, 1.0), rough=0.78, specular=0.12, surface="plastic")
+    m_dark = make_pbr_mat(f"PropDark_{name}", (0.09, 0.10, 0.13, 1.0), rough=0.76, specular=0.14, surface="metal")
+    m_metal = make_pbr_mat(f"PropMetal_{name}", (0.72, 0.75, 0.80, 1.0), rough=0.42, metallic=0.38, specular=0.26, surface="metal")
+    m_red = make_pbr_mat(f"PropRed_{name}", (0.92, 0.16, 0.16, 1.0), rough=0.68, emit_strength=0.35, specular=0.16, surface="plastic")
+    m_green = make_pbr_mat(f"PropGreen_{name}", (0.14, 0.86, 0.34, 1.0), rough=0.68, emit_strength=0.75, specular=0.14, surface="plastic")
+    m_cyan = make_pbr_mat(f"PropCyan_{name}", (0.12, 0.84, 1.0, 1.0), rough=0.52, emit_strength=1.05, specular=0.16)
+    m_gold = make_pbr_mat(f"PropGold_{name}", (0.96, 0.76, 0.14, 1.0), rough=0.42, metallic=0.40, emit_strength=0.15, surface="metal")
+    m_wood = make_pbr_mat(f"PropWood_{name}", (0.56, 0.34, 0.17, 1.0), rough=0.80, specular=0.14, surface="wood")
+    m_brick = make_pbr_mat(f"PropBrickWall_{name}", (0.76, 0.74, 0.68, 1.0), rough=0.86, specular=0.10, surface="brick")
+    m_wain = make_pbr_mat(f"PropWain_{name}", (0.34, 0.21, 0.13, 1.0), rough=0.80, specular=0.12, surface="wood")
 
-    rig: dict = {"root": root, "type": prop_type, "anim_part": None, "fx_parts": [], "cord_parts": []}
+    rig: dict = {
+        "root": root,
+        "type": prop_type,
+        "anim_part": None,
+        "fx_parts": [],
+        "cord_parts": [],
+        "has_wall_surround": True,
+        "on_surface": bool(on_surface),
+        "cap_rest_z": 0.11,
+    }
 
     if prop_type == "wall_socket_cord":
-        # Heavy stone pillar / wall mount + beveled white outlet face plate + dark socket slots + status LED
-        _box(f"{name}_WallMount", (0.0, 0.24, 0.0), (0.85, 0.42, 1.45), m_metal, root, bevel=0.04)
-        _box(f"{name}_Plate", (0.0, 0.0, 0.0), (0.48, 0.06, 0.64), m_white, root, bevel=0.02)
+        # Grounded masonry utility column (z = 0.0..1.68) with outlet plate at chest/waist height z = 1.05
+        _box(f"{name}_PillarPlinth", (0.0, 0.28, 0.09), (1.12, 0.68, 0.18), m_dark, root, bevel=0.02)
+        _box(f"{name}_WallMount", (0.0, 0.28, 0.88), (0.96, 0.54, 1.56), m_brick, root, bevel=0.04)
+        _box(f"{name}_PillarCap", (0.0, 0.28, 1.70), (1.06, 0.62, 0.10), m_metal, root, bevel=0.02)
+        _box(f"{name}_Plate", (0.0, 0.0, 1.05), (0.48, 0.06, 0.64), m_white, root, bevel=0.02)
         for sx in (-0.08, 0.08):
-            _box(f"{name}_Slot_{sx:.2f}", (sx, -0.025, 0.04), (0.045, 0.04, 0.12), m_dark, root, bevel=0.005)
-        led = _box(f"{name}_LED", (0.0, -0.03, 0.22), (0.10, 0.03, 0.05), m_green, root, bevel=0.01)
+            _box(f"{name}_Slot_{sx:.2f}", (sx, -0.025, 1.09), (0.045, 0.04, 0.12), m_dark, root, bevel=0.005)
+        led = _box(f"{name}_LED", (0.0, -0.03, 1.27), (0.10, 0.03, 0.05), m_green, root, bevel=0.01)
 
-        # Animated Plug Head + Twin Metallic Prongs + Strain-Relief Cord Tail
+        # Animated Plug Head (local rest z=1.09 so root z=0.0 sits flush on cobblestones!)
         plug = bpy.data.objects.new(f"{name}_PlugHead", None)
         bpy.context.collection.objects.link(plug)
         plug.parent = root
-        plug.location = (0.0, -0.09, 0.04)
+        plug.location = (0.0, -0.09, 1.09)
 
         _box(f"{name}_PlugBody", (0.0, -0.06, 0.0), (0.28, 0.22, 0.24), m_red, plug, bevel=0.03)
         _box(f"{name}_PlugGrip", (0.0, -0.17, 0.0), (0.20, 0.08, 0.16), m_dark, plug, bevel=0.02)
         for px in (-0.08, 0.08):
             _box(f"{name}_Prong_{px:.2f}", (px, 0.10, 0.0), (0.035, 0.14, 0.08), m_metal, plug, bevel=0.004)
-        # Flexible Bezier cord looping out of the plug tail smoothly to floor tile junction
         plug_cord = _bezier_cord(
             f"{name}_PlugTailCord",
-            [(0.0, -0.20, 0.0), (0.14, -0.35, -0.45), (0.48, -0.05, -0.96), (0.88, 0.88, -1.01)],
+            [(0.0, -0.20, 0.0), (0.14, -0.35, -0.45), (0.48, -0.05, -0.96), (0.88, 0.88, -1.05)],
             radius=0.042,
             mat=m_dark,
             parent=plug,
         )
-        # Fixed feeder cord running along cobblestones straight into stage/pillar
         tower_cord = _bezier_cord(
             f"{name}_TowerFeederCord",
-            [(0.88, 0.20, -1.01), (0.95, 1.05, -1.01), (1.30, 1.95, -0.96), (1.45, 2.75, -0.45)],
+            [(0.88, 0.20, 0.04), (0.95, 1.05, 0.04), (1.30, 1.95, 0.08), (1.45, 2.75, 0.55)],
             radius=0.040,
             mat=m_dark,
             parent=root,
         )
-        # Jagged electric spark streaks around outlet when unplugged
         sparks = []
         spark_rots = [(0.4, 0.2, 0.6), (-0.5, 0.3, -0.4), (0.2, -0.5, 0.9), (-0.3, -0.2, -0.8), (0.6, 0.1, 0.2), (-0.4, 0.4, -0.6)]
         for si in range(6):
-            sp = _box(f"{name}_Spark_{si}", (0.0, -0.10, 0.04), (0.045, 0.18, 0.045), m_gold, root, bevel=0.01, rot=spark_rots[si])
+            sp = _box(f"{name}_Spark_{si}", (0.0, -0.10, 1.09), (0.045, 0.18, 0.045), m_gold, root, bevel=0.01, rot=spark_rots[si])
             sparks.append(sp)
         rig["anim_part"] = plug
+        rig["plug_base_z"] = 1.09
         rig["led"] = led
         rig["cord_parts"] = [plug_cord, tower_cord]
         rig["fx_parts"] = sparks
 
     elif prop_type == "red_button":
-        _box(f"{name}_Pedestal", (0, 0, -0.45), (0.56, 0.56, 0.90), m_dark, root, bevel=0.04)
-        _box(f"{name}_Collar", (0, 0, 0.02), (0.44, 0.44, 0.08), m_metal, root, bevel=0.02)
-        cap = add_primitive_part(f"{name}_BtnCap", "cyl", (0, 0, 0.11), (0.34, 0.34, 0.14), (0, 0, 0), m_red, root, bevel=0.02)
+        _box(f"{name}_PedestalBase", (0, 0, 0.06), (0.68, 0.68, 0.12), m_metal, root, bevel=0.02)
+        _box(f"{name}_Pedestal", (0, 0, 0.51), (0.52, 0.52, 0.78), m_dark, root, bevel=0.04)
+        _box(f"{name}_Collar", (0, 0, 0.94), (0.44, 0.44, 0.08), m_metal, root, bevel=0.02)
+        cap = add_primitive_part(f"{name}_BtnCap", "cyl", (0, 0, 1.03), (0.34, 0.34, 0.14), (0, 0, 0), m_red, root, bevel=0.02)
         rig["anim_part"] = cap
+        rig["cap_rest_z"] = 1.03
 
     elif prop_type == "lever":
-        _box(f"{name}_Base", (0, 0, 0), (0.44, 0.44, 0.18), m_dark, root, bevel=0.03)
+        _box(f"{name}_BasePlinth", (0, 0, 0.42), (0.54, 0.54, 0.84), m_wood, root, bevel=0.03)
+        _box(f"{name}_Base", (0, 0, 0.91), (0.44, 0.44, 0.14), m_dark, root, bevel=0.03)
         piv = bpy.data.objects.new(f"{name}_LeverPivot", None)
         bpy.context.collection.objects.link(piv)
         piv.parent = root
-        piv.location = (0, 0, 0.08)
+        piv.location = (0, 0, 0.98)
         add_primitive_part(f"{name}_Shaft", "cyl", (0, 0, 0.34), (0.065, 0.065, 0.68), (0, 0, 0), m_metal, piv)
         add_primitive_part(f"{name}_Knob", "sphere", (0, 0, 0.70), (0.18, 0.18, 0.18), (0, 0, 0), m_red, piv)
         rig["anim_part"] = piv
 
     elif prop_type == "door":
-        _box(f"{name}_FrameL", (-0.82, 0, 1.35), (0.14, 0.24, 2.7), m_dark, root, bevel=0.02)
-        _box(f"{name}_FrameR", (0.82, 0, 1.35), (0.14, 0.24, 2.7), m_dark, root, bevel=0.02)
-        _box(f"{name}_FrameTop", (0, 0, 2.66), (1.78, 0.24, 0.16), m_dark, root, bevel=0.02)
+        # Grounded stone threshold + full left/right flanking walls & header lintel so doors NEVER float in mid-air!
+        _box(f"{name}_Threshold", (0, 0, 0.03), (3.60, 0.42, 0.06), m_metal, root, bevel=0.01)
+        _box(f"{name}_WallSideL", (-1.34, 0, 1.62), (0.94, 0.24, 3.24), m_brick, root, bevel=0.02)
+        _box(f"{name}_WallSideR", (1.34, 0, 1.62), (0.94, 0.24, 3.24), m_brick, root, bevel=0.02)
+        _box(f"{name}_WainSideL", (-1.34, -0.02, 0.64), (0.92, 0.27, 1.24), m_wain, root, bevel=0.01)
+        _box(f"{name}_WainSideR", (1.34, -0.02, 0.64), (0.92, 0.27, 1.24), m_wain, root, bevel=0.01)
+        _box(f"{name}_WallHeader", (0, 0, 2.98), (1.76, 0.24, 0.52), m_brick, root, bevel=0.02)
+        _box(f"{name}_FrameL", (-0.80, 0, 1.36), (0.14, 0.28, 2.72), m_dark, root, bevel=0.02)
+        _box(f"{name}_FrameR", (0.80, 0, 1.36), (0.14, 0.28, 2.72), m_dark, root, bevel=0.02)
+        _box(f"{name}_FrameTop", (0, 0, 2.66), (1.74, 0.28, 0.16), m_dark, root, bevel=0.02)
         piv = bpy.data.objects.new(f"{name}_DoorHinge", None)
         bpy.context.collection.objects.link(piv)
         piv.parent = root
-        piv.location = (-0.72, 0, 0)
-        _box(f"{name}_Panel", (0.72, 0, 1.30), (1.42, 0.12, 2.55), m_wood, piv, bevel=0.025)
-        _box(f"{name}_Handle", (1.28, -0.09, 1.15), (0.14, 0.08, 0.06), m_gold, piv, bevel=0.01)
+        piv.location = (-0.72, 0, 0.04)
+        _box(f"{name}_Panel", (0.72, 0, 1.30), (1.42, 0.12, 2.52), m_wood, piv, bevel=0.025)
+        _box(f"{name}_PanelTrim", (0.72, -0.04, 1.62), (0.98, 0.06, 1.10), m_wain, piv, bevel=0.01)
+        _box(f"{name}_Handle", (1.28, -0.09, 1.14), (0.14, 0.08, 0.06), m_gold, piv, bevel=0.01)
         rig["anim_part"] = piv
+        rig["has_wall_surround"] = True
 
     elif prop_type == "phone":
-        _box(f"{name}_Body", (0, 0, 0), (0.24, 0.04, 0.44), m_dark, root, bevel=0.02)
-        scr = _box(f"{name}_Screen", (0, -0.022, 0.01), (0.20, 0.02, 0.36), m_cyan, root, bevel=0.005)
+        base_z = 0.0 if on_surface else _add_side_table_pedestal(name, root, top_h=0.84, width=0.68, depth=0.56)
+        _box(f"{name}_Dock", (0, 0.02, base_z + 0.04), (0.34, 0.20, 0.08), m_metal, root, bevel=0.015)
+        _box(f"{name}_Body", (0, 0, base_z + 0.28), (0.24, 0.04, 0.44), m_dark, root, bevel=0.02, rot=(-0.22, 0, 0))
+        scr = _box(f"{name}_Screen", (0, -0.022, base_z + 0.28), (0.20, 0.02, 0.36), m_cyan, root, bevel=0.005, rot=(-0.22, 0, 0))
         rig["anim_part"] = scr
 
+    elif prop_type == "laptop":
+        base_z = 0.0 if on_surface else _add_side_table_pedestal(name, root, top_h=0.84, width=1.18, depth=0.78)
+        _box(f"{name}_Pad", (0.38, -0.06, base_z + 0.01), (0.28, 0.24, 0.02), m_cyan, root, bevel=0.005)
+        _box(f"{name}_Base", (-0.06, -0.02, base_z + 0.025), (0.64, 0.44, 0.04), m_metal, root, bevel=0.015)
+        _box(f"{name}_Keyboard", (-0.06, -0.04, base_z + 0.048), (0.54, 0.24, 0.015), m_dark, root, bevel=0.005)
+        scr = _box(f"{name}_Monitor", (-0.06, 0.18, base_z + 0.27), (0.64, 0.035, 0.42), m_dark, root, bevel=0.015, rot=(-0.15, 0, 0))
+        _box(f"{name}_ScreenGlow", (-0.06, 0.155, base_z + 0.27), (0.56, 0.02, 0.34), m_cyan, root, bevel=0.005, rot=(-0.15, 0, 0))
+        rig["anim_part"] = scr
+
+    elif prop_type == "folder":
+        base_z = 0.0 if on_surface else _add_side_table_pedestal(name, root, top_h=0.84, width=1.05, depth=0.72)
+        m_manila = make_pbr_mat(f"PropManila_{name}", (0.94, 0.80, 0.50, 1.0), rough=0.86, surface="wood")
+        _box(f"{name}_FolderCover", (0, 0, base_z + 0.02), (0.52, 0.38, 0.03), m_manila, root, bevel=0.01, rot=(0, 0, 0.08))
+        _box(f"{name}_FilePaper", (0.02, -0.01, base_z + 0.04), (0.44, 0.32, 0.015), m_white, root, bevel=0.005, rot=(0, 0, 0.04))
+        _box(f"{name}_CaseTab", (-0.16, 0.18, base_z + 0.04), (0.14, 0.06, 0.02), m_red, root, bevel=0.005)
+        rig["anim_part"] = root
+
+    elif prop_type == "coffee_cup":
+        base_z = 0.0 if on_surface else _add_side_table_pedestal(name, root, top_h=0.84, width=0.84, depth=0.68)
+        m_brew = make_pbr_mat(f"PropCoffee_{name}", (0.20, 0.10, 0.05, 1.0), rough=0.25, specular=0.28)
+        add_primitive_part(f"{name}_Saucer", "cyl", (0, 0, base_z + 0.015), (0.34, 0.34, 0.03), (0, 0, 0), m_white, root, bevel=0.008)
+        add_primitive_part(f"{name}_Mug", "cyl", (0, 0, base_z + 0.14), (0.20, 0.20, 0.24), (0, 0, 0), m_white, root, bevel=0.015)
+        add_primitive_part(f"{name}_Brew", "cyl", (0, 0, base_z + 0.25), (0.17, 0.17, 0.02), (0, 0, 0), m_brew, root)
+        add_primitive_part(f"{name}_MugHandle", "torus", (0.12, 0, base_z + 0.14), (0.12, 0.12, 0.04), (math.pi * 0.5, 0, 0), m_white, root)
+        rig["anim_part"] = root
+
+    elif prop_type == "bell":
+        _box(f"{name}_BellPostBase", (0, 0, 0.10), (0.64, 0.64, 0.20), m_dark, root, bevel=0.03)
+        _box(f"{name}_BellPost", (0, 0, 0.85), (0.16, 0.16, 1.40), m_wood, root, bevel=0.02)
+        _box(f"{name}_BellBeam", (0, -0.18, 1.56), (0.18, 0.58, 0.14), m_wood, root, bevel=0.02)
+        bell = add_primitive_part(f"{name}_BrassBell", "cone", (0, -0.34, 1.30), (0.42, 0.42, 0.44), (0, 0, 0), m_gold, root)
+        rig["anim_part"] = bell
+
     elif prop_type == "laser_blaster":
-        _box(f"{name}_Barrel", (0, -0.18, 0.12), (0.14, 0.56, 0.16), m_dark, root, bevel=0.025)
-        _box(f"{name}_Grip", (0, 0.02, -0.04), (0.11, 0.13, 0.24), m_metal, root, bevel=0.02, rot=(0.25, 0, 0))
-        _box(f"{name}_Coil", (0, -0.26, 0.12), (0.16, 0.14, 0.18), m_cyan, root, bevel=0.02)
-        bolt = _box(f"{name}_Bolt", (0, -0.55, 0.12), (0.08, 0.45, 0.08), m_red, root, bevel=0.01)
+        _box(f"{name}_Barrel", (0, -0.18, 0.96), (0.14, 0.56, 0.16), m_dark, root, bevel=0.025)
+        _box(f"{name}_Grip", (0, 0.02, 0.80), (0.11, 0.13, 0.24), m_metal, root, bevel=0.02, rot=(0.25, 0, 0))
+        _box(f"{name}_Coil", (0, -0.26, 0.96), (0.16, 0.14, 0.18), m_cyan, root, bevel=0.02)
+        bolt = _box(f"{name}_Bolt", (0, -0.55, 0.96), (0.08, 0.45, 0.08), m_red, root, bevel=0.01)
+        _add_side_table_pedestal(f"{name}_Rack", root, top_h=0.72, width=0.58, depth=0.48)
         rig["anim_part"] = bolt
 
     elif prop_type == "food_plate":
-        add_primitive_part(f"{name}_Plate", "cyl", (0, 0, 0.02), (0.48, 0.48, 0.04), (0, 0, 0), m_white, root, bevel=0.01)
-        _box(f"{name}_Toast", (0, 0, 0.07), (0.24, 0.24, 0.06), m_wood, root, bevel=0.015)
-        _box(f"{name}_Butter", (0.02, 0.02, 0.11), (0.08, 0.08, 0.03), m_gold, root, bevel=0.005)
+        base_z = 0.0 if on_surface else _add_side_table_pedestal(name, root, top_h=0.84, width=0.82, depth=0.68)
+        add_primitive_part(f"{name}_Plate", "cyl", (0, 0, base_z + 0.02), (0.48, 0.48, 0.04), (0, 0, 0), m_white, root, bevel=0.01)
+        _box(f"{name}_Toast", (0, 0, base_z + 0.07), (0.24, 0.24, 0.06), m_wood, root, bevel=0.015)
+        _box(f"{name}_Butter", (0.02, 0.02, base_z + 0.11), (0.08, 0.08, 0.03), m_gold, root, bevel=0.005)
         rig["anim_part"] = root
 
     elif prop_type == "vehicle":
-        _box(f"{name}_Chassis", (0, 0, 0.40), (2.4, 1.35, 0.55), m_red, root, bevel=0.05)
-        _box(f"{name}_Cab", (-0.15, 0, 0.85), (1.3, 1.22, 0.50), m_cyan, root, bevel=0.05)
+        _box(f"{name}_Chassis", (0, 0, 0.42), (2.4, 1.35, 0.55), m_red, root, bevel=0.05)
+        _box(f"{name}_Cab", (-0.15, 0, 0.87), (1.3, 1.22, 0.50), m_cyan, root, bevel=0.05)
         for wx in (-0.85, 0.85):
             for wy in (-0.72, 0.72):
                 add_primitive_part(f"{name}_Wheel_{wx}_{wy}", "cyl", (wx, wy, 0.26), (0.52, 0.52, 0.20), (math.pi * 0.5, 0, 0), m_dark, root)
@@ -337,15 +433,19 @@ def build_action_prop_rig(
         tag = "toast" if "toast" in prop_type else "quiz"
         label = "EAT YOUR TOAST" if tag == "toast" else "POP QUIZ!"
         m_slate_tex = _chalkboard_mat(f"PropSlateTex_{tag}", label, tag)
-        _box(f"{name}_Frame", (0, 0, 0), (1.42, 0.08, 0.92), m_wood, root, bevel=0.025)
-        _box(f"{name}_Slate", (0, -0.025, 0), (1.26, 0.05, 0.76), m_slate_tex, root, bevel=0.0)
+        _box(f"{name}_StandBase", (0, 0, 0.05), (1.10, 0.48, 0.10), m_wood, root, bevel=0.02)
+        for lx in (-0.42, 0.42):
+            _box(f"{name}_StandLeg_{lx:.2f}", (lx, 0, 0.62), (0.10, 0.10, 1.10), m_wood, root, bevel=0.01)
+        _box(f"{name}_Frame", (0, 0, 1.22), (1.42, 0.08, 0.92), m_wood, root, bevel=0.025)
+        _box(f"{name}_Slate", (0, -0.025, 1.22), (1.26, 0.05, 0.76), m_slate_tex, root, bevel=0.0)
         rig["anim_part"] = root
 
     elif prop_type == "alarm_clock":
-        add_primitive_part(f"{name}_ClockBody", "cyl", (0, 0, 0.18), (0.34, 0.18, 0.34), (math.pi * 0.5, 0, 0), m_red, root, bevel=0.02)
-        _box(f"{name}_ClockFace", (0, -0.10, 0.18), (0.24, 0.02, 0.24), m_white, root, bevel=0.01)
+        base_z = 0.0 if on_surface else _add_side_table_pedestal(name, root, top_h=0.84, width=0.68, depth=0.58)
+        add_primitive_part(f"{name}_ClockBody", "cyl", (0, 0, base_z + 0.18), (0.34, 0.18, 0.34), (math.pi * 0.5, 0, 0), m_red, root, bevel=0.02)
+        _box(f"{name}_ClockFace", (0, -0.10, base_z + 0.18), (0.24, 0.02, 0.24), m_white, root, bevel=0.01)
         for sx in (-0.14, 0.14):
-            add_primitive_part(f"{name}_Bell_{sx:.2f}", "sphere", (sx, 0, 0.38), (0.14, 0.14, 0.10), (0, 0, 0), m_gold, root)
+            add_primitive_part(f"{name}_Bell_{sx:.2f}", "sphere", (sx, 0, base_z + 0.38), (0.14, 0.14, 0.10), (0, 0, 0), m_gold, root)
         rig["anim_part"] = root
 
     elif prop_type == "golden_mic":
@@ -372,8 +472,8 @@ def build_action_prop_rig(
         rig["anim_part"] = root
 
     elif prop_type == "lock_jaw_chip":
-        add_primitive_part(f"{name}_ChipDisc", "cyl", (0, 0, 0), (0.18, 0.18, 0.06), (math.pi * 0.5, 0, 0), m_cyan, root)
-        _box(f"{name}_LockPad", (0.28, 0, 0), (0.24, 0.09, 0.26), m_red, root, bevel=0.02)
+        add_primitive_part(f"{name}_ChipDisc", "cyl", (0, 0, 0.08), (0.18, 0.18, 0.06), (math.pi * 0.5, 0, 0), m_cyan, root)
+        _box(f"{name}_LockPad", (0.28, 0, 0.13), (0.24, 0.09, 0.26), m_red, root, bevel=0.02)
         rig["anim_part"] = root
 
     elif prop_type == "spaceship_console":
@@ -388,7 +488,8 @@ def build_action_prop_rig(
         rig["anim_part"] = root
 
     elif prop_type == "treasure_gold":
-        for gi, (gx, gz) in enumerate([(-0.22, 0.1), (0.22, 0.1), (0.0, 0.26)]):
+        base_z = 0.0 if on_surface else _add_side_table_pedestal(name, root, top_h=0.84, width=0.82, depth=0.68)
+        for gi, (gx, gz) in enumerate([(-0.22, base_z + 0.07), (0.22, base_z + 0.07), (0.0, base_z + 0.21)]):
             _box(f"{name}_GoldBar_{gi}", (gx, 0, gz), (0.36, 0.20, 0.14), m_gold, root, bevel=0.02)
         rig["anim_part"] = root
 
@@ -406,24 +507,99 @@ def build_action_prop_rig(
         rig["anim_part"] = root
 
     elif prop_type == "gift_box":
-        _box(f"{name}_Box", (0, 0, 0.26), (0.52, 0.52, 0.52), m_cyan, root, bevel=0.03)
-        _box(f"{name}_RibX", (0, 0, 0.26), (0.55, 0.12, 0.55), m_gold, root, bevel=0.01)
-        _box(f"{name}_RibY", (0, 0, 0.26), (0.12, 0.55, 0.55), m_gold, root, bevel=0.01)
-        _box(f"{name}_Bow", (0, 0, 0.56), (0.28, 0.14, 0.10), m_red, root, bevel=0.02)
+        _box(f"{name}_Box", (0, 0, 0.26), (0.54, 0.54, 0.52), m_cyan, root, bevel=0.03)
+        _box(f"{name}_RibX", (0, 0, 0.26), (0.57, 0.12, 0.54), m_gold, root, bevel=0.01)
+        _box(f"{name}_RibY", (0, 0, 0.26), (0.12, 0.57, 0.54), m_gold, root, bevel=0.01)
+        _box(f"{name}_Bow", (0, 0, 0.56), (0.30, 0.15, 0.10), m_red, root, bevel=0.02)
         rig["anim_part"] = root
 
-    elif prop_type == "cat_pet":
-        m_cat = make_pbr_mat(f"PropCat_{name}", (0.16, 0.18, 0.26, 1.0), rough=0.80, surface="hair")
-        _box(f"{name}_CatBody", (0, 0, 0.24), (0.34, 0.52, 0.28), m_cat, root, bevel=0.04)
-        _box(f"{name}_CatHead", (0, -0.24, 0.44), (0.32, 0.30, 0.28), m_cat, root, bevel=0.04)
+    elif prop_type in ("cat_pet", "ginger_cat"):
+        is_ginger = (prop_type == "ginger_cat")
+        coat_rgba = (0.90, 0.48, 0.14, 1.0) if is_ginger else (0.14, 0.16, 0.24, 1.0)
+        eye_mat = m_green if is_ginger else m_cyan
+        m_cat = make_pbr_mat(f"PropCat_{name}", coat_rgba, rough=0.76, surface="hair")
+        m_pink = make_pbr_mat(f"PropCatPink_{name}", (0.96, 0.58, 0.66, 1.0), rough=0.72, surface="skin")
+        for px in (-0.12, 0.12):
+            for py in (-0.18, 0.18):
+                _box(f"{name}_Paw_{px:.2f}_{py:.2f}", (px, py, 0.08), (0.10, 0.12, 0.16), m_cat, root, bevel=0.02)
+        _box(f"{name}_CatBody", (0, 0, 0.28), (0.34, 0.54, 0.28), m_cat, root, bevel=0.04)
+        _box(f"{name}_CatCollar", (0, -0.18, 0.34), (0.32, 0.14, 0.08), m_red if not is_ginger else m_cyan, root, bevel=0.015)
+        add_primitive_part(f"{name}_CatTag", "sphere", (0, -0.26, 0.32), (0.07, 0.05, 0.07), (0, 0, 0), m_gold, root)
+        _box(f"{name}_CatHead", (0, -0.25, 0.48), (0.34, 0.30, 0.30), m_cat, root, bevel=0.04)
+        add_primitive_part(f"{name}_CatNose", "sphere", (0, -0.41, 0.45), (0.06, 0.04, 0.045), (0, 0, 0), m_pink, root)
         for sx in (-0.11, 0.11):
-            add_primitive_part(f"{name}_Ear_{sx:.2f}", "cone", (sx, -0.24, 0.64), (0.10, 0.10, 0.16), (0, 0, 0), m_cat, root)
-            add_primitive_part(f"{name}_Eye_{sx:.2f}", "sphere", (sx * 0.7, -0.39, 0.46), (0.06, 0.03, 0.07), (0, 0, 0), m_cyan, root)
-        add_primitive_part(f"{name}_Tail", "cyl", (0, 0.32, 0.32), (0.07, 0.07, 0.40), (-0.75, 0, 0), m_cat, root)
+            add_primitive_part(f"{name}_Ear_{sx:.2f}", "cone", (sx, -0.25, 0.68), (0.11, 0.11, 0.18), (0, 0, 0), m_cat, root)
+            add_primitive_part(f"{name}_EarIn_{sx:.2f}", "cone", (sx, -0.27, 0.67), (0.06, 0.06, 0.11), (0, 0, 0), m_pink, root)
+            add_primitive_part(f"{name}_Eye_{sx:.2f}", "sphere", (sx * 0.72, -0.40, 0.51), (0.065, 0.03, 0.075), (0, 0, 0), eye_mat, root)
+        _bezier_cord(
+            f"{name}_Tail",
+            [(0.0, 0.26, 0.32), (0.02, 0.42, 0.46), (-0.04, 0.46, 0.68)],
+            radius=0.038,
+            mat=m_cat,
+            parent=root,
+        )
+        rig["anim_part"] = root
+
+    elif prop_type == "suitcase":
+        m_case = make_pbr_mat(f"PropSuit_{name}", (0.18, 0.36, 0.56, 1.0), rough=0.64, specular=0.18, surface="plastic")
+        m_strap = make_pbr_mat(f"PropStrap_{name}", (0.44, 0.24, 0.12, 1.0), rough=0.80, surface="wood")
+        for wx in (-0.22, 0.22):
+            for wy in (-0.11, 0.11):
+                add_primitive_part(f"{name}_Wheel_{wx:.2f}_{wy:.2f}", "cyl", (wx, wy, 0.04), (0.08, 0.08, 0.05), (0, math.pi * 0.5, 0), m_dark, root)
+        _box(f"{name}_CaseBody", (0.0, 0.0, 0.40), (0.58, 0.28, 0.64), m_case, root, bevel=0.04)
+        for sx in (-0.16, 0.16):
+            _box(f"{name}_Strap_{sx:.2f}", (sx, 0.0, 0.40), (0.07, 0.30, 0.65), m_strap, root, bevel=0.01)
+            _box(f"{name}_Latch_{sx:.2f}", (sx, -0.15, 0.56), (0.09, 0.04, 0.07), m_gold, root, bevel=0.01)
+        _box(f"{name}_HandlePoleL", (-0.10, 0.0, 0.86), (0.035, 0.035, 0.36), m_metal, root, bevel=0.005)
+        _box(f"{name}_HandlePoleR", (0.10, 0.0, 0.86), (0.035, 0.035, 0.36), m_metal, root, bevel=0.005)
+        _box(f"{name}_Grip", (0.0, 0.0, 1.04), (0.26, 0.055, 0.055), m_dark, root, bevel=0.015)
+        _box(f"{name}_Sticker", (0.02, -0.145, 0.36), (0.16, 0.02, 0.12), m_gold, root, bevel=0.005, rot=(0, 0.18, 0))
+        rig["anim_part"] = root
+
+    elif prop_type == "ladder":
+        m_lad = make_pbr_mat(f"PropLad_{name}", (0.62, 0.38, 0.18, 1.0), rough=0.80, surface="wood")
+        for sx in (-0.28, 0.28):
+            _box(f"{name}_Rail_{sx:.2f}", (sx, 0.0, 1.15), (0.08, 0.10, 2.30), m_lad, root, bevel=0.015, rot=(0.14, 0, 0))
+        for ri in range(6):
+            rz = 0.30 + ri * 0.36
+            ry = math.sin(0.14) * (rz - 1.15)
+            _box(f"{name}_Rung_{ri}", (0.0, -ry, rz), (0.56, 0.06, 0.06), m_metal, root, bevel=0.01)
+        rig["anim_part"] = root
+
+    elif prop_type == "book":
+        base_z = 0.0 if on_surface else _add_side_table_pedestal(name, root, top_h=0.84, width=0.86, depth=0.70)
+        m_cover = make_pbr_mat(f"PropBookCov_{name}", (0.56, 0.12, 0.16, 1.0), rough=0.78, surface="fabric")
+        m_pages = make_pbr_mat(f"PropBookPg_{name}", (0.95, 0.92, 0.84, 1.0), rough=0.86, surface="fabric")
+        _box(f"{name}_BookBot", (0.0, 0.0, base_z + 0.015), (0.34, 0.44, 0.03), m_cover, root, bevel=0.005)
+        _box(f"{name}_BookPages", (0.01, 0.0, base_z + 0.055), (0.30, 0.40, 0.05), m_pages, root, bevel=0.005)
+        _box(f"{name}_BookTop", (0.0, 0.0, base_z + 0.095), (0.34, 0.44, 0.03), m_cover, root, bevel=0.005)
+        _box(f"{name}_BookSpine", (-0.165, 0.0, base_z + 0.055), (0.04, 0.44, 0.11), m_cover, root, bevel=0.01)
+        _box(f"{name}_BookCrest", (0.02, 0.0, base_z + 0.112), (0.14, 0.16, 0.016), m_gold, root, bevel=0.004)
+        rig["anim_part"] = root
+
+    elif prop_type == "counter_display":
+        _box(f"{name}_Pedestal", (0.0, 0.0, 0.06), (0.76, 0.56, 0.12), m_dark, root, bevel=0.02)
+        _box(f"{name}_Post", (0.0, 0.08, 0.62), (0.24, 0.20, 1.02), m_metal, root, bevel=0.02)
+        scr = _box(f"{name}_BoardFrame", (0.0, 0.04, 1.24), (0.86, 0.16, 0.52), m_dark, root, bevel=0.03)
+        _box(f"{name}_BoardFace", (0.0, -0.04, 1.24), (0.74, 0.04, 0.40), m_cyan, root, bevel=0.01)
+        # 7-segment style geometric meter bars (pure simple geometry, zero text!)
+        for bi in range(4):
+            bx = -0.24 + bi * 0.16
+            bar = _box(f"{name}_Seg_{bi}", (bx, -0.065, 1.24), (0.08, 0.03, 0.16 + (bi % 2) * 0.08), m_red if bi == 3 else m_gold, root, bevel=0.005)
+            rig["fx_parts"].append(bar)
+        rig["anim_part"] = scr
+
+    elif prop_type == "house_plaque":
+        _box(f"{name}_PostBase", (0.0, 0.0, 0.05), (0.48, 0.48, 0.10), m_dark, root, bevel=0.02)
+        _box(f"{name}_PostStem", (0.0, 0.0, 0.62), (0.14, 0.14, 1.10), m_wood, root, bevel=0.01)
+        _box(f"{name}_Board", (0.0, -0.04, 1.22), (0.68, 0.08, 0.48), m_gold, root, bevel=0.02)
+        p_path = TEX_DIR / "plaque_4.png"
+        m_pq = make_tex_mat(f"PropPlaqueFace_{name}", p_path, rough=0.45) if p_path.exists() else m_white
+        _box(f"{name}_Face", (0.0, -0.08, 1.22), (0.58, 0.04, 0.38), m_pq, root, bevel=0.0)
         rig["anim_part"] = root
 
     else:
-        _box(f"{name}_FallbackBox", (0, 0, 0.25), (0.42, 0.42, 0.42), m_cyan, root, bevel=0.03)
+        _box(f"{name}_FallbackBox", (0, 0, 0.21), (0.42, 0.42, 0.42), m_cyan, root, bevel=0.03)
         rig["anim_part"] = root
 
     return rig
@@ -683,6 +859,7 @@ UNIVERSE_OFFSETS = {
     "billionaire_bunker": (360.0, 0.0, 0.0),
     "gravity_city": (420.0, 0.0, 0.0),
     "shrink_school": (480.0, 0.0, 0.0),
+    "living_room": (540.0, 0.0, 0.0),
 }
 
 UNIVERSE_BUILDERS = {
@@ -695,6 +872,7 @@ UNIVERSE_BUILDERS = {
     "billionaire_bunker": _build_billionaire_bunker,
     "gravity_city": _build_gravity_city,
     "shrink_school": _build_shrink_school,
+    "living_room": build_cozy_living_room,
 }
 
 

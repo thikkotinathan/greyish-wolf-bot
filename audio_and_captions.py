@@ -450,6 +450,8 @@ def build_voice_and_timeline(episode: dict[str, Any], ffmpeg_bin: str, fps: floa
             "set": sh.get("set") or sh.get("environment_type", "kitchen"),
             "environment_type": sh.get("environment_type") or sh.get("set", "kitchen"),
             "mood": sh.get("mood", "curious"),
+            "act": sh.get("act"),
+            "time_of_day": sh.get("time_of_day", "day"),
             "cam": sh.get("cam") or sh.get("camera_move", "push_in"),
             "camera_move": sh.get("camera_move") or sh.get("cam", "push_in"),
             "sfx": sh.get("sfx", "pop"),
@@ -906,9 +908,9 @@ def _fmt_ass_time(t: float) -> str:
 
 
 def build_ass_captions(meta: dict[str, Any]) -> Path:
-    """Burn-ready bold centered 1-2 word pop-in captions inside YouTube Shorts safe zone (1080x1920)."""
+    """Burn-ready bold high-contrast centered 1-3 word pop-in captions inside YouTube Shorts safe zone."""
     font_name = "Montserrat Black" if (FONTS_DIR / "Montserrat-Black.ttf").exists() else "Arial Black"
-    # Shorts safe zone: clear of top 190px, right 195px icon rail, and bottom 460px title/CTA overlay
+    # Shorts safe zone: clear of top 190px, right 190px icon rail, and bottom 480px title/CTA overlay
     header = f"""[Script Info]
 Title: {meta['title']}
 ScriptType: v4.00+
@@ -918,7 +920,7 @@ WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: ViralPop,{font_name},76,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,9,3,2,90,195,480,1
+Style: ViralPop,{font_name},84,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,10,3,2,80,190,480,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -926,12 +928,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     lines = []
     for s in meta["shots"]:
         words = s.get("words") or _fallback_word_timings(s["text"], s["speech_end"] - s["speech_start"])
-        # Strict 1-2 word punchy groups
+        # Punchy 1-3 word centered chunks (isolates punctuated/long/number hero words)
         i = 0
         while i < len(words):
             w0 = words[i]
             txt0 = w0["word"]
-            # Single-word pop on punctuated beats, numbers, or long words
             if (
                 i == len(words) - 1
                 or txt0.endswith(("!", "?", ".", ","))
@@ -941,27 +942,40 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 group = [w0]
                 i += 1
             else:
-                w1 = words[i + 1]
-                if len(txt0) + 1 + len(w1["word"]) <= 15:
-                    group = [w0, w1]
-                    i += 2
-                else:
-                    group = [w0]
-                    i += 1
+                group = [w0]
+                i += 1
+                if i < len(words):
+                    w1 = words[i]
+                    txt_12 = f"{txt0} {w1['word']}"
+                    if len(txt_12) <= 16:
+                        group.append(w1)
+                        i += 1
+                        if (
+                            i < len(words)
+                            and not w1["word"].endswith(("!", "?", ".", ","))
+                            and len(w1["word"]) < 7
+                        ):
+                            w2 = words[i]
+                            txt_123 = f"{txt_12} {w2['word']}"
+                            if (
+                                len(txt_123) <= 18
+                                and not any(ch.isdigit() for ch in w2["word"])
+                            ):
+                                group.append(w2)
+                                i += 1
 
             t_start = group[0]["start"]
             t_end = max(t_start + 0.14, group[-1]["end"])
-            # Extend slightly to next word start so captions never flicker awkwardly
             if i < len(words):
                 t_end = max(t_end, min(words[i]["start"], t_end + 0.08))
             phrase = " ".join(g["word"] for g in group).upper()
             lines.append(
-                f"Dialogue: 0,{_fmt_ass_time(t_start)},{_fmt_ass_time(t_end)},ViralPop,,0,0,0,,{{\\fscx114\\fscy114\\t(0,55,\\fscx100\\fscy100)}}{phrase}"
+                f"Dialogue: 0,{_fmt_ass_time(t_start)},{_fmt_ass_time(t_end)},ViralPop,,0,0,0,,{{\\fscx115\\fscy115\\t(0,55,\\fscx100\\fscy100)}}{phrase}"
             )
 
     ass_path = WORK_DIR / "captions.ass"
     ass_path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
-    print(f"Generated {len(lines)} bold 1-2 word pop-in captions -> {ass_path}")
+    print(f"Generated {len(lines)} bold 1-3 word pop-in captions -> {ass_path}")
     return ass_path
 
 

@@ -33,6 +33,9 @@ EXPRESSIONS = [
     "talking_open",
     "blindfolded",
     "blue_eyes_glow",
+    "sweating_nervous",
+    "sad_tear",
+    "sleeping",
 ]
 
 BLACK = (18, 18, 22, 255)
@@ -106,16 +109,24 @@ def _draw_roblox_eye(
     pupil_dx: float = 0,
     pupil_dy: float = 0,
     wide_sclera: bool = False,
+    half_lid: bool = False,
 ):
-    """Bold, razor-sharp fU74k0avjJY-style vector eye readable cleanly at every camera distance."""
+    """Bold, razor-sharp gz6d8E_o0CY-style vector eye with dual glossy white catchlights."""
     if wide_sclera:
         _circle(draw, cx, cy, rx * 1.40, ry * 1.24, WHITE, outline=BLACK, width=40)
         _circle(draw, cx + pupil_dx, cy + pupil_dy, rx * 0.74, ry * 0.68, BLACK)
-        _circle(draw, cx + pupil_dx - 18, cy + pupil_dy - 24, 22, 26, WHITE)
+        _circle(draw, cx + pupil_dx - 18, cy + pupil_dy - 24, 24, 28, WHITE)
+        _circle(draw, cx + pupil_dx + 18, cy + pupil_dy + 22, 11, 13, WHITE)
     else:
         _circle(draw, cx, cy, rx * 1.06, ry * 1.05, BLACK)
-        _circle(draw, cx - rx * 0.24 + pupil_dx * 0.25, cy - ry * 0.28 + pupil_dy * 0.25, rx * 0.31, ry * 0.27, WHITE)
-        _circle(draw, cx + rx * 0.24, cy + ry * 0.26, rx * 0.14, ry * 0.12, WHITE)
+        if half_lid:
+            draw.rectangle([cx - rx * 1.18, cy - ry * 1.18, cx + rx * 1.18, cy - ry * 0.34], fill=(0, 0, 0, 0))
+            _thick_line(draw, (cx - rx * 1.18, cy - ry * 0.36), (cx + rx * 1.18, cy - ry * 0.36), 30)
+            _circle(draw, cx - rx * 0.20 + pupil_dx * 0.25, cy + ry * 0.04 + pupil_dy * 0.25, rx * 0.27, ry * 0.24, WHITE)
+            _circle(draw, cx + rx * 0.22, cy + ry * 0.38, rx * 0.13, ry * 0.12, WHITE)
+        else:
+            _circle(draw, cx - rx * 0.24 + pupil_dx * 0.25, cy - ry * 0.28 + pupil_dy * 0.25, rx * 0.32, ry * 0.28, WHITE)
+            _circle(draw, cx + rx * 0.24, cy + ry * 0.26, rx * 0.15, ry * 0.13, WHITE)
 
 
 def _draw_open_d_mouth(draw: ImageDraw.ImageDraw, cx: float, cy: float, w: float, h: float, inverted: bool = False):
@@ -267,8 +278,8 @@ def draw_expression(expr: str) -> Image.Image:
         _thick_line(draw, (895, my + 10), (1153, my + 2), 34)
 
     elif expr == "smirk":
-        _draw_roblox_eye(draw, lx, ey, 80, 110)
-        _draw_roblox_eye(draw, rx, ey, 80, 110)
+        _draw_roblox_eye(draw, lx, ey, 82, 110, half_lid=True)
+        _draw_roblox_eye(draw, rx, ey, 82, 110, half_lid=True)
         _quad_curve(draw, (lx - 102, by + 6), (lx, by - 4), (lx + 102, by + 12), 32)
         _quad_curve(draw, (rx - 102, by - 14), (rx, by - 76), (rx + 108, by - 30), 32)
         _quad_curve(draw, (875, my + 20), (1055, my + 48), (1210, my - 56), 34)
@@ -306,15 +317,81 @@ def draw_expression(expr: str) -> Image.Image:
         _thick_line(draw, (rx + 110, by - 16), (rx - 110, by + 38), 34)
         _quad_curve(draw, (890, my - 8), (1024, my + 72), (1158, my - 8), 34)
 
+    elif expr == "sweating_nervous":
+        _draw_roblox_eye(draw, lx, ey + 8, 84, 114)
+        _draw_roblox_eye(draw, rx, ey + 8, 84, 114)
+        _quad_curve(draw, (lx - 108, by + 32), (lx, by - 12), (lx + 104, by - 26), 32)
+        _quad_curve(draw, (rx - 104, by - 26), (rx, by - 12), (rx + 108, by + 32), 32)
+        _circle(draw, 1024, my + 16, 62, 74, MOUTH_DARK, outline=BLACK, width=28)
+        _circle(draw, 1024, my + 48, 30, 18, TONGUE_PINK)
+        _draw_sweat_drop(draw, 1550, 720, scale=0.92)
+        _draw_sweat_drop(draw, 485, 760, scale=0.80)
+
+    elif expr == "sad_tear":
+        _draw_roblox_eye(draw, lx, ey + 14, 86, 116)
+        _draw_roblox_eye(draw, rx, ey + 14, 86, 116)
+        _quad_curve(draw, (lx - 108, by + 48), (lx, by + 18), (lx + 102, by - 40), 34)
+        _quad_curve(draw, (rx - 102, by - 40), (rx, by + 18), (rx + 108, by + 48), 34)
+        _quad_curve(draw, (860, my + 62), (1024, my - 56), (1188, my + 62), 34)
+        _draw_sweat_drop(draw, rx + 110, ey + 150, scale=0.86)
+
+    elif expr == "sleeping":
+        _quad_curve(draw, (lx - 106, ey - 10), (lx, ey + 68), (lx + 106, ey - 10), 38)
+        _quad_curve(draw, (rx - 106, ey - 10), (rx, ey + 68), (rx + 106, ey - 10), 38)
+        _quad_curve(draw, (lx - 92, by + 22), (lx, by + 6), (lx + 92, by + 20), 28)
+        _quad_curve(draw, (rx - 92, by + 20), (rx, by + 6), (rx + 92, by + 22), 28)
+        _circle(draw, 1024, my + 18, 42, 46, MOUTH_DARK, outline=BLACK, width=24)
+        # Cute sky-blue sleeping 'Zzz' above temple
+        for zx, zy, zw in ((1520, 620, 96), (1650, 500, 74)):
+            _thick_line(draw, (zx, zy), (zx + zw, zy), 20, color=TEAR_BLUE)
+            _thick_line(draw, (zx + zw, zy), (zx, zy + zw), 20, color=TEAR_BLUE)
+            _thick_line(draw, (zx, zy + zw), (zx + zw, zy + zw), 20, color=TEAR_BLUE)
+
     else:
         raise ValueError(f"Unknown expression: {expr}")
 
     return img.resize((OUT, OUT), Image.Resampling.LANCZOS)
 
 
+def generate_house_plaques() -> list[Path]:
+    """Generate crisp house-number plaques (1, 2, 3, 4, 7, 12) mounted cleanly on suburban porches."""
+    from PIL import ImageFont
+
+    tex_dir = BASE_DIR / "textures"
+    tex_dir.mkdir(parents=True, exist_ok=True)
+    font = None
+    for fpath in (
+        BASE_DIR / "fonts" / "Montserrat-Black.ttf",
+        Path("C:/Windows/Fonts/ariblk.ttf"),
+        Path("C:/Windows/Fonts/arialbd.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    ):
+        if fpath.exists():
+            try:
+                font = ImageFont.truetype(str(fpath), 124)
+                break
+            except Exception:
+                continue
+    if font is None:
+        font = ImageFont.load_default()
+
+    out_paths: list[Path] = []
+    for num_str in ("1", "2", "3", "4", "7", "12"):
+        im = Image.new("RGBA", (256, 192), (248, 240, 214, 255))
+        dr = ImageDraw.Draw(im)
+        dr.rounded_rectangle([8, 8, 248, 184], radius=22, fill=(252, 246, 224, 255), outline=(146, 104, 34, 255), width=12)
+        bb = dr.textbbox((0, 0), num_str, font=font)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        dr.text(((256 - tw) * 0.5 - bb[0], (192 - th) * 0.5 - bb[1]), num_str, fill=(28, 32, 42, 255), font=font)
+        out_p = tex_dir / f"plaque_{num_str}.png"
+        im.save(out_p)
+        out_paths.append(out_p)
+    return out_paths
+
+
 def generate_all_faces() -> dict:
     FACES_DIR.mkdir(parents=True, exist_ok=True)
-    cols, rows = 5, 4
+    cols, rows = 6, 4
     atlas = Image.new("RGBA", (cols * OUT, rows * OUT), (0, 0, 0, 0))
     layout = {"cols": cols, "rows": rows, "cell_px": OUT, "expressions": {}}
 
@@ -342,7 +419,8 @@ def generate_all_faces() -> dict:
 
     meta_path = FACES_DIR / "face_atlas.json"
     meta_path.write_text(json.dumps(layout, indent=2), encoding="utf-8")
-    print(f"Generated {len(EXPRESSIONS)} 512x512 face decals + 5x4 atlas -> {FACES_DIR}")
+    generate_house_plaques()
+    print(f"Generated {len(EXPRESSIONS)} 512x512 face decals + 6x4 atlas + plaques -> {FACES_DIR}")
     return layout
 
 

@@ -25,6 +25,17 @@ DEFAULT_RENDER_FPS = float(os.environ.get("RENDER_FPS", "60") or 60.0)
 # Narrative keyword -> required procedural prop(s) & active movement expectation
 ALIGNMENT_RULES: list[tuple[str, tuple[str, ...]]] = [
     (r"\b(?:unplug|unplugged|plug|cord|socket|outlet|cable)\b", ("wall_socket_cord",)),
+    (r"\b(?:suitcase|suitcases|luggage)\b", ("suitcase",)),
+    (r"\b(?:ladder|ladders)\b", ("ladder",)),
+    (r"\b(?:book|books|ledger|rulebook|diary|journal)\b", ("book",)),
+    (r"\b(?:counter|scoreboard|number\s+board|headcount|countdown)\b", ("counter_display",)),
+    (r"\b(?:plaque|house number|house numbers|porch sign)\b", ("house_plaque",)),
+    (r"\b(?:cat|cats|tabby|lust|ginger)\b", ("cat_pet", "ginger_cat")),
+    (r"\b(?:gift|gifts|present|presents)\b", ("gift_box",)),
+    (r"\b(?:laptop|computer|monitor)\b", ("laptop",)),
+    (r"\b(?:folder|folders|document|documents|evidence|blueprint|blueprints|files)\b", ("folder",)),
+    (r"\b(?:coffee|cup|cups|mug|cocoa)\b", ("coffee_cup",)),
+    (r"\b(?:bell|bells)\b", ("bell",)),
     (r"\b(?:chalkboard|eat your toast|pop quiz)\b", ("chalkboard_toast", "chalkboard_quiz")),
     (r"\b(?:button|switch)\b", ("red_button", "spaceship_console")),
     (r"\b(?:lever|dial)\b", ("lever",)),
@@ -32,7 +43,7 @@ ALIGNMENT_RULES: list[tuple[str, tuple[str, ...]]] = [
     (r"\b(?:mic|microphone|beam|beams)\b", ("golden_mic", "beam_stream")),
     (r"\b(?:toast|plate|pie|pizza|breakfast|supper)\b", ("food_plate",)),
     (r"\b(?:phone|trivia|riddles)\b", ("phone",)),
-    (r"\b(?:alarm clock|clock)\b", ("alarm_clock",)),
+    (r"\b(?:alarm clock|(?<!o')clock|clocks)\b", ("alarm_clock",)),
     (r"\b(?:laser|blaster)\b", ("laser_blaster",)),
     (r"\b(?:ruler|shrink|inch)\b", ("giant_ruler",)),
 ]
@@ -125,6 +136,8 @@ def check_frame_integrity(
                     flat_tiles += 1
         if flat_tiles >= 7 and std_luma < 26.0:
             issues.append(f"sparse_monotone_void:tiles={flat_tiles}:std={std_luma:.1f}")
+        if mean_luma > 235.0 and std_luma < 22.0:
+            issues.append(f"washed_out_overexposed_frame:luma={mean_luma:.1f}:std={std_luma:.1f}")
     return issues, mean_luma, std_luma
 
 
@@ -177,6 +190,14 @@ def check_script_visual_alignment(
         gaps.append("static_frozen_rig")
     if m_entry.get("camera_blockers"):
         gaps.append(f"camera_blocking_geometry:{','.join(m_entry['camera_blockers'])}")
+    if m_entry.get("overlap_pairs"):
+        gaps.append(f"prop_or_actor_overlap:{','.join(m_entry['overlap_pairs'][:3])}")
+    if m_entry.get("floating_doors"):
+        gaps.append(f"floating_unwalled_door:{','.join(m_entry['floating_doors'][:3])}")
+    if m_entry.get("grounding_errors"):
+        gaps.append(f"ungrounded_floating_prop:{','.join(m_entry['grounding_errors'][:3])}")
+    if m_entry and not m_entry.get("hair_textured", True):
+        gaps.append("plain_untextured_hair")
 
     # 2b. Zero floating 3D text, require UV-locked 2D graphic face plates (no protruding 3D eyeballs), enforce dense worlds & PBR textures
     float_objs = list(m_entry.get("floating_text_objects") or [])

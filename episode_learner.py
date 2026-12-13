@@ -39,6 +39,10 @@ DEFAULT_VISUAL_RULES = {
     "forbid_legacy_3d_eyeballs": True,
     "require_dense_simple_shape_worlds": True,
     "require_world_pbr_textures": True,
+    "forbid_prop_actor_overlap": True,
+    "forbid_floating_doors": True,
+    "require_prop_grounding": True,
+    "require_sculpted_textured_hair": True,
 }
 
 DEFAULT_PACING_TARGETS = {
@@ -411,7 +415,7 @@ def render_learned_lessons_md(rules: dict[str, Any], diagnostics: list[dict[str,
         f"- **Preferred Environments:** {', '.join(rules['preferred_environments'])}",
         f"- **Hook Rule:** Frame 0 `dutch_hook` with `<= {rules['hook_directives']['max_hook_words']}` spoken words stating universe rule + stakes under 2 seconds.",
         f"- **Cut Pacing:** >= `{rules['pacing_targets']['min_shots']}` shots (`<= {rules['pacing_targets']['max_sec_per_cut']}s` avg cut), `{rules['pacing_targets']['target_words_min']}–{rules['pacing_targets']['target_words_max']}` spoken words (65–85s standalone runtime).",
-        f"- **Blender Visual Enforcement:** `min_motion_delta_non_freeze={rules['visual_enforcements']['min_motion_delta_non_freeze']}`, UV-locked 2D graphic face plates (zero protruding 3D eyeballs), dense simple-shape multi-layered PBR worlds (zero sparse voids), zero floating 3D text, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.",
+        f"- **Blender Visual Enforcement:** `min_motion_delta_non_freeze={rules['visual_enforcements']['min_motion_delta_non_freeze']}`, UV-locked 2D graphic face plates with glossy catchlights, sculpted directional-strand hair, strict non-overlapping spatial slots (`overlap_pairs=[]`), floor-grounded props & walled doors, dense simple-shape multi-layered PBR worlds (zero sparse voids), zero floating 3D text, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.",
         "",
         "## Episode Post-Mortem Log",
     ]

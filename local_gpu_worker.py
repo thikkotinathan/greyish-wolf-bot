@@ -508,7 +508,7 @@ def main():
         return
 
     try:
-        _cleanup_stale_tmp_files()
+        _cleanup_stale_tmp_files(max_age_sec=0)
         if args.once:
             maybe_upload_due_from_queue(dry_run=args.dry_run, force_upload=args.force_upload, skip_upload=args.no_upload)
             render_one_queued_episode()
@@ -540,6 +540,7 @@ def main():
                     time.sleep(UPLOAD_POLL_SECONDS)
             except Exception as exc:
                 consecutive_render_errors += 1
+                _cleanup_stale_tmp_files(max_age_sec=0)
                 backoff = min(1800, UPLOAD_POLL_SECONDS * (1 if consecutive_render_errors <= 1 else 3))
                 _log(f"Worker cycle error #{consecutive_render_errors} (backing off {backoff}s while upload poller continues): {exc}")
                 for _ in range(backoff):
