@@ -25,11 +25,11 @@
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T19:07:52.391250+05:30"
+        "metrics_updated_at_ist": "2026-12-13T21:21:51.751311+05:30"
       },
       "performance_tier": "needs_improvement",
       "qa_warnings": [],
-      "post_mortem": "First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 152.6h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 154.1h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     },
     {
       "episode_number": 2,
@@ -59,10 +59,10 @@
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T19:07:52.391275+05:30"
+        "metrics_updated_at_ist": "2026-12-13T21:21:51.751330+05:30"
       },
       "performance_tier": "needs_improvement",
-      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 23.8h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 25.4h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     },
     {
       "episode_number": 3,
@@ -81,19 +81,19 @@
       "youtube_video_id": "_Qr291vDFus",
       "publish_at_ist": "2026-12-13T12:00:00+05:30",
       "metrics": {
-        "view_count": 107,
+        "view_count": 122,
         "like_count": 4,
         "comment_count": 0,
-        "engagement_rate_pct": 3.74,
+        "engagement_rate_pct": 3.28,
         "duration_sec": 70.0,
         "published_at": "2026-12-13T06:30:29Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-13T19:07:52.391287+05:30"
+        "metrics_updated_at_ist": "2026-12-13T21:21:51.751337+05:30"
       },
       "performance_tier": "needs_improvement",
-      "post_mortem": "Low early reach (107 views after 7.8h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "Low early reach (122 views after 9.4h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     }
   ],
   "slot_events": [

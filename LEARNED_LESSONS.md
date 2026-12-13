@@ -1,6 +1,6 @@
 # LEARNED_LESSONS — Greyish-wolf (@dreamworldstales) Autonomous Feedback Memory
 
-> Auto-updated by `episode_learner.py` at `2026-12-13T19:49:18.787418+05:30` | Episodes analyzed: **3**
+> Auto-updated by `episode_learner.py` at `2026-12-13T21:21:51.751743+05:30` | Episodes analyzed: **3**
 
 ## Top Winning Patterns
 - Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 5s.
@@ -24,24 +24,24 @@
 ## Episode Post-Mortem Log
 ### Episode #1: In This Town, Everyone Gets 100 Words A Day #Shorts (`word_limit_100` / `town_square`)
 - **Metrics:** YouTube ID `FL_O04Yehmo` | views=9, likes=2, comments=0 | tier=`needs_improvement`
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 152.6h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 152.6h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 154.1h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 154.1h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #2: Trapped On A Broken Spaceship With An Alien Best Friend #Shorts (`spaceship_alien_friend` / `spaceship_bridge`)
 - **Metrics:** YouTube ID `-i0KX398ifM` | views=10, likes=1, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (32 shots).
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 23.8h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 23.8h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 25.4h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 25.4h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #3: In This Town, Nobody Beats Level 10 At The Arcade #Shorts (`arcade_basement_glitch` / `haunted_park`)
-- **Metrics:** YouTube ID `_Qr291vDFus` | views=107, likes=4, comments=0 | tier=`needs_improvement`
+- **Metrics:** YouTube ID `_Qr291vDFus` | views=122, likes=4, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (22 shots). Punchy 'In this town' hook (14 words).
-- **Drop-Off / Mistake Critique:** Low early reach (107 views after 7.8h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** Low early reach (107 views after 7.8h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** Low early reach (122 views after 9.4h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** Low early reach (122 views after 9.4h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 <!-- LEARNED_RULES_JSON_START
 {
-  "updated_at_ist": "2026-12-13T19:49:18.787418+05:30",
+  "updated_at_ist": "2026-12-13T21:21:51.751743+05:30",
   "total_episodes_analyzed": 3,
   "preferred_environments": [
     "town_square",
