@@ -245,6 +245,46 @@ def make_supporting_clothing():
     ssd.rectangle([0, 412, CELL, 434], fill=(246, 248, 252, 255))
     ss_img.save(TEX_DIR / "suit_sleeve.png")
 
+    # 5b. Lawyer Charcoal-Navy Pinstripe Suit + Gold/Blue Tie (3x2 atlas) & Matching Cuff
+    latlas = Image.new("RGBA", (CELL * 3, CELL * 2), (28, 36, 56, 255))
+    l_panel = Image.new("RGBA", (CELL, CELL), (28, 36, 56, 255))
+    lpd = ImageDraw.Draw(l_panel)
+    for px in range(16, CELL, 34):
+        lpd.line([(px, 0), (px, CELL)], fill=(48, 60, 88, 255), width=2)
+    for col, row in [(1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]:
+        _paste_cell(latlas, l_panel, col, row)
+    lf = l_panel.copy()
+    lfd = ImageDraw.Draw(lf)
+    lfd.polygon([(170, 0), (342, 0), (256, 232)], fill=(248, 250, 254, 255))
+    lfd.polygon([(236, 0), (276, 0), (272, 185), (256, 224), (240, 185)], fill=(26, 98, 186, 255))
+    lfd.line([(244, 65), (274, 95)], fill=(238, 194, 68, 255), width=6)
+    lfd.line([(240, 130), (272, 160)], fill=(238, 194, 68, 255), width=6)
+    lfd.polygon([(148, 0), (178, 0), (256, 236), (225, 246)], fill=(42, 54, 82, 255))
+    lfd.polygon([(364, 0), (334, 0), (256, 236), (287, 246)], fill=(42, 54, 82, 255))
+    lfd.ellipse([246, 290, 266, 310], fill=(220, 185, 76, 255))
+    _paste_cell(latlas, lf, 0, 0)
+    latlas.save(TEX_DIR / "lawyer_suit.png")
+
+    ls_img = Image.new("RGBA", (CELL, CELL), (28, 36, 56, 255))
+    lsd = ImageDraw.Draw(ls_img)
+    lsd.rectangle([0, 412, CELL, 434], fill=(248, 250, 254, 255))
+    ls_img.save(TEX_DIR / "lawyer_sleeve.png")
+
+    # 5c. Classmate Hoodies (navy & emerald with pockets & zip seam)
+    for hname, rgb, trim in [
+        ("hoodie_navy", (38, 72, 146), (240, 244, 250)),
+        ("hoodie_emerald", (34, 148, 96), (244, 246, 248)),
+    ]:
+        himg = Image.new("RGBA", (CELL, CELL), (*rgb, 255))
+        hd = ImageDraw.Draw(himg)
+        hd.line([(256, 0), (256, CELL)], fill=(22, 28, 38, 255), width=6)
+        hd.rectangle([165, 315, 347, 455], fill=(max(0, rgb[0] - 18), max(0, rgb[1] - 18), max(0, rgb[2] - 18), 255))
+        hd.rectangle([0, CELL - 34, CELL, CELL], fill=(*trim, 255))
+        himg.save(TEX_DIR / f"{hname}.png")
+        hs = Image.new("RGBA", (CELL, CELL), (*rgb, 255))
+        ImageDraw.Draw(hs).rectangle([0, CELL - 42, CELL, CELL], fill=(*trim, 255))
+        hs.save(TEX_DIR / f"{hname}_sleeve.png")
+
     # 6. Casual tees + denim pants with white sneakers
     for cname, rgb in [
         ("tee_yellow", (246, 200, 42)),

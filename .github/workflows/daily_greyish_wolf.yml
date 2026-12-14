@@ -88,6 +88,16 @@ jobs:
             wget \
             xz-utils
 
+      - name: Cache CC0 PBR textures & 3D library assets
+        uses: actions/cache@v4
+        with:
+          path: assets/library
+          key: greyish-wolf-asset-lib-v1
+
+      - name: Sync CC0 PBR textures & 3D .blend models
+        run: |
+          python assets/asset_sourcer.py
+
       - name: Cache Blender 5.3.0 Linux x64
         id: cache-blender
         uses: actions/cache@v4

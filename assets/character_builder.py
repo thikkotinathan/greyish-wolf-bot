@@ -41,7 +41,11 @@ def _infer_surface_kind(name: str, metallic: float, rough: float) -> str:
         return "hair"
     if any(k in low for k in ("gaiter", "jacket", "shirt", "shorts", "pants", "robe", "suit", "cloth", "fabric", "strap", "hood", "plaid")):
         return "fabric"
-    if any(k in low for k in ("brick", "wall", "plaster", "house", "schoolbrick", "building")):
+    if any(k in low for k in ("plaster", "stucco", "wain")):
+        return "plaster"
+    if any(k in low for k in ("concrete", "pillar", "column")):
+        return "concrete"
+    if any(k in low for k in ("brick", "wall", "house", "schoolbrick", "building")):
         return "brick"
     if any(k in low for k in ("wood", "table", "door", "counter", "fence", "plank", "trunk", "bench", "toast", "frame", "roof")):
         return "wood"
@@ -98,33 +102,34 @@ def _attach_procedural_pbr(
         nt.links.new(tex_b.outputs["Fac"], bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
-    elif surface == "plaster":
-        # Clean matte painted interior plaster (3D isotropic noise, zero directional wall stripes!)
+    elif surface in ("plaster", "concrete"):
+        # Clean matte painted interior plaster or architectural concrete (3D isotropic noise, zero stripes!)
         noise = nt.nodes.new("ShaderNodeTexNoise")
-        noise.inputs["Scale"].default_value = 12.0
-        noise.inputs["Detail"].default_value = 3.5
+        noise.inputs["Scale"].default_value = 18.0 if surface == "concrete" else 12.0
+        noise.inputs["Detail"].default_value = 5.0 if surface == "concrete" else 3.5
         nt.links.new(vec_out, noise.inputs["Vector"])
 
         mix_p = nt.nodes.new("ShaderNodeMix")
         mix_p.data_type = "RGBA"
         mix_p.inputs[6].default_value = rgba
-        mix_p.inputs[7].default_value = (max(0.0, rgba[0] * 0.94), max(0.0, rgba[1] * 0.94), max(0.0, rgba[2] * 0.94), 1.0)
+        darken = 0.88 if surface == "concrete" else 0.94
+        mix_p.inputs[7].default_value = (max(0.0, rgba[0] * darken), max(0.0, rgba[1] * darken), max(0.0, rgba[2] * darken), 1.0)
         map_pf = nt.nodes.new("ShaderNodeMapRange")
         map_pf.inputs["To Min"].default_value = 0.0
-        map_pf.inputs["To Max"].default_value = 0.25
+        map_pf.inputs["To Max"].default_value = 0.38 if surface == "concrete" else 0.25
         nt.links.new(noise.outputs["Fac"], map_pf.inputs["Value"])
         nt.links.new(map_pf.outputs["Result"], mix_p.inputs[0])
         nt.links.new(mix_p.outputs[2], bsdf.inputs["Base Color"])
 
         map_r = nt.nodes.new("ShaderNodeMapRange")
-        map_r.inputs["To Min"].default_value = max(0.72, rough - 0.05)
-        map_r.inputs["To Max"].default_value = min(0.95, rough + 0.05)
+        map_r.inputs["To Min"].default_value = max(0.68, rough - 0.06)
+        map_r.inputs["To Max"].default_value = min(0.96, rough + 0.06)
         nt.links.new(noise.outputs["Fac"], map_r.inputs["Value"])
         nt.links.new(map_r.outputs["Result"], bsdf.inputs["Roughness"])
 
         bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Strength"].default_value = 0.035
-        bump.inputs["Distance"].default_value = 0.008
+        bump.inputs["Strength"].default_value = 0.075 if surface == "concrete" else 0.035
+        bump.inputs["Distance"].default_value = 0.010 if surface == "concrete" else 0.008
         nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -204,34 +209,40 @@ def _attach_procedural_pbr(
         wave.inputs["Distortion"].default_value = 1.2
         mix_f = nt.nodes.new("ShaderNodeMix")
         mix_f.data_type = "RGBA"
-        mix_f.inputs[0].default_value = 0.16
+        mix_f.inputs[0].default_value = 0.22
         mix_f.inputs[6].default_value = rgba
-        mix_f.inputs[7].default_value = (max(0.0, rgba[0] * 0.86), max(0.0, rgba[1] * 0.86), max(0.0, rgba[2] * 0.88), 1.0)
+        mix_f.inputs[7].default_value = (max(0.0, rgba[0] * 0.84), max(0.0, rgba[1] * 0.84), max(0.0, rgba[2] * 0.86), 1.0)
         nt.links.new(vec_out, wave.inputs["Vector"])
         nt.links.new(wave.outputs["Fac"], mix_f.inputs[0])
         nt.links.new(mix_f.outputs[2], bsdf.inputs["Base Color"])
 
+        map_fr = nt.nodes.new("ShaderNodeMapRange")
+        map_fr.inputs["To Min"].default_value = 0.72
+        map_fr.inputs["To Max"].default_value = 0.88
+        nt.links.new(wave.outputs["Fac"], map_fr.inputs["Value"])
+        nt.links.new(map_fr.outputs["Result"], bsdf.inputs["Roughness"])
+
         bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Strength"].default_value = 0.10
+        bump.inputs["Strength"].default_value = 0.14
         bump.inputs["Distance"].default_value = 0.008
         nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
     elif surface == "hair":
-        # Anisotropic fine hair-strand fibers + subtle specular highlight contrast (gz6d8E_o0CY look!)
+        # Sculpted directional hair-strand fibers, controlled glossy roughness (0.38-0.54) & root-to-tip depth
         mp = nt.nodes.new("ShaderNodeMapping")
-        mp.inputs["Scale"].default_value = (26.0, 26.0, 2.2)
+        mp.inputs["Scale"].default_value = (28.0, 28.0, 2.2)
         wave = nt.nodes.new("ShaderNodeTexWave")
         wave.wave_type = "BANDS"
         wave.bands_direction = "Z"
         wave.inputs["Scale"].default_value = 18.0
-        wave.inputs["Distortion"].default_value = 2.4
-        wave.inputs["Detail"].default_value = 4.0
+        wave.inputs["Distortion"].default_value = 2.6
+        wave.inputs["Detail"].default_value = 4.5
 
         mix_h = nt.nodes.new("ShaderNodeMix")
         mix_h.data_type = "RGBA"
-        mix_h.inputs[6].default_value = (min(1.0, rgba[0] * 1.18 + 0.03), min(1.0, rgba[1] * 1.16 + 0.03), min(1.0, rgba[2] * 1.14 + 0.03), 1.0)
-        mix_h.inputs[7].default_value = (max(0.0, rgba[0] * 0.70), max(0.0, rgba[1] * 0.68), max(0.0, rgba[2] * 0.66), 1.0)
+        mix_h.inputs[6].default_value = (min(1.0, rgba[0] * 1.22 + 0.04), min(1.0, rgba[1] * 1.20 + 0.04), min(1.0, rgba[2] * 1.18 + 0.04), 1.0)
+        mix_h.inputs[7].default_value = (max(0.0, rgba[0] * 0.66), max(0.0, rgba[1] * 0.64), max(0.0, rgba[2] * 0.62), 1.0)
 
         nt.links.new(vec_out, mp.inputs["Vector"])
         nt.links.new(mp.outputs["Vector"], wave.inputs["Vector"])
@@ -239,14 +250,14 @@ def _attach_procedural_pbr(
         nt.links.new(mix_h.outputs[2], bsdf.inputs["Base Color"])
 
         map_r = nt.nodes.new("ShaderNodeMapRange")
-        map_r.inputs["To Min"].default_value = 0.44
-        map_r.inputs["To Max"].default_value = 0.78
+        map_r.inputs["To Min"].default_value = 0.38
+        map_r.inputs["To Max"].default_value = 0.54
         nt.links.new(wave.outputs["Fac"], map_r.inputs["Value"])
         nt.links.new(map_r.outputs["Result"], bsdf.inputs["Roughness"])
 
         bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Strength"].default_value = 0.22
-        bump.inputs["Distance"].default_value = 0.012
+        bump.inputs["Strength"].default_value = 0.28
+        bump.inputs["Distance"].default_value = 0.014
         nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -307,13 +318,109 @@ def make_pbr_mat(
 
     surf_kind = _infer_surface_kind(name, metallic, rough) if surface == "auto" else surface
     if surf_kind == "skin" and "Subsurface Weight" in bsdf.inputs:
-        bsdf.inputs["Subsurface Weight"].default_value = 0.05
+        bsdf.inputs["Subsurface Weight"].default_value = 0.06
+    elif surf_kind == "hair" and "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.22
+        bsdf.inputs["Coat Roughness"].default_value = 0.35
 
     if emit_strength > 0.0:
         bsdf.inputs["Emission Color"].default_value = rgba
         bsdf.inputs["Emission Strength"].default_value = emit_strength
     else:
         _attach_procedural_pbr(nt, bsdf, rgba, rough, surf_kind)
+
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    _MAT_CACHE[name] = mat
+    return mat
+
+
+def make_library_pbr_mat(
+    name: str,
+    lib_slot: str,
+    tint_rgba: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
+    repeat: tuple[float, float] = (2.0, 2.0),
+    rough_bias: float = 0.0,
+    normal_strength: float = 0.65,
+    box_map: bool = True,
+) -> bpy.types.Material:
+    """Build a full CC0 PBR material (Diffuse + AO + Roughness + NormalMap) from assets/library/ with seamless fallback."""
+    if name in _MAT_CACHE and _MAT_CACHE[name].name in bpy.data.materials:
+        return _MAT_CACHE[name]
+
+    try:
+        from asset_sourcer import ensure_pbr_texture_set
+        maps = ensure_pbr_texture_set(lib_slot, allow_network=False)
+    except Exception:
+        maps = {}
+
+    if not maps or not maps.get("diffuse") or not Path(maps["diffuse"]).exists():
+        return make_pbr_mat(name, tint_rgba, rough=max(0.35, min(0.92, 0.78 + rough_bias)), surface=lib_slot if lib_slot in ("wood", "fabric", "plaster", "concrete") else "stone")
+
+    mat = bpy.data.materials.new(name=name)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.16
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (repeat[0], repeat[1], max(1.0, repeat[0]))
+    vec_src = tc.outputs["Object"] if box_map else tc.outputs["UV"]
+    nt.links.new(vec_src, mp.inputs["Vector"])
+
+    def _add_img(path: Path, cs: str):
+        n = nt.nodes.new("ShaderNodeTexImage")
+        n.image = load_image_cached(path, colorspace=cs)
+        n.extension = "REPEAT"
+        n.projection = "BOX" if box_map else "FLAT"
+        nt.links.new(mp.outputs["Vector"], n.inputs["Vector"])
+        return n
+
+    tex_diff = _add_img(Path(maps["diffuse"]), "sRGB")
+    color_out = tex_diff.outputs["Color"]
+
+    if tint_rgba != (1.0, 1.0, 1.0, 1.0):
+        mix_t = nt.nodes.new("ShaderNodeMix")
+        mix_t.data_type = "RGBA"
+        mix_t.blend_type = "MULTIPLY"
+        mix_t.inputs["Factor"].default_value = 0.72
+        mix_t.inputs[7].default_value = tint_rgba
+        nt.links.new(color_out, mix_t.inputs[6])
+        color_out = mix_t.outputs[2]
+
+    if maps.get("ao") and Path(maps["ao"]).exists():
+        tex_ao = _add_img(Path(maps["ao"]), "Non-Color")
+        mix_ao = nt.nodes.new("ShaderNodeMix")
+        mix_ao.data_type = "RGBA"
+        mix_ao.blend_type = "MULTIPLY"
+        mix_ao.inputs["Factor"].default_value = 0.45
+        nt.links.new(color_out, mix_ao.inputs[6])
+        nt.links.new(tex_ao.outputs["Color"], mix_ao.inputs[7])
+        color_out = mix_ao.outputs[2]
+
+    nt.links.new(color_out, bsdf.inputs["Base Color"])
+
+    if maps.get("rough") and Path(maps["rough"]).exists():
+        tex_r = _add_img(Path(maps["rough"]), "Non-Color")
+        add_r = nt.nodes.new("ShaderNodeMath")
+        add_r.operation = "ADD"
+        add_r.use_clamp = True
+        add_r.inputs[1].default_value = rough_bias
+        nt.links.new(tex_r.outputs["Color"], add_r.inputs[0])
+        nt.links.new(add_r.outputs["Value"], bsdf.inputs["Roughness"])
+    else:
+        bsdf.inputs["Roughness"].default_value = max(0.32, min(0.95, 0.76 + rough_bias))
+
+    if maps.get("normal") and Path(maps["normal"]).exists():
+        tex_n = _add_img(Path(maps["normal"]), "Non-Color")
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = normal_strength
+        nt.links.new(tex_n.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     _MAT_CACHE[name] = mat
@@ -352,14 +459,14 @@ def make_tex_mat(
     wave = nt.nodes.new("ShaderNodeTexWave")
     wave.wave_type = "BANDS"
     wave.bands_direction = "DIAGONAL"
-    wave.inputs["Scale"].default_value = 48.0
-    wave.inputs["Distortion"].default_value = 1.0
+    wave.inputs["Scale"].default_value = 52.0
+    wave.inputs["Distortion"].default_value = 1.2
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.045
-    bump.inputs["Distance"].default_value = 0.005
+    bump.inputs["Strength"].default_value = 0.085
+    bump.inputs["Distance"].default_value = 0.007
     map_r = nt.nodes.new("ShaderNodeMapRange")
-    map_r.inputs["To Min"].default_value = max(0.55, rough - 0.08)
-    map_r.inputs["To Max"].default_value = min(0.95, rough + 0.07)
+    map_r.inputs["To Min"].default_value = max(0.72, rough - 0.10)
+    map_r.inputs["To Max"].default_value = min(0.90, rough + 0.08)
 
     nt.links.new(tex_coord.outputs["UV"], mapping.inputs["Vector"])
     nt.links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
@@ -818,17 +925,16 @@ def _add_crown_strand_ridges(
     """Add sculpted multi-strand crown wave ridges safely above hair cap (zero HeadMesh Z-fighting)."""
     for si in range(count):
         t = (si / max(1, count - 1)) - 0.5
-        rx = t * 0.44
-        rz = z_top - abs(t) * 0.08
+        rx = t * 0.40
+        rz = (z_top - 0.11) - abs(t) * 0.06
         add_primitive_part(
             f"{name}_CrownRidge_{si}",
-            "cyl",
-            (rx, 0.01, rz),
-            (0.12, 0.10, length_y),
-            (math.pi * 0.5 - 0.10, 0.0, t * 0.22),
+            "sphere",
+            (rx, 0.02, rz),
+            (0.15, length_y * 0.92, 0.11),
+            (-0.10, 0.0, t * 0.18),
             m_hair,
             head,
-            bevel=0.02,
             smooth=True,
         )
 
@@ -919,8 +1025,8 @@ def _add_human_hair(name: str, head: bpy.types.Object, hair_style: str, hair_rgb
     else:  # slick_part / pompadour
         add_primitive_part(f"{name}_SlickTop", "sphere", (0, 0.03, 0.49), (0.81, 0.80, 0.46), (0, 0, 0), m_hair, head)
         _add_crown_strand_ridges(name, head, m_hair, count=8, z_top=0.69, length_y=0.64)
-        for swi, (sx, sz, srot) in enumerate([(-0.15, 0.61, 0.14), (0.02, 0.63, 0.0), (0.18, 0.60, -0.16)]):
-            add_primitive_part(f"{name}_SlickLock_{swi}", "cyl", (sx, -0.26, sz), (0.16, 0.24, 0.15), (-0.24, 0, srot), m_hair, head, bevel=0.025)
+        for swi, (sx, sz, srot) in enumerate([(-0.14, 0.54, 0.12), (0.02, 0.56, 0.0), (0.16, 0.53, -0.14)]):
+            add_primitive_part(f"{name}_SlickLock_{swi}", "sphere", (sx, -0.22, sz), (0.19, 0.22, 0.13), (-0.18, 0, srot), m_hair, head, smooth=True)
         add_primitive_part(f"{name}_SlickBack", "cyl", (0, 0.13, 0.32), (0.76, 0.54, 0.38), (0, 0, 0), m_hair, head, bevel=0.04)
 
 
@@ -1155,6 +1261,40 @@ HUMAN_PRESETS = {
         "glasses": False,
         "scale": 1.0,
     },
+    "lawyer": {
+        "torso": "lawyer_suit.png",
+        "arm": "lawyer_sleeve.png",
+        "leg": "pants_dark.png",
+        "hair_style": "slick_part",
+        "hair_rgba": (0.14, 0.10, 0.08, 1.0),
+        "skin_rgba": (0.85, 0.55, 0.40, 1.0),
+        "hat": None,
+        "glasses": True,
+        "scale": 1.02,
+        "torso_atlas_3x2": True,
+    },
+    "classmate_a": {
+        "torso": "hoodie_navy.png",
+        "arm": "hoodie_navy_sleeve.png",
+        "leg": "pants_denim.png",
+        "hair_style": "spiky",
+        "hair_rgba": (0.22, 0.13, 0.08, 1.0),
+        "skin_rgba": (0.84, 0.53, 0.37, 1.0),
+        "hat": None,
+        "glasses": False,
+        "scale": 0.94,
+    },
+    "classmate_b": {
+        "torso": "hoodie_emerald.png",
+        "arm": "hoodie_emerald_sleeve.png",
+        "leg": "plaid_grey.png",
+        "hair_style": "pigtails",
+        "hair_rgba": (0.14, 0.09, 0.07, 1.0),
+        "skin_rgba": (0.78, 0.48, 0.33, 1.0),
+        "hat": None,
+        "glasses": False,
+        "scale": 0.93,
+    },
 }
 
 
@@ -1205,7 +1345,7 @@ def build_human_npc(name: str, preset: str = "townsperson", overrides: dict | No
     if cfg.get("glasses"):
         m_gl = make_pbr_mat("GlassesRim", (0.10, 0.10, 0.13, 1.0), rough=0.25, metallic=0.45, surface="metal")
         for side, gx in [("L", 0.115), ("R", -0.115)]:
-            add_primitive_part(f"{name}_Glass_{side}", "torus", (gx, -0.352, 0.342), (0.155, 0.045, 0.145), (math.pi * 0.5, 0, 0), m_gl, head)
+            add_primitive_part(f"{name}_Glass_{side}", "torus", (gx, -0.352, 0.342), (0.145, 0.125, 0.036), (math.pi * 0.5, 0, 0), m_gl, head)
         add_primitive_part(f"{name}_GlassBridge", "cube", (0, -0.352, 0.342), (0.08, 0.03, 0.025), (0, 0, 0), m_gl, head)
 
     return {

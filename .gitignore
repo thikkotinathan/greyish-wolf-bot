@@ -16,9 +16,11 @@ assets/gags/*_raw.mp4
 # Preview images
 assets/preview_*.jpg
 
-# Local Blender cache & downloaded binary
+# Local Blender cache & downloaded binary / CC0 asset library binaries
 blender-app/
 blender.tar.xz
+assets/library/textures/
+assets/library/models/
 
 # Sensitive OAuth credentials, tokens, env files & private keys (use GitHub Secrets in cloud)
 credentials/*.json

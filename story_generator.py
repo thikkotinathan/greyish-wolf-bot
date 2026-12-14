@@ -17,6 +17,7 @@ EPISODES_DIR = BASE_DIR / "episodes"
 HISTORY_PATH = EPISODES_DIR / "history.json"
 WORK_DIR = BASE_DIR / "work"
 LESSONS_PATH = BASE_DIR / "LEARNED_LESSONS.md"
+FAILED_ATTEMPTS_PATH = WORK_DIR / "failed_attempts.json"
 
 GAG_CLIP_1080P60 = "assets/gags/backrooms_crab_rave_clean.mp4"
 GAG_CLIP_720P30 = "assets/gags/backrooms_crab_rave_clean_720p30.mp4"
@@ -47,6 +48,7 @@ VALID_ENVIRONMENTS = {
     "living_room",
     "school_hallway",
     "town_square",
+    "house_exterior",
     "spaceship_bridge",
     "shrink_school",
     "underwater_lab",
@@ -61,6 +63,9 @@ VALID_PRESETS = {
     "best_friend_girl",
     "teacher",
     "mayor",
+    "lawyer",
+    "classmate_a",
+    "classmate_b",
     "neighbor",
     "shopkeeper",
     "townsperson",
@@ -273,14 +278,14 @@ CURATED_STORIES: list[dict[str, Any]] = [
             _beat("school_hallway", "over_shoulder", "talk_fast", "teacher", ["neutral", "smirk"], "curious", "click",
                   "I learned every class purely by listening closely.", props=[], pause=0.14, act=2),
             _beat("school_hallway", "prop_insert", "idle_look", "gw", ["scared_side_glance", "wide_eyed_shock"], "tense", "fire_crackle",
-                  "Then at two o'clock, black smoke poured under doors!", props=["door"], pause=0.14, act=2),
+                  "Then at two o'clock, black smoke poured under doors!", props=["door", "smoke_plume"], pause=0.14, act=2),
             _beat("school_hallway", "whip_pan", "press_button", "leo", ["panicked_scream", "wide_eyed_shock"], "panic", "spark",
                   "Leo smashed the alarm button, yet cut wires stayed silent!", props=["red_button"], pause=0.14, act=2),
             _beat("school_hallway", "crash_zoom", "recoil", "teacher", ["panicked_scream", "crying"], "panic", "door_slam",
                   "Someone jammed the exit lever outside, trapping our class!", props=["lever"], pause=0.16, act=2),
             # Act 3 (24-44s)
             _beat("school_hallway", "closeup_face", "panic_hands", "gw", ["scared_side_glance", "panicked_scream"], "panic", "fire_crackle",
-                  "Thick gray smoke filled halls while panicked classmates coughed!", props=[], pause=0.14, act=3),
+                  "Thick gray smoke filled halls while panicked classmates coughed!", props=["smoke_plume"], pause=0.14, act=3),
             _beat("school_hallway", "over_shoulder", "lean_in", "gw", ["wide_eyed_shock", "angry_furrowed"], "tense", "footsteps",
                   "Listening carefully, I heard heavy boots climb onto the roof!", props=[], pause=0.14, act=3),
             _beat("school_hallway", "push_in", "recoil", "mayor", ["smirk", "angry_furrowed"], "reveal", "intercom",
@@ -292,25 +297,25 @@ CURATED_STORIES: list[dict[str, Any]] = [
             _beat("school_hallway", "crash_zoom", "recoil", "gw", ["wide_eyed_shock", "angry_furrowed"], "reveal", "whoosh",
                   "One fierce rip tore eight years of bandages completely off!", props=[], pause=0.16, act=3),
             _beat("school_hallway", "wide_establish", "point_up", "gw", ["wide_eyed_shock", "smirk"], "reveal", "spark",
-                  "My blue eyes saw cool air cracks through smoke!", props=[], pause=0.16, act=3),
+                  "My blue eyes saw cool air cracks through smoke!", props=["smoke_plume"], pause=0.16, act=3),
             # Act 4 (44-60s)
             _beat("school_hallway", "over_shoulder", "talk_fast", "leo", ["wide_eyed_shock", "happy_grin"], "chase", "pop",
                   "Leo gasped at my eyes while I whispered plans.", props=[], pause=0.14, act=4),
             _beat("school_hallway", "prop_insert", "point_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "click",
-                  "My sight found one floor hatch behind science lockers.", props=["door"], pause=0.14, act=4),
+                  "My sight found one floor hatch behind science lockers.", props=["floor_hatch"], pause=0.14, act=4),
             _beat("school_hallway", "chase_follow", "walk_in", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
-                  "Holding Leo, I guided twenty kids past thick haze.", props=[], pause=0.14, act=4),
+                  "Holding Leo, I guided twenty kids past thick haze.", props=["smoke_plume"], pause=0.14, act=4),
             _beat("school_hallway", "prop_insert", "pull_lever", "leo", ["angry_furrowed", "smirk"], "chase", "hatch_creak",
-                  "Together we pried that steel hatch wide open!", props=["lever", "door"], pause=0.14, act=4),
-            _beat("town_square", "orbit_left", "sprint_forward", "gw", ["wide_eyed_shock", "angry_furrowed"], "chase", "whoosh",
-                  "Everyone climbed safely underneath the smoking school roof.", props=[], pause=0.16, act=4),
+                  "Together we pried that steel hatch wide open!", props=["lever", "floor_hatch"], pause=0.14, act=4),
+            _beat("house_exterior", "orbit_left", "sprint_forward", "gw", ["wide_eyed_shock", "angry_furrowed"], "chase", "whoosh",
+                  "Everyone climbed safely underneath the smoking roof walkway!", props=["smoke_plume"], pause=0.16, act=4),
             # Act 5 (60-76s)
             _beat("town_square", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "panic", "alarm",
                   "Looking up, we saw the Mayor holding alarm cords!", props=["wall_socket_cord"], pause=0.14, act=5),
             _beat("town_square", "whip_pan", "panic_hands", "mayor", ["panicked_scream", "angry_furrowed"], "panic", "intercom",
-                  "'Shut gates!' he roared smashing his courtyard switch!", props=["red_button"], pause=0.14, act=5),
-            _beat("town_square", "chase_follow", "sprint_forward", "leo", ["angry_furrowed", "wide_eyed_shock"], "chase", "footsteps",
-                  "Iron doors slammed as sparks dropped beside everyone!", props=["door"], pause=0.14, act=5),
+                  "'Shut gates!' he roared smashing his courtyard switch!", props=["red_button", "iron_gate"], pause=0.14, act=5),
+            _beat("town_square", "chase_follow", "sprint_forward", "leo", ["angry_furrowed", "wide_eyed_shock"], "chase", "spark",
+                  "Iron doors slammed as sparks dropped beside everyone!", props=["iron_gate"], pause=0.14, act=5),
             _beat("town_square", "over_shoulder", "grab_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "whoosh",
                   "My blue sight pinpointed his rigged gate cord fast.", props=["wall_socket_cord"], pause=0.14, act=5),
             _beat("town_square", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "happy_grin"], "triumph", "unplug",
@@ -575,40 +580,40 @@ CURATED_STORIES: list[dict[str, Any]] = [
         "shots": [
             # Act 1
             _beat("town_square", "dutch_hook", "point_up", "gw", ["neutral", "wide_eyed_shock"], "curious", "bass_drop",
-                  "In this town, every raindrop falls upward into clouds.", props=["door"], pause=0.16, act=1),
+                  "In this town, every raindrop falls upward into clouds.", props=[], pause=0.16, act=1),
             _beat("town_square", "wide_establish", "idle_look", "gw", ["wide_eyed_shock", "neutral"], "curious", "thunder_wind",
                   "During storms, anything left untied floats straight off cobblestone streets.", props=["vehicle"], pause=0.14, act=1),
-            _beat("kitchen", "over_shoulder", "nod", "mom", ["happy_grin", "neutral"], "happy", "door_slam",
-                  "Mom chained our bikes down and bolted doors tight.", props=["door"], pause=0.14, act=1),
+            _beat("house_exterior", "over_shoulder", "nod", "mom", ["happy_grin", "neutral"], "happy", "door_slam",
+                  "Mom chained our bikes beside porches and bolted doors tight.", props=["door"], pause=0.14, act=1),
             _beat("kitchen", "closeup_face", "wave", "max", ["happy_grin", "smirk"], "happy", "pop",
-                  "Best friend Max teased me holding toast and rope.", props=["food_plate"], pause=0.14, act=1),
+                  "Best friend Max teased me holding toast beside our table.", props=["food_plate"], pause=0.14, act=1),
             # Act 2
             _beat("town_square", "wide_establish", "walk_in", "gw", ["neutral", "scared_side_glance"], "tense", "thunder_wind",
                   "One afternoon, storm clouds rolled faster than morning clocks.", props=["alarm_clock"], pause=0.14, act=2),
-            _beat("town_square", "whip_pan", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "panic", "gasp",
-                  "Puddles drifted skyward, lifting puppy Milo off his collar!", props=["vehicle"], pause=0.14, act=2),
+            _beat("house_exterior", "whip_pan", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "panic", "gasp",
+                  "Puddles drifted skyward, lifting puppy Milo off front grass!", props=["dog_pet"], pause=0.14, act=2),
             _beat("gravity_city", "crash_zoom", "jump_float", "gw", ["panicked_scream", "wide_eyed_shock"], "panic", "whoosh",
-                  "Spinning in silver mist, Milo vanished above dark clouds!", props=["door"], pause=0.14, act=2),
+                  "Spinning in silver mist, Milo vanished above dark clouds!", props=["dog_pet"], pause=0.14, act=2),
             _beat("town_square", "over_shoulder", "panic_hands", "mom", ["crying", "sad_frown"], "tense", "thunder_wind",
                   "Mom wept beside cars that disappeared into clouds yearly.", props=["vehicle"], pause=0.16, act=2),
             # Act 3
-            _beat("town_square", "chase_follow", "grab_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
+            _beat("house_exterior", "chase_follow", "grab_prop", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
                   "Refusing defeat, I grabbed heavy cord and chased raindrops.", props=["wall_socket_cord"], pause=0.14, act=3),
             _beat("gravity_city", "push_in", "jump_float", "gw", ["wide_eyed_shock", "scared_side_glance"], "tense", "thunder_wind",
                   "Holding onto a rising cart, I sailed straight skyward!", props=["vehicle"], pause=0.14, act=3),
             _beat("gravity_city", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
-                  "Above dense clouds floated an entire hidden wooden sky city!", props=["door"], pause=0.16, act=3),
+                  "Above dense clouds floated an entire hidden wooden sky city!", props=["ladder"], pause=0.16, act=3),
             _beat("gravity_city", "low_angle_hero", "point_up", "mayor", ["smirk", "angry_furrowed"], "reveal", "factory_hum",
                   "Sky pirates aimed giant storm magnets collecting treasure below!", props=["treasure_gold", "lever"], pause=0.14, act=3),
             _beat("gravity_city", "prop_insert", "idle_look", "gw", ["angry_furrowed", "wide_eyed_shock"], "panic", "click",
-                  "Inside shiny cages sat stolen gold, bikes, and shivering Milo!", props=["treasure_gold"], pause=0.14, act=3),
+                  "Inside shiny cages sat stolen gold, bikes, and shivering Milo!", props=["treasure_gold", "dog_pet"], pause=0.14, act=3),
             _beat("gravity_city", "over_shoulder", "recoil", "gw", ["scared_side_glance", "angry_furrowed"], "tense", "whoosh",
                   "Snapping phone photos fast, I slid down safely home.", props=["phone"], pause=0.16, act=3),
             # Act 4
             _beat("kitchen", "over_shoulder", "talk_fast", "max", ["wide_eyed_shock", "angry_furrowed"], "tense", "pop",
-                  "Next morning I climbed inside and showed Max photos.", props=["phone", "door"], pause=0.14, act=4),
+                  "Next morning I opened our door and showed Max photos.", props=["phone", "door"], pause=0.14, act=4),
             _beat("kitchen", "closeup_face", "nod", "max", ["angry_furrowed", "smirk"], "chase", "click",
-                  "Max strapped heavy packs on so neither drifted away.", props=["alarm_clock"], pause=0.14, act=4),
+                  "Max strapped heavy packs on beside our kitchen table.", props=["alarm_clock"], pause=0.14, act=4),
             _beat("gravity_city", "push_in", "jump_float", "max", ["scared_side_glance", "angry_furrowed"], "chase", "thunder_wind",
                   "Wait—at drizzle time we rode a supply cart up!", props=["vehicle"], pause=0.14, act=4),
             _beat("gravity_city", "chase_follow", "walk_in", "gw", ["angry_furrowed", "talking_open"], "chase", "footsteps",
@@ -619,11 +624,11 @@ CURATED_STORIES: list[dict[str, Any]] = [
             _beat("gravity_city", "whip_pan", "recoil", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
                   "Too late—speakers yelled: 'Kids detected near pet cages!'", props=["golden_mic"], pause=0.16, act=5),
             _beat("gravity_city", "crash_zoom", "talk_fast", "mayor", ["angry_furrowed", "smirk"], "panic", "alarm_clock",
-                  "'Drop their weights!' shouted the Captain smashing his button!", props=["red_button", "lever"], pause=0.14, act=5),
+                  "'Drop their weights!' shouted the Captain smashing his button!", props=["red_button"], pause=0.14, act=5),
             _beat("gravity_city", "over_shoulder", "panic_hands", "max", ["panicked_scream", "wide_eyed_shock"], "panic", "thunder_wind",
                   "Max dangled over sky clutching one thin frayed cord!", props=["wall_socket_cord"], pause=0.14, act=5),
             _beat("gravity_city", "low_angle_hero", "cheer", "gw", ["wide_eyed_shock", "happy_grin"], "reveal", "spark",
-                  "Suddenly Milo broke free, tackled guards, and saved Max!", props=["door"], pause=0.16, act=5),
+                  "Suddenly Milo broke free, tackled guards, and saved Max!", props=["dog_pet"], pause=0.16, act=5),
             _beat("gravity_city", "prop_insert", "pull_plug", "gw", ["angry_furrowed", "smirk"], "triumph", "unplug",
                   "Then I gripped and unplugged the cloud magnet cord!", props=["wall_socket_cord"], pause=0.20, act=5),
             # Act 6
@@ -1015,6 +1020,78 @@ CURATED_STORIES: list[dict[str, Any]] = [
                   "Now Vance's palace reads zero, yet his clock just started ticking.", props=["house_plaque", "alarm_clock"], pause=0.40, act=6, time_of_day="night"),
         ],
     },
+    {
+        "premise_id": "mayor_lawyer_house_rule",
+        "universe": "suburban_lawyer_eviction_mystery",
+        "environment_type": "house_exterior",
+        "gag_candidate": False,
+        "title": "In This Town, The Mayor Can Evict You At Two O'Clock #Shorts",
+        "hook": "In this town, the Mayor's lawyer can seize your home if you are one second late.",
+        "theme": "mayor_lawyer_deed_mystery",
+        "twist": "Cutting cleanly from town hall onto our front lawn proved the Mayor forged every kitchen clock ten minutes fast—until we plugged in the real city clock.",
+        "cast": [
+            {"id": "mom", "preset": "mom", "label": "Mom"},
+            {"id": "max", "preset": "best_friend_boy", "label": "Max"},
+            {"id": "lawyer", "preset": "lawyer", "label": "Lawyer Sterling"},
+            {"id": "mayor", "preset": "mayor", "label": "Mayor Vance"},
+        ],
+        "shots": [
+            # Act 1: Cozy sunlit house exterior & full breakfast dining routine
+            _beat("house_exterior", "dutch_hook", "point_up", "gw", ["neutral", "happy_grin"], "curious", "bass_drop",
+                  "In this town, late rent means losing your home forever.", props=["house_plaque"], pause=0.16, act=1),
+            _beat("kitchen", "wide_establish", "nod", "mom", ["happy_grin", "neutral"], "happy", "pop",
+                  "At breakfast, Mom set buttered toast on our dining table.", props=["food_plate", "coffee_cup"], pause=0.14, act=1),
+            _beat("kitchen", "over_shoulder", "talk_fast", "mom", ["smirk", "neutral"], "happy", "clock_tick",
+                  "Every family kept gold coins ready before two o'clock daily.", props=["treasure_gold"], pause=0.14, act=1),
+            _beat("house_exterior", "push_in", "wave", "max", ["happy_grin", "smirk"], "happy", "whoosh",
+                  "Best friend Max walked up our porch steps past flower planters.", props=["house_plaque"], pause=0.14, act=1),
+            # Act 2: Mayor & Lawyer walk in cleanly on the new lawn entrance setup!
+            _beat("town_square", "wide_establish", "point_up", "mayor", ["smirk", "angry_furrowed"], "tense", "footsteps",
+                  "Downtown at one-fifty, Mayor Vance grinned at his gold ledger.", props=["book"], pause=0.14, act=2),
+            _beat("house_exterior", "chase_follow", "walk_in", "lawyer", ["smirk", "talking_open"], "tense", "footsteps",
+                  "Promptly, Lawyer Sterling marched cleanly up our front stone walkway!", props=["folder"], pause=0.16, act=2),
+            _beat("house_exterior", "over_shoulder", "talk_fast", "mayor", ["angry_furrowed", "smirk"], "panic", "door_slam",
+                  "Beside our porch door, Vance barked: 'Two o'clock—sign over keys!'", props=["door", "folder"], pause=0.16, act=2),
+            _beat("living_room", "closeup_face", "recoil", "mom", ["sad_tear", "wide_eyed_shock"], "panic", "clock_tick",
+                  "Inside, our wall clock read two while suitcases sat ready!", props=["suitcase", "alarm_clock"], pause=0.14, act=2),
+            _beat("living_room", "over_shoulder", "idle_look", "gw", ["curious", "angry_furrowed"], "tense", "pop",
+                  "Wait—Max's digital phone clock still showed one fifty-one!", props=["phone", "alarm_clock"], pause=0.16, act=2),
+            # Act 3: Midnight investigation at Town Hall
+            _beat("town_square", "chase_follow", "walk_in", "gw", ["determined", "scared_side_glance"], "tense", "footsteps",
+                  "Under starry midnight skies, Max and I crept past lamp posts.", props=["alarm_clock"], pause=0.14, act=3, time_of_day="night"),
+            _beat("house_exterior", "prop_insert", "grab_prop", "max", ["scared_side_glance", "wide_eyed_shock"], "tense", "hatch_creak",
+                  "Behind Mayor Vance's mansion lawn, we opened his cellar floor hatch!", props=["floor_hatch"], pause=0.16, act=3, time_of_day="night"),
+            _beat("billionaire_bunker", "wide_establish", "recoil", "gw", ["wide_eyed_shock", "panicked_scream"], "reveal", "bass_drop",
+                  "Smoke drifted beside humming cabinets rewiring every clock ten minutes fast!", props=["smoke_plume", "wall_socket_cord"], pause=0.16, act=3, time_of_day="night"),
+            _beat("billionaire_bunker", "over_shoulder", "lean_in", "max", ["angry_furrowed", "wide_eyed_shock"], "reveal", "click",
+                  "Inside brass books, Vance and Sterling listed twelve stolen houses!", props=["book", "folder"], pause=0.14, act=3, time_of_day="night"),
+            # Act 4: Counter-plan & Return at Dawn
+            _beat("kitchen", "wide_establish", "talk_fast", "mom", ["determined", "happy_grin"], "chase", "pop",
+                  "Next morning beside warm mugs, Mom, Max, and I planned.", props=["coffee_cup", "phone"], pause=0.14, act=4),
+            _beat("house_exterior", "over_shoulder", "walk_in", "lawyer", ["smirk", "neutral"], "tense", "footsteps",
+                  "At one fifty-two, Lawyer Sterling strode onto our lawn again.", props=["folder", "door"], pause=0.14, act=4),
+            _beat("house_exterior", "push_in", "talk_fast", "gw", ["determined", "smirk"], "chase", "whoosh",
+                  "Opening our front door calmly, I invited Max beside our gate!", props=["door"], pause=0.14, act=4),
+            _beat("billionaire_bunker", "chase_follow", "sprint_forward", "max", ["determined", "angry_furrowed"], "chase", "footsteps",
+                  "Meanwhile Max raced into the cellar straight toward Vance's breaker!", props=["wall_socket_cord"], pause=0.16, act=4),
+            # Act 5: Confrontation & Master Cord Pull
+            _beat("billionaire_bunker", "whip_pan", "panic_hands", "mayor", ["angry_furrowed", "panicked_scream"], "panic", "intercom",
+                  "'Lock those cellar gates!' shouted Mayor Vance hitting emergency switches!", props=["red_button", "iron_gate"], pause=0.16, act=5),
+            _beat("billionaire_bunker", "crash_zoom", "recoil", "lawyer", ["panicked_scream", "sweating_nervous"], "panic", "spark",
+                  "Iron gates clanged spitting bright sparks across Sterling's briefcase!", props=["iron_gate", "folder"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "low_angle_hero", "point_up", "max", ["determined", "happy_grin"], "reveal", "whoosh",
+                  "Max wedged our tall wooden ladder blocking iron bars open!", props=["ladder", "iron_gate"], pause=0.14, act=5),
+            _beat("billionaire_bunker", "prop_insert", "pull_plug", "gw", ["determined", "smirk"], "triumph", "unplug",
+                  "Then I gripped Vance's rigged master clock cord and unplugged it!", props=["wall_socket_cord", "alarm_clock"], pause=0.20, act=5),
+            # Act 6: Triumph & Clean Twist
+            _beat("house_exterior", "wide_establish", "cheer", "mom", ["happy_grin", "sad_tear"], "triumph", "warm_chime",
+                  "Every neighbor cheered outside our lawn as sirens hauled Vance away!", props=["house_plaque"], pause=0.16, act=6),
+            _beat("kitchen", "over_shoulder", "cheer", "max", ["happy_grin", "neutral"], "happy", "pop",
+                  "Mom poured warm cocoa while breakfast plates filled our table!", props=["coffee_cup", "food_plate"], pause=0.14, act=6),
+            _beat("house_exterior", "push_in", "shrug", "gw", ["smirk", "wide_eyed_shock"], "reveal", "pop_ding",
+                  "Now our clock reads true, though Lawyer Sterling kept one spare key.", props=["alarm_clock", "house_plaque"], pause=0.40, act=6, time_of_day="night"),
+        ],
+    },
 ]
 
 
@@ -1075,13 +1152,17 @@ def _sync_beat_visuals(sh: dict[str, Any]):
 
     # Strip unrelated dummy 'door' props when the shot narration never mentions doors/hatches/mirrors/gates
     if "door" in props and not re.search(
-        r"\b(?:door|doors|airlock|hatch|trapdoor|mirror|mirrors|gate|gates|locked|cellar)\b", txt
+        r"\b(?:door|doors|airlock|mirror|mirrors|gate|gates|locked|cellar)\b", txt
     ):
         props = [p for p in props if p != "door"]
 
     # Map spoken keywords strictly to safe built-in grounded props matching review_frames ALIGNMENT_RULES
     keyword_props: list[tuple[str, str]] = [
-        (r"\b(?:unplug|unplugged|plug|cord|cable|socket|outlet)\b", "wall_socket_cord"),
+        (r"\b(?:unplug|unplugged|plug|cord|cords|cable|cables|socket|outlet)\b", "wall_socket_cord"),
+        (r"\b(?:smoke|fumes|haze|smoldering)\b", "smoke_plume"),
+        (r"\b(?:hatch|hatches|trapdoor|trapdoors)\b", "floor_hatch"),
+        (r"\b(?:iron doors|iron gates|courtyard gates|steel gates|shut gates)\b", "iron_gate"),
+        (r"\b(?:puppy|dog|dogs|milo)\b", "dog_pet"),
         (r"\b(?:chalkboard|eat your toast|pop quiz)\b", "chalkboard_quiz" if "quiz" in txt else "chalkboard_toast"),
         (r"\b(?:suitcase|suitcases|luggage)\b", "suitcase"),
         (r"\b(?:ladder|ladders)\b", "ladder"),
@@ -1093,17 +1174,17 @@ def _sync_beat_visuals(sh: dict[str, Any]):
         (r"\b(?:gift|gifts|present|presents)\b", "gift_box"),
         (r"\b(?:laptop|computer|monitor)\b", "laptop"),
         (r"\b(?:folder|folders|document|documents|evidence|blueprint|blueprints)\b", "folder"),
-        (r"\b(?:coffee|cup|cups|mug|cocoa)\b", "coffee_cup"),
+        (r"\b(?:coffee|cup|cups|mug|mugs|cocoa)\b", "coffee_cup"),
         (r"\b(?:bell|bells)\b", "bell"),
         (r"\b(?:mic|microphone|intercom|speaker|beam|beams)\b", "golden_mic"),
         (r"\b(?:ruler|shrink|inch)\b", "giant_ruler"),
         (r"\b(?:lever|dial)\b", "lever"),
-        (r"\b(?:button|switch)\b", "spaceship_console" if "spaceship" in env else "red_button"),
-        (r"\b(?:door|doors|airlock|hatch|trapdoor|mirror|mirrors|gate|gates)\b", "door"),
+        (r"\b(?:button|switch|switches)\b", "spaceship_console" if "spaceship" in env else "red_button"),
+        (r"\b(?:door|doors|airlock|mirror|mirrors|gate|gates)\b", "door"),
         (r"\b(?:phone|trivia|riddles)\b", "phone"),
         (r"\b(?:laser|blaster)\b", "laser_blaster"),
         (r"\b(?:alarm clock|(?<!o')clock|clocks)\b", "alarm_clock"),
-        (r"\b(?:toast|plate|pie|pizza|breakfast|supper)\b", "food_plate"),
+        (r"\b(?:toast|plate|plates|pie|pizza|breakfast|supper)\b", "food_plate"),
         (r"\b(?:car|cars|bus|truck|van|cart)\b", "vehicle"),
     ]
     matched_props: list[str] = []
@@ -1260,7 +1341,11 @@ def validate_story_coherence(story: dict[str, Any]) -> list[str]:
         issues.append(f"word_count_out_of_68_88s_range:{words}")
 
     prop_rules = (
-        (r"\b(?:unplug|unplugged|plug|cord|socket|outlet|cable)\b", ("wall_socket_cord",)),
+        (r"\b(?:unplug|unplugged|plug|cord|cords|socket|outlet|cable|cables)\b", ("wall_socket_cord",)),
+        (r"\b(?:smoke|fumes|haze|smoldering)\b", ("smoke_plume",)),
+        (r"\b(?:hatch|hatches|trapdoor|trapdoors)\b", ("floor_hatch", "door")),
+        (r"\b(?:iron doors|iron gates|courtyard gates|steel gates|shut gates)\b", ("iron_gate", "door")),
+        (r"\b(?:puppy|dog|dogs|milo)\b", ("dog_pet",)),
         (r"\b(?:suitcase|suitcases|luggage)\b", ("suitcase",)),
         (r"\b(?:ladder|ladders)\b", ("ladder",)),
         (r"\b(?:book|books|ledger|rulebook|diary|journal)\b", ("book",)),
@@ -1270,13 +1355,13 @@ def validate_story_coherence(story: dict[str, Any]) -> list[str]:
         (r"\b(?:gift|gifts|present|presents)\b", ("gift_box",)),
         (r"\b(?:laptop|computer|monitor)\b", ("laptop",)),
         (r"\b(?:folder|folders|document|documents|evidence|blueprint|blueprints)\b", ("folder",)),
-        (r"\b(?:coffee|cup|cups|mug|cocoa)\b", ("coffee_cup",)),
+        (r"\b(?:coffee|cup|cups|mug|mugs|cocoa)\b", ("coffee_cup",)),
         (r"\b(?:bell|bells)\b", ("bell",)),
-        (r"\b(?:button|switch)\b", ("red_button", "spaceship_console")),
+        (r"\b(?:button|switch|switches)\b", ("red_button", "spaceship_console")),
         (r"\b(?:lever|dial)\b", ("lever",)),
-        (r"\b(?:door|doors|airlock|hatch|trapdoor|mirror)\b", ("door",)),
-        (r"\b(?:mic|microphone|beam|beams)\b", ("golden_mic", "beam_stream")),
-        (r"\b(?:toast|plate|pie|pizza|breakfast|supper)\b", ("food_plate",)),
+        (r"\b(?:door|doors|airlock|mirror)\b", ("door", "iron_gate")),
+        (r"\b(?:mic|microphone|intercom|beam|beams)\b", ("golden_mic", "beam_stream")),
+        (r"\b(?:toast|plate|plates|pie|pizza|breakfast|supper)\b", ("food_plate",)),
         (r"\b(?:phone|trivia|riddles)\b", ("phone",)),
         (r"\b(?:alarm clock|(?<!o')clock|clocks)\b", ("alarm_clock",)),
         (r"\b(?:laser|blaster)\b", ("laser_blaster",)),
@@ -1757,11 +1842,72 @@ def maybe_attach_end_gag(
     return story
 
 
+def load_quarantined_premises(max_age_hours: float = 24.0, fail_threshold: int = 2) -> set[str]:
+    """Return premise_ids that failed >= fail_threshold times within max_age_hours."""
+    if not FAILED_ATTEMPTS_PATH.exists():
+        return set()
+    try:
+        data = json.loads(FAILED_ATTEMPTS_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return set()
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=max_age_hours)
+    quarantined: set[str] = set()
+    for pid, rec in (data.items() if isinstance(data, dict) else ()):
+        if not isinstance(rec, dict):
+            continue
+        recent = []
+        for ts_str in rec.get("failures") or []:
+            try:
+                t = dt.datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+                if t >= cutoff:
+                    recent.append(ts_str)
+            except Exception:
+                pass
+        if len(recent) >= fail_threshold:
+            quarantined.add(str(pid))
+    return quarantined
+
+
+def record_failed_premise(premise_id: str, error_msg: str, max_age_hours: float = 24.0) -> int:
+    """Log a render/QA failure timestamp for premise_id cleanly into work/failed_attempts.json."""
+    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    data: dict[str, dict] = {}
+    if FAILED_ATTEMPTS_PATH.exists():
+        try:
+            loaded = json.loads(FAILED_ATTEMPTS_PATH.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except Exception:
+            data = {}
+    now = dt.datetime.now(dt.timezone.utc)
+    cutoff = now - dt.timedelta(hours=max_age_hours)
+    rec = data.get(premise_id) if isinstance(data.get(premise_id), dict) else {}
+    recent: list[str] = []
+    for ts_str in rec.get("failures") or []:
+        try:
+            t = dt.datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+            if t >= cutoff:
+                recent.append(ts_str)
+        except Exception:
+            pass
+    recent.append(now.isoformat())
+    data[premise_id] = {
+        "failures": recent[-10:],
+        "last_error": str(error_msg)[:400],
+        "updated_at": now.isoformat(),
+    }
+    tmp_p = FAILED_ATTEMPTS_PATH.with_suffix(f".tmp.{os.getpid()}")
+    tmp_p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    tmp_p.replace(FAILED_ATTEMPTS_PATH)
+    return len(recent)
+
+
 def generate_episode(
     out_path: Path | None = None,
     premise_override: str | None = None,
     episode_number_override: int | None = None,
     gag_override: bool | None = None,
+    exclude_premises: set[str] | list[str] | None = None,
 ) -> dict[str, Any]:
     history = load_history()
     past = history["episodes"]
@@ -1769,6 +1915,10 @@ def generate_episode(
     known = past + queued
     ep_num = episode_number_override or (max((int(e.get("episode_number", 0)) for e in known), default=0) + 1)
     used_ids = {e.get("premise_id", "") for e in known}
+    if not premise_override:
+        used_ids |= load_quarantined_premises()
+    if exclude_premises:
+        used_ids |= {str(p) for p in exclude_premises}
     used_titles = [e.get("title", "") for e in known]
     recent_envs = [e.get("environment_type", "") for e in known[-3:]]
     fitting_prior_count = sum(
@@ -1791,14 +1941,20 @@ def generate_episode(
     if story is None:
         curated = [s for s in CURATED_STORIES if s["premise_id"] not in used_ids]
         if curated:
-            # Prefer flagship stories not in avoid_envs, keeping robocats_factory / bandaged_blue_eyes first when unused
+            # Prefer new flagship stories (mayor_lawyer_house_rule, house_number_limit) and core flagships first when unused
             pref_envs = set(lessons.get("preferred_environments") or [])
             avoid_envs = set(lessons.get("avoid_environments") or [])
             flagship_order = {s["premise_id"]: idx for idx, s in enumerate(CURATED_STORIES)}
+            priority_pids = {
+                "mayor_lawyer_house_rule": 3,
+                "house_number_limit": 2,
+                "robocats_factory": 1,
+                "bandaged_blue_eyes": 1,
+            }
             curated_sorted = sorted(
                 curated,
                 key=lambda s: (
-                    1 if flagship_order.get(s["premise_id"], 99) < 2 else 0,
+                    priority_pids.get(s["premise_id"], 0),
                     (2 if s.get("environment_type") in pref_envs else 0)
                     - (3 if s.get("environment_type") in avoid_envs else 0)
                     - (4 if s.get("environment_type") in recent_envs else 0),
@@ -1931,6 +2087,7 @@ def main():
     parser = argparse.ArgumentParser(description="Greyish-wolf 6-Act Standalone Town Story Generator")
     parser.add_argument("--out", type=Path, default=WORK_DIR / "episode_script.json")
     parser.add_argument("--premise", type=str, default=None, help="Optional premise_id override (e.g. robocats_factory)")
+    parser.add_argument("--exclude-premises", type=str, default="", help="Comma-separated premise_ids to skip")
     parser.add_argument("--episode-number", type=int, default=None)
     parser.add_argument("--gag", action="store_true", help="Force-enable end-of-story Backrooms gag if connected")
     parser.add_argument("--no-gag", action="store_true", help="Disable end-of-story gag")
@@ -1939,11 +2096,12 @@ def main():
     parser.add_argument("--publish-at", type=str, default=None)
     args = parser.parse_args()
 
+    excl = {t.strip() for t in (args.exclude_premises or "").split(",") if t.strip()}
     gag_ov = True if args.gag else (False if args.no_gag else None)
     if args.commit_history:
         commit_episode_to_history(args.out, args.video_id, args.publish_at)
     else:
-        generate_episode(args.out, premise_override=args.premise, episode_number_override=args.episode_number, gag_override=gag_ov)
+        generate_episode(args.out, premise_override=args.premise, episode_number_override=args.episode_number, gag_override=gag_ov, exclude_premises=excl)
 
 
 if __name__ == "__main__":

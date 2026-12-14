@@ -11,7 +11,8 @@ from mathutils import Euler, Vector
 ASSETS_DIR = Path(__file__).resolve().parent
 TEX_DIR = ASSETS_DIR / "textures"
 
-from character_builder import add_primitive_part, create_uv_box, make_pbr_mat, make_tex_mat  # noqa: E402
+from asset_sourcer import import_library_blend_model  # noqa: E402
+from character_builder import add_primitive_part, create_uv_box, make_library_pbr_mat, make_pbr_mat, make_tex_mat  # noqa: E402
 
 
 def _box(name, loc, size, mat, parent, bevel=0.03, rot=(0.0, 0.0, 0.0)):
@@ -634,18 +635,31 @@ def build_cozy_kitchen(offset=(0.0, 0.0, 0.0)) -> dict:
     _part("K_PlantPot", "cyl", (4.15, 3.6, 0.32), (0.58, 0.58, 0.64), m_pot, root)
     _part("K_PlantTop", "sphere", (4.15, 3.6, 0.92), (0.76, 0.76, 0.74), m_leaf, root)
 
-    # Right-Bay Dining Table & Chairs (shifted strictly to x=2.60..4.35 so center & left acting lanes stay 100% unobstructed!)
-    _box("K_TableTop", (2.65, 0.75, 1.05), (1.90, 1.35, 0.12), m_wood, root, bevel=0.03)
-    for lx, ly in [(1.82, 0.18), (3.48, 0.18), (1.82, 1.32), (3.48, 1.32)]:
-        _box(f"K_TableLeg_{lx}_{ly}", (lx, ly, 0.52), (0.14, 0.14, 1.04), m_wood, root, bevel=0.02)
-    _box("K_Cereal", (2.42, 0.85, 1.30), (0.28, 0.14, 0.38), m_cereal, root, bevel=0.01, rot=(0, 0, 0.3))
-    _box("K_Plate", (2.98, 0.62, 1.13), (0.36, 0.36, 0.05), m_cab, root, bevel=0.01)
-    _part("K_PendantCord", "cyl", (2.65, 0.75, 4.75), (0.04, 0.04, 1.6), m_dark, root)
-    _part("K_PendantShade", "cone", (2.65, 0.75, 3.92), (0.85, 0.85, 0.42), m_gold, root)
+    # Full Human-Scale Right-Bay Dining Table (height=0.78m, width>=1.90m, depth>=0.93m) & 4 Grounded Chairs!
+    tbl_imp = import_library_blend_model("wooden_table", "K_DiningTable", target_dims=(0.0, 0.0, 0.78), location=(2.35, 0.75, 0.0), parent=root)
+    if tbl_imp is None:
+        _box("K_TableTop", (2.35, 0.75, 0.75), (1.92, 1.04, 0.06), m_wood, root, bevel=0.025)
+        for lx, ly in [(1.52, 0.34), (3.18, 0.34), (1.52, 1.16), (3.18, 1.16)]:
+            _box(f"K_TableLeg_{lx}_{ly}", (lx, ly, 0.36), (0.11, 0.11, 0.72), m_wood, root, bevel=0.015)
+    # Visible toast breakfast plate, butter, cereal box & coffee mug flush on table top (z=0.78)
+    _box("K_Cereal", (2.05, 0.92, 0.96), (0.26, 0.14, 0.36), m_cereal, root, bevel=0.01, rot=(0, 0, 0.3))
+    _part("K_Plate", "cyl", (2.52, 0.62, 0.80), (0.38, 0.38, 0.035), m_cab, root)
+    _box("K_ToastSlice", (2.52, 0.62, 0.835), (0.20, 0.20, 0.04), m_cereal, root, bevel=0.01)
+    _part("K_PendantCord", "cyl", (2.35, 0.75, 4.75), (0.04, 0.04, 1.6), m_dark, root)
+    _part("K_PendantShade", "cone", (2.35, 0.75, 3.92), (0.85, 0.85, 0.42), m_gold, root)
 
-    for ci, (cx, cy, rotz) in enumerate([(2.65, -0.25, 0.0), (3.85, 0.75, -1.57)]):
-        _box(f"K_ChairSeat_{ci}", (cx, cy, 0.62), (0.62, 0.60, 0.10), m_wood, root, bevel=0.02, rot=(0, 0, rotz))
-        _box(f"K_ChairBack_{ci}", (cx - 0.24 * math.sin(rotz), cy - 0.24 * math.cos(rotz), 1.02), (0.62, 0.10, 0.80), m_wood, root, bevel=0.02, rot=(0, 0, rotz))
+    # 4 Grounded Dining Chairs (seat_h=0.45m, back_h=0.90m, clean aisles)
+    chair_spots = [(2.35, 0.04, 0.0), (2.35, 1.46, math.pi), (1.22, 0.75, -math.pi * 0.5), (3.48, 0.75, math.pi * 0.5)]
+    for ci, (cx, cy, rotz) in enumerate(chair_spots):
+        ch_imp = import_library_blend_model("wooden_chair", f"K_Chair_{ci}", target_dims=(0.0, 0.0, 0.90), location=(cx, cy, 0.0), rot_z=rotz, parent=root)
+        if ch_imp is None:
+            _box(f"K_ChairSeat_{ci}", (cx, cy, 0.43), (0.50, 0.48, 0.06), m_wood, root, bevel=0.02, rot=(0, 0, rotz))
+            _box(f"K_ChairBack_{ci}", (cx - 0.21 * math.sin(rotz), cy - 0.21 * math.cos(rotz), 0.68), (0.50, 0.07, 0.46), m_wood, root, bevel=0.02, rot=(0, 0, rotz))
+            for chx in (-0.20, 0.20):
+                for chy in (-0.19, 0.19):
+                    wx = cx + chx * math.cos(rotz) - chy * math.sin(rotz)
+                    wy = cy + chx * math.sin(rotz) + chy * math.cos(rotz)
+                    _box(f"K_ChairLeg_{ci}_{chx}_{chy}", (wx, wy, 0.20), (0.06, 0.06, 0.40), m_wood, root, bevel=0.01)
 
     _box("K_WallClock", (0.35, 4.18, 3.35), (0.95, 0.10, 0.95), m_clock, root, bevel=0.02)
     k_hand_min = _box("K_ClockMin", (0.35, 4.10, 3.35), (0.05, 0.04, 0.34), m_dark, root, bevel=0.0)
@@ -733,8 +747,13 @@ def build_school_hallway(offset=(60.0, 0.0, 0.0)) -> dict:
     _box("S_Note1", (3.24, -0.30, 2.25), (0.04, 0.44, 0.44), m_note_y, root, bevel=0.0)
     _box("S_Note2", (3.24, 0.62, 1.95), (0.04, 0.50, 0.40), m_note_p, root, bevel=0.0)
     _box("S_ClassDoorFrame", (3.36, 2.65, 1.40), (0.14, 1.56, 2.80), m_wainscot, root, bevel=0.02)
-    _box("S_ClassDoor", (3.32, 2.65, 1.35), (0.18, 1.35, 2.7), m_door, root, bevel=0.03)
-    _box("S_Bench", (2.92, 0.25, 0.48), (0.68, 1.9, 0.14), m_door, root, bevel=0.02)
+    s_door_hinge = bpy.data.objects.new("S_ClassDoorHinge", None)
+    bpy.context.collection.objects.link(s_door_hinge)
+    s_door_hinge.parent = root
+    s_door_hinge.location = (3.32, 1.97, 0.0)
+    _box("S_ClassDoor", (0.0, 0.68, 1.35), (0.14, 1.36, 2.7), m_door, s_door_hinge, bevel=0.03)
+    _box("S_ClassDoorKnob", (-0.11, 1.18, 1.15), (0.10, 0.10, 0.08), m_gold, s_door_hinge, bevel=0.01)
+    _box("S_Bench", (2.92, -0.15, 0.48), (0.68, 1.8, 0.14), m_door, root, bevel=0.02)
     _box("S_Fountain", (3.12, 4.35, 0.92), (0.48, 0.56, 0.50), m_silver, root, bevel=0.03)
     _part("S_Trophy", "cone", (-3.15, 7.2, 2.72), (0.34, 0.34, 0.48), m_gold, root, rot=(math.pi, 0, 0))
     for px in (-2.55, 2.55):
@@ -742,6 +761,8 @@ def build_school_hallway(offset=(60.0, 0.0, 0.0)) -> dict:
         _part(f"S_Plant_{px:.1f}", "sphere", (px, 9.6, 0.96), (0.78, 0.78, 0.80), m_leaf, root)
 
     _box("S_Clock", (0, 10.32, 3.75), (0.95, 0.10, 0.95), m_clock, root, bevel=0.02)
+    s_hand_min = _box("S_ClockMin", (0, 10.24, 3.75), (0.05, 0.04, 0.34), m_dark, root, bevel=0.0)
+    s_hand_hr = _box("S_ClockHr", (0, 10.23, 3.75), (0.06, 0.04, 0.24), m_dark, root, bevel=0.0)
 
     for idx_l, yi in enumerate([-4.5, 0.0, 4.5, 8.5]):
         _box(f"S_Sky_{yi}", (0, yi, 5.22), (2.2, 2.0, 0.08), m_ceil_glow, root, bevel=0.01)
@@ -756,7 +777,7 @@ def build_school_hallway(offset=(60.0, 0.0, 0.0)) -> dict:
         lo.parent = root
         lo.location = (0, yi, 4.95)
 
-    return {"root": root}
+    return {"root": root, "clock_min": s_hand_min, "clock_hr": s_hand_hr, "door_hinge": s_door_hinge}
 
 
 def build_cozy_living_room(offset=(540.0, 0.0, 0.0)) -> dict:
@@ -765,8 +786,8 @@ def build_cozy_living_room(offset=(540.0, 0.0, 0.0)) -> dict:
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_floor = make_pbr_mat("LivingWoodFloor", (0.56, 0.36, 0.19, 1.0), rough=0.76, specular=0.14, surface="wood")
-    m_wall = make_pbr_mat("LivingPlasterWall", (0.92, 0.89, 0.82, 1.0), rough=0.88, specular=0.08, surface="plaster")
+    m_floor = make_library_pbr_mat("LivingWoodFloor", "wood", (0.72, 0.52, 0.34, 1.0), repeat=(3.5, 4.5))
+    m_wall = make_library_pbr_mat("LivingPlasterWall", "plaster", (0.94, 0.91, 0.85, 1.0), repeat=(2.5, 2.0))
     m_wain = make_pbr_mat("LivingWainscot", (0.36, 0.22, 0.13, 1.0), rough=0.80, specular=0.14, surface="wood")
     m_trim = make_pbr_mat("LivingTrimWhite", (0.96, 0.96, 0.94, 1.0), rough=0.78, specular=0.12, surface="wood")
     m_ceil = make_pbr_mat("LivingCeiling", (0.95, 0.95, 0.94, 1.0), rough=0.90, specular=0.06, surface="plaster")
@@ -821,11 +842,13 @@ def build_cozy_living_room(offset=(540.0, 0.0, 0.0)) -> dict:
     _box("L_WinBarV", (1.85, 5.88, 2.45), (0.08, 0.05, 1.48), m_trim, root, bevel=0.0)
     _box("L_WinBarH", (1.85, 5.88, 2.45), (1.92, 0.05, 0.08), m_trim, root, bevel=0.0)
 
-    # Oak Coffee Table + Bookcase on back-right wall + Standing Lamp & Potted Ficus visible in 9:16 portrait shots
-    _box("L_TableTop", (2.6, 2.4, 0.56), (1.45, 1.00, 0.10), m_wood, root, bevel=0.02)
-    for ldx in (-0.60, 0.60):
-        for ldy in (-0.38, 0.38):
-            _box(f"L_TableLeg_{ldx}_{ldy}", (2.6 + ldx, 2.4 + ldy, 0.26), (0.12, 0.12, 0.52), m_wood, root, bevel=0.01)
+    # Oak Coffee Table (CC0 CoffeeTable_01 or full procedural) + Bookcase on back-right wall + Standing Lamp
+    cf_imp = import_library_blend_model("coffee_table", "L_CoffeeTableBlend", target_dims=(0.0, 0.0, 0.56), location=(2.6, 2.4, 0.0), parent=root)
+    if cf_imp is None:
+        _box("L_TableTop", (2.6, 2.4, 0.56), (1.45, 1.00, 0.10), m_wood, root, bevel=0.02)
+        for ldx in (-0.60, 0.60):
+            for ldy in (-0.38, 0.38):
+                _box(f"L_TableLeg_{ldx}_{ldy}", (2.6 + ldx, 2.4 + ldy, 0.26), (0.12, 0.12, 0.52), m_wood, root, bevel=0.01)
 
     _box("L_Bookcase", (3.65, 4.95, 1.55), (1.75, 0.78, 3.1), m_wood, root, bevel=0.03)
     for si, sz in enumerate((0.65, 1.30, 1.95, 2.55)):
@@ -856,9 +879,9 @@ def build_town_square(offset=(120.0, 0.0, 0.0)) -> dict:
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_grass = make_tex_mat("TownGrass", TEX_DIR / "grass_studs.png", rough=0.88, repeat=(22.0, 22.0))
+    m_grass = make_library_pbr_mat("TownGrass", "grass", (0.48, 0.86, 0.44, 1.0), repeat=(14.0, 14.0))
     m_cobble = make_tex_mat("TownCobble", TEX_DIR / "cobblestone.png", rough=0.82, repeat=(12.0, 12.0))
-    m_road = make_pbr_mat("TownRoadAsphalt", (0.24, 0.26, 0.30, 1.0), rough=0.86, specular=0.10, surface="stone")
+    m_road = make_library_pbr_mat("TownRoadAsphalt", "asphalt", (0.34, 0.36, 0.40, 1.0), repeat=(12.0, 2.0))
     m_sidewalk = make_pbr_mat("TownSidewalkCurb", (0.78, 0.78, 0.80, 1.0), rough=0.82, specular=0.08, surface="stone")
     m_stripe = make_pbr_mat("RoadStripe", (0.96, 0.96, 0.98, 1.0), rough=0.80, specular=0.12, surface="stone")
     m_clock = make_tex_mat("TowerClockTex", TEX_DIR / "clock_face.png", rough=0.78)
@@ -897,11 +920,117 @@ def build_town_square(offset=(120.0, 0.0, 0.0)) -> dict:
     return {"root": root, "clock_min": t_hand_min, "clock_hr": t_hand_hr}
 
 
+def build_house_exterior_lawn(offset=(600.0, 0.0, 0.0)) -> dict:
+    """Complete suburban house front + porch + stone walkway + bordered lawn + street for grounded entrances/cuts."""
+    root = bpy.data.objects.new("HouseExteriorRoot", None)
+    bpy.context.collection.objects.link(root)
+    root.location = offset
+
+    m_grass = make_library_pbr_mat("HouseYardGrass", "grass", (0.42, 0.84, 0.38, 1.0), repeat=(12.0, 12.0))
+    m_walk = make_tex_mat("HouseYardWalkway", TEX_DIR / "cobblestone.png", rough=0.82, repeat=(3.0, 6.0))
+    m_road = make_library_pbr_mat("HouseYardAsphalt", "asphalt", (0.32, 0.34, 0.38, 1.0), repeat=(12.0, 2.0))
+    m_sidewalk = make_library_pbr_mat("HouseYardSidewalk", "concrete", (0.86, 0.86, 0.88, 1.0), repeat=(8.0, 1.5))
+    m_wall = make_pbr_mat("HouseHeroWall", (0.94, 0.90, 0.80, 1.0), rough=0.84, surface="brick")
+    m_roof = make_pbr_mat("HouseHeroRoof", (0.22, 0.40, 0.72, 1.0), rough=0.76, surface="wood")
+    m_trim = make_pbr_mat("HouseHeroTrim", (0.96, 0.96, 0.95, 1.0), rough=0.78, surface="wood")
+    m_porch = make_pbr_mat("HouseHeroPorchWood", (0.56, 0.36, 0.20, 1.0), rough=0.82, surface="wood")
+    m_door = make_pbr_mat("HouseHeroDoor", (0.48, 0.24, 0.14, 1.0), rough=0.78, surface="wood")
+    m_win = make_pbr_mat("HouseWinSky", (0.58, 0.84, 0.98, 1.0), rough=0.35, emit_strength=0.45, specular=0.22)
+    m_gold = make_pbr_mat("HouseHeroBrass", (0.94, 0.74, 0.18, 1.0), rough=0.40, metallic=0.35, surface="metal")
+    m_shut = make_pbr_mat("HouseHeroShutter", (0.16, 0.34, 0.66, 1.0), rough=0.78, surface="wood")
+    m_pole = make_pbr_mat("HouseHeroLampPole", (0.14, 0.16, 0.20, 1.0), rough=0.68, metallic=0.25, surface="metal")
+    m_lamp = make_pbr_mat("HouseHeroLampGlow", (1.0, 0.92, 0.62, 1.0), emit_strength=1.10)
+    m_hill = make_pbr_mat("HouseYardHill", (0.30, 0.72, 0.34, 1.0), rough=0.88, surface="stone")
+    m_cloud = make_pbr_mat("HouseYardCloud", (0.98, 0.99, 1.0, 1.0), rough=0.95, emit_strength=0.0, surface="fabric")
+
+    # Full grassy yard + cobblestone entrance path + concrete sidewalk + asphalt curb street
+    _box("HE_Grass", (0, 0, -0.50), (110.0, 110.0, 1.0), m_grass, root, bevel=0.0)
+    _box("HE_Walkway", (0.0, -1.35, 0.015), (2.2, 6.9, 0.03), m_walk, root, bevel=0.01)
+    _box("HE_Sidewalk", (0.0, -5.6, 0.04), (42.0, 1.8, 0.10), m_sidewalk, root, bevel=0.02)
+    _box("HE_Road", (0.0, -9.2, 0.0), (90.0, 5.4, 0.08), m_road, root, bevel=0.0)
+
+    # Complete 4-wall hero house centered at (0.0, 7.6, 0.0) with recessed entrance doorway inside real walls!
+    hy_c, hh = 7.6, 6.6
+    _box("HE_Plinth", (0, hy_c, 0.24), (9.2, 6.0, 0.48), m_sidewalk, root, bevel=0.02)
+    # Recessed doorway: Left wall wing, Right wall wing, Header lintel, Back wall, Side walls, Rear foyer alcove
+    _box("HE_WallFrontL", (-2.65, 4.72, hh * 0.5), (3.6, 0.30, hh), m_wall, root, bevel=0.03)
+    _box("HE_WallFrontR", (2.65, 4.72, hh * 0.5), (3.6, 0.30, hh), m_wall, root, bevel=0.03)
+    _box("HE_WallFrontTop", (0.0, 4.72, 4.75), (1.76, 0.30, 3.70), m_wall, root, bevel=0.03)
+    _box("HE_FoyerBack", (0.0, 5.85, 1.55), (2.2, 0.20, 3.10), m_sidewalk, root, bevel=0.02)
+    _box("HE_WallBack", (0.0, 10.45, hh * 0.5), (8.9, 0.30, hh), m_wall, root, bevel=0.03)
+    _box("HE_WallSideL", (-4.40, hy_c, hh * 0.5), (0.30, 5.9, hh), m_wall, root, bevel=0.03)
+    _box("HE_WallSideR", (4.40, hy_c, hh * 0.5), (0.30, 5.9, hh), m_wall, root, bevel=0.03)
+    _box("HE_BeltTrim", (0, hy_c, hh * 0.52), (9.1, 6.05, 0.18), m_trim, root, bevel=0.01)
+    _box("HE_Eaves", (0, hy_c, hh), (9.4, 6.3, 0.20), m_trim, root, bevel=0.02)
+    _create_pitched_roof_prism("HE_Roof", 9.6, 6.5, 2.8, (0, hy_c, hh + 0.08), m_roof, root)
+    _box("HE_Chimney", (2.8, 8.2, hh + 1.8), (0.85, 0.85, 1.65), m_sidewalk, root, bevel=0.02)
+
+    # Front Porch + Steps + Columns + Railings + Recessed Door Frame & Animated Door Leaf!
+    _box("HE_PorchDeck", (0.0, 3.70, 0.14), (7.6, 2.0, 0.28), m_porch, root, bevel=0.02)
+    _box("HE_PorchRim", (0.0, 3.70, 0.27), (7.7, 2.08, 0.06), m_trim, root, bevel=0.01)
+    _box("HE_PorchStep", (0.0, 2.40, 0.08), (2.2, 0.65, 0.16), m_porch, root, bevel=0.02)
+    for rx in (-3.55, -1.05, 1.05, 3.55):
+        _box(f"HE_Post_{rx:.2f}", (rx, 2.80, 0.72), (0.14, 0.14, 0.88), m_trim, root, bevel=0.01)
+    _box("HE_RailTopL", (-2.30, 2.80, 1.02), (2.40, 0.10, 0.09), m_trim, root, bevel=0.01)
+    _box("HE_RailBotL", (-2.30, 2.80, 0.42), (2.40, 0.08, 0.08), m_trim, root, bevel=0.01)
+    _box("HE_RailTopR", (2.30, 2.80, 1.02), (2.40, 0.10, 0.09), m_trim, root, bevel=0.01)
+    _box("HE_RailBotR", (2.30, 2.80, 0.42), (2.40, 0.08, 0.08), m_trim, root, bevel=0.01)
+
+    _box("HE_DoorFrameL", (-0.82, 4.72, 1.48), (0.16, 0.34, 2.50), m_trim, root, bevel=0.02)
+    _box("HE_DoorFrameR", (0.82, 4.72, 1.48), (0.16, 0.34, 2.50), m_trim, root, bevel=0.02)
+    _box("HE_DoorFrameT", (0.0, 4.72, 2.72), (1.80, 0.34, 0.18), m_trim, root, bevel=0.02)
+    he_door_hinge = bpy.data.objects.new("HE_DoorHinge", None)
+    bpy.context.collection.objects.link(he_door_hinge)
+    he_door_hinge.parent = root
+    he_door_hinge.location = (-0.70, 4.70, 0.28)
+    _box("HE_DoorLeaf", (0.70, 0.0, 1.18), (1.38, 0.14, 2.36), m_door, he_door_hinge, bevel=0.02)
+    _box("HE_DoorGlass", (0.70, -0.05, 1.62), (0.68, 0.06, 0.72), m_win, he_door_hinge, bevel=0.01)
+    _part("HE_DoorKnob", "sphere", (1.24, -0.10, 1.06), (0.12, 0.12, 0.12), m_gold, he_door_hinge)
+
+    plaque_p = TEX_DIR / "plaque_4.png"
+    m_pq = make_tex_mat("HE_PlaqueTex", plaque_p, rough=0.45) if plaque_p.exists() else m_gold
+    _box("HE_PlaqueRim", (1.42, 4.55, 1.88), (0.62, 0.06, 0.44), m_gold, root, bevel=0.01)
+    _box("HE_PlaqueFace", (1.42, 4.52, 1.88), (0.54, 0.04, 0.36), m_pq, root, bevel=0.0)
+
+    # Shuttered House Windows
+    for wi, (wx, wz) in enumerate([(-2.55, 1.65), (2.55, 1.65), (-2.55, 4.75), (2.55, 4.75)]):
+        _box(f"HE_WFrm_{wi}", (wx, 4.56, wz), (1.24, 0.12, 1.38), m_trim, root, bevel=0.02)
+        _box(f"HE_WGlass_{wi}", (wx, 4.52, wz), (0.98, 0.06, 1.10), m_win, root, bevel=0.0)
+        for sgn, sn in ((-1.0, "L"), (1.0, "R")):
+            _box(f"HE_Shut_{wi}_{sn}", (wx + sgn * 0.76, 4.54, wz), (0.30, 0.08, 1.32), m_shut, root, bevel=0.015)
+
+    # Bordering white picket fences (gap in middle for stone walkway!), mailbox, trees & neighboring houses
+    for fx in (-7.2, -3.6, 3.6, 7.2):
+        _box(f"HE_Fence_{fx:.1f}", (fx, -4.4, 0.44), (3.2, 0.14, 0.88), m_trim, root, bevel=0.01)
+    for px in (-1.22, 1.22):
+        _box(f"HE_GatePost_{px:.2f}", (px, -4.4, 0.56), (0.22, 0.22, 1.12), m_trim, root, bevel=0.02)
+    _box("HE_MailboxPost", (-2.15, -3.55, 0.55), (0.14, 0.14, 1.10), m_porch, root, bevel=0.01)
+    _box("HE_MailboxBox", (-2.15, -3.55, 1.16), (0.30, 0.46, 0.28), m_pole, root, bevel=0.03)
+    _box("HE_LampPost", (-3.8, -3.4, 2.05), (0.16, 0.16, 4.10), m_pole, root, bevel=0.02)
+    _box("HE_LampHead", (-3.8, -3.4, 4.22), (0.50, 0.50, 0.56), m_lamp, root, bevel=0.04)
+
+    build_pitched_house("HE_NeighborL", root, (-12.5, 9.2, 0.0), (6.6, 5.4, 6.4), (0.70, 0.84, 0.96, 1.0), (0.82, 0.28, 0.24, 1.0), (0.16, 0.34, 0.68, 1.0), yaw=-0.18, plaque_num=3)
+    build_pitched_house("HE_NeighborR", root, (12.5, 9.2, 0.0), (6.6, 5.4, 6.4), (0.94, 0.68, 0.66, 1.0), (0.24, 0.44, 0.76, 1.0), (0.14, 0.44, 0.24, 1.0), yaw=0.18, plaque_num=2)
+    build_lush_tree("HE_TreeL", root, (-6.2, 2.8, 0.0), scale=1.08, blossom=False, with_planter=True)
+    build_lush_tree("HE_TreeR", root, (6.2, 2.8, 0.0), scale=1.08, blossom=True, with_planter=True)
+    for px, py in [(-2.6, 1.6), (2.6, 1.6)]:
+        build_flower_planter(f"HE_Planter_{px:.1f}", root, (px, py, 0.0), radius=0.84)
+
+    for hi, ang in enumerate([i * (math.pi / 6.0) for i in range(12)]):
+        hr = 34.0 + (hi % 2) * 5.0
+        _part(f"HE_Hill_{hi}", "sphere", (hr * math.cos(ang), hr * math.sin(ang), -1.8), (18.0, 14.0, 8.5), m_hill, root)
+    for ci, (cx, cy, cz) in enumerate([(-12, 24, 15.0), (8, 28, 16.5), (-2, 30, 15.8)]):
+        _part(f"HE_CloudA_{ci}", "sphere", (cx, cy, cz), (6.5, 3.2, 2.0), m_cloud, root)
+        _part(f"HE_CloudB_{ci}", "sphere", (cx + 1.8, cy, cz + 0.85), (4.0, 2.6, 1.6), m_cloud, root)
+
+    return {"root": root, "door_hinge": he_door_hinge}
+
+
 # Explicit local static obstacle footprints (x_min, y_min, x_max, y_max, label) for zero-overlap stage layout
 ENV_OBSTACLES: dict[str, list[tuple[float, float, float, float, str]]] = {
     "kitchen": [
         (-5.2, 2.65, 5.2, 4.6, "K_BackCounters"),
-        (1.25, -0.85, 4.35, 1.75, "K_DiningTableAndChairs"),
+        (0.85, -0.55, 4.05, 2.05, "K_DiningTableAndChairs"),
         (-5.2, -3.55, -4.15, -1.25, "K_SideShelf"),
         (3.65, 3.05, 4.80, 4.15, "K_CornerPlant"),
     ],
@@ -955,11 +1084,20 @@ ENV_OBSTACLES: dict[str, list[tuple[float, float, float, float, str]]] = {
         (-4.2, 4.1, -2.9, 5.4, "L_FloorLamp"),
         (-4.3, 2.1, -2.9, 3.5, "L_CornerPlant"),
     ],
+    "house_exterior": [
+        (-4.9, 4.4, 4.9, 10.8, "HE_MainHouse"),
+        (-9.5, -4.9, -1.30, -3.9, "HE_FenceL"),
+        (1.30, -4.9, 9.5, -3.9, "HE_FenceR"),
+        (-2.65, -4.05, -1.65, -3.05, "HE_Mailbox"),
+        (-4.4, -4.0, -3.2, -2.8, "HE_LampPost"),
+        (-7.4, 1.5, -5.0, 4.1, "HE_TreeL"),
+        (5.0, 1.5, 7.4, 4.1, "HE_TreeR"),
+    ],
 }
 
 ENV_TABLE_SURFACES: dict[str, tuple[float, float, float]] = {
-    "kitchen": (2.65, 0.75, 1.11),
-    "living_room": (2.90, 2.30, 0.62),
+    "kitchen": (2.35, 0.75, 0.78),
+    "living_room": (2.60, 2.40, 0.56),
 }
 
 

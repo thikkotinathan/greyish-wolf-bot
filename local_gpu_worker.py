@@ -202,6 +202,41 @@ def _run_low_prio(cmd: list[str], env: dict[str, str] | None = None):
     )
 
 
+def _preflight_check_manifest(manifest_path: Path) -> list[str]:
+    """Verify dry-build props_manifest has zero blockers, overlaps, ungrounded/floating doors, or missing PBR."""
+    if not manifest_path.exists():
+        return ["missing_props_manifest"]
+    try:
+        pm = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return [f"invalid_props_manifest:{exc}"]
+    issues: list[str] = []
+    for sid, m in pm.items():
+        if m.get("camera_blockers"):
+            issues.append(f"shot_{sid}:camera_blockers:{m['camera_blockers']}")
+        if m.get("overlap_pairs"):
+            issues.append(f"shot_{sid}:overlap:{m['overlap_pairs']}")
+        if m.get("floating_doors"):
+            issues.append(f"shot_{sid}:floating_doors:{m['floating_doors']}")
+        if m.get("duplicate_colliding_door"):
+            issues.append(f"shot_{sid}:duplicate_colliding_door")
+        if m.get("grounding_errors"):
+            issues.append(f"shot_{sid}:grounding:{m['grounding_errors']}")
+        if not m.get("rig_evaluated", True):
+            issues.append(f"shot_{sid}:rig_hidden")
+        if not m.get("hair_textured", True):
+            issues.append(f"shot_{sid}:plain_hair")
+        if not m.get("face_plate_2d", True):
+            issues.append(f"shot_{sid}:missing_2d_face")
+        if m.get("legacy_3d_eyeballs"):
+            issues.append(f"shot_{sid}:legacy_eyeballs:{m['legacy_3d_eyeballs']}")
+        if m.get("floating_text_objects"):
+            issues.append(f"shot_{sid}:floating_text:{m['floating_text_objects']}")
+        if m.get("untextured_flat_materials"):
+            issues.append(f"shot_{sid}:flat_mats:{m['untextured_flat_materials']}")
+    return issues
+
+
 def render_one_queued_episode() -> Path | None:
     """Render one 1080x1920 @ 60 FPS Shorts episode via GTX 1080 Ti into queue/ready/."""
     ready = list_ready_queue()
@@ -216,7 +251,7 @@ def render_one_queued_episode() -> Path | None:
 
     from audio_and_captions import find_ffmpeg, run_audio_and_captions
     from run_pipeline import cleanup_temp, find_blender, mux_and_burn_captions
-    from story_generator import generate_episode
+    from story_generator import generate_episode, record_failed_premise
     from youtube_uploader import build_metadata
 
     QUEUE_READY_DIR.mkdir(parents=True, exist_ok=True)
@@ -238,80 +273,143 @@ def render_one_queued_episode() -> Path | None:
     )
 
     script_path = WORK_DIR / "episode_script.json"
-    episode = generate_episode(script_path)
+    excluded_now: set[str] = set()
+    episode: dict[str, Any] | None = None
+    timeline: dict[str, Any] | None = None
+
+    for attempt in range(1, 4):
+        cand_ep = generate_episode(script_path, exclude_premises=excluded_now)
+        cand_pid = str(cand_ep.get("premise_id") or "")
+        try:
+            run_audio_and_captions(script_path, fps=float(GPU_FPS))
+            timeline_cand = json.loads((WORK_DIR / "timeline.json").read_text(encoding="utf-8"))
+            cmd_dry = [
+                blender_bin,
+                "-b",
+                "--gpu-backend",
+                "opengl",
+                "-P",
+                str(BASE_DIR / "blender_director.py"),
+                "--",
+                "--timeline",
+                str(WORK_DIR / "timeline.json"),
+                "--frames-dir",
+                str(WORK_DIR / "tmp_frames"),
+                "--engine",
+                "eevee",
+                "--width",
+                str(GPU_WIDTH),
+                "--height",
+                str(GPU_HEIGHT),
+                "--fps",
+                str(GPU_FPS),
+                "--samples",
+                str(GPU_SAMPLES),
+                "--dry-build",
+            ]
+            _run_low_prio(
+                cmd_dry,
+                env={
+                    "RENDER_WIDTH": str(GPU_WIDTH),
+                    "RENDER_HEIGHT": str(GPU_HEIGHT),
+                    "RENDER_FPS": str(GPU_FPS),
+                    "RENDER_SAMPLES": str(GPU_SAMPLES),
+                },
+            )
+            preflight_issues = _preflight_check_manifest(WORK_DIR / "props_manifest.json")
+            if preflight_issues:
+                raise RuntimeError(f"Dry-build preflight failed: {preflight_issues[:4]}")
+            episode = cand_ep
+            timeline = timeline_cand
+            break
+        except Exception as exc:
+            cnt = record_failed_premise(cand_pid, f"preflight:{exc}")
+            excluded_now.add(cand_pid)
+            cleanup_temp()
+            _log(f"Preflight failed attempt {attempt}/3 for premise={cand_pid} (24h failures={cnt}): {exc}")
+            if attempt >= 3:
+                raise
+
+    assert episode is not None and timeline is not None
     ep_num = int(episode["episode_number"])
+    ep_premise = str(episode.get("premise_id") or "")
     slug = _slugify(episode["title"].replace("#Shorts", ""))
     ep_id = f"ep_{ep_num:04d}_{slug}"
-    _log(f"Starting GPU background render for {ep_id} ({GPU_WIDTH}x{GPU_HEIGHT} @ {GPU_FPS} FPS, samples={GPU_SAMPLES}, free={free_gb:.2f} GB)...")
-
-    run_audio_and_captions(script_path, fps=float(GPU_FPS))
-    timeline = json.loads((WORK_DIR / "timeline.json").read_text(encoding="utf-8"))
-
-    # Render frames via Blender EEVEE OpenGL on GTX 1080 Ti at BELOW_NORMAL priority
-    cmd_render = [
-        blender_bin,
-        "-b",
-        "--gpu-backend",
-        "opengl",
-        "-P",
-        str(BASE_DIR / "blender_director.py"),
-        "--",
-        "--timeline",
-        str(WORK_DIR / "timeline.json"),
-        "--frames-dir",
-        str(WORK_DIR / "tmp_frames"),
-        "--engine",
-        "eevee",
-        "--width",
-        str(GPU_WIDTH),
-        "--height",
-        str(GPU_HEIGHT),
-        "--fps",
-        str(GPU_FPS),
-        "--samples",
-        str(GPU_SAMPLES),
-        "--start",
-        "0",
-        "--end",
-        str(int(timeline["total_frames"]) - 1),
-    ]
-    _run_low_prio(
-        cmd_render,
-        env={
-            "RENDER_WIDTH": str(GPU_WIDTH),
-            "RENDER_HEIGHT": str(GPU_HEIGHT),
-            "RENDER_FPS": str(GPU_FPS),
-            "RENDER_SAMPLES": str(GPU_SAMPLES),
-        },
-    )
+    _log(f"Preflight PASSED; starting GPU background render for {ep_id} ({GPU_WIDTH}x{GPU_HEIGHT} @ {GPU_FPS} FPS, samples={GPU_SAMPLES}, free={free_gb:.2f} GB)...")
 
     tmp_mp4 = QUEUE_READY_DIR / f".tmp_{ep_id}.mp4"
-    if tmp_mp4.exists():
-        tmp_mp4.unlink()
+    try:
+        # Render frames via Blender EEVEE OpenGL on GTX 1080 Ti at BELOW_NORMAL priority
+        cmd_render = [
+            blender_bin,
+            "-b",
+            "--gpu-backend",
+            "opengl",
+            "-P",
+            str(BASE_DIR / "blender_director.py"),
+            "--",
+            "--timeline",
+            str(WORK_DIR / "timeline.json"),
+            "--frames-dir",
+            str(WORK_DIR / "tmp_frames"),
+            "--engine",
+            "eevee",
+            "--width",
+            str(GPU_WIDTH),
+            "--height",
+            str(GPU_HEIGHT),
+            "--fps",
+            str(GPU_FPS),
+            "--samples",
+            str(GPU_SAMPLES),
+            "--start",
+            "0",
+            "--end",
+            str(int(timeline["total_frames"]) - 1),
+        ]
+        _run_low_prio(
+            cmd_render,
+            env={
+                "RENDER_WIDTH": str(GPU_WIDTH),
+                "RENDER_HEIGHT": str(GPU_HEIGHT),
+                "RENDER_FPS": str(GPU_FPS),
+                "RENDER_SAMPLES": str(GPU_SAMPLES),
+            },
+        )
 
-    mux_and_burn_captions(
-        ffmpeg_bin=ffmpeg_bin,
-        episode=episode,
-        timeline=timeline,
-        expected_fps=float(GPU_FPS),
-        prefer_nvenc=True,
-        out_path_override=tmp_mp4,
-    )
+        if tmp_mp4.exists():
+            tmp_mp4.unlink()
 
-    # Strict pre-queue QA safeguard (rig evaluation, 9:16 res, 60 FPS sync, props alignment)
-    _run_low_prio([
-        sys.executable,
-        str(BASE_DIR / "review_frames.py"),
-        "--video",
-        str(tmp_mp4),
-        "--width",
-        str(GPU_WIDTH),
-        "--height",
-        str(GPU_HEIGHT),
-        "--fps",
-        str(GPU_FPS),
-        "--strict",
-    ])
+        mux_and_burn_captions(
+            ffmpeg_bin=ffmpeg_bin,
+            episode=episode,
+            timeline=timeline,
+            expected_fps=float(GPU_FPS),
+            prefer_nvenc=True,
+            out_path_override=tmp_mp4,
+        )
+
+        # Strict pre-queue QA safeguard (rig evaluation, 9:16 res, 60 FPS sync, props alignment)
+        _run_low_prio([
+            sys.executable,
+            str(BASE_DIR / "review_frames.py"),
+            "--video",
+            str(tmp_mp4),
+            "--width",
+            str(GPU_WIDTH),
+            "--height",
+            str(GPU_HEIGHT),
+            "--fps",
+            str(GPU_FPS),
+            "--strict",
+        ])
+    except Exception as exc:
+        if tmp_mp4.exists():
+            tmp_mp4.unlink(missing_ok=True)
+        cnt = record_failed_premise(ep_premise, f"render_qa:{exc}")
+        cleanup_temp()
+        _log(f"Recorded failure #{cnt} for {ep_id} ({ep_premise}); moving cleanly past broken premise on retry: {exc}")
+        raise
 
     qa_summary = json.loads(qa_report_p.read_text(encoding="utf-8")) if qa_report_p.exists() else {}
     meta_tpl = build_metadata(episode, publish_at=None, public_now=False)

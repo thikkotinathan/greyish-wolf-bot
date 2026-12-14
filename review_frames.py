@@ -39,7 +39,11 @@ ALIGNMENT_RULES: list[tuple[str, tuple[str, ...]]] = [
     (r"\b(?:chalkboard|eat your toast|pop quiz)\b", ("chalkboard_toast", "chalkboard_quiz")),
     (r"\b(?:button|switch)\b", ("red_button", "spaceship_console")),
     (r"\b(?:lever|dial)\b", ("lever",)),
-    (r"\b(?:door|doors|airlock|hatch|trapdoor|mirror)\b", ("door",)),
+    (r"\b(?:door|doors|airlock|mirror)\b", ("door", "iron_gate")),
+    (r"\b(?:hatch|trapdoor|basement hatch|floor hatch)\b", ("floor_hatch", "door")),
+    (r"\b(?:smoke|fumes)\b", ("smoke_plume",)),
+    (r"\b(?:iron gate|iron gates|iron doors|gates slammed|gate slammed)\b", ("iron_gate", "door")),
+    (r"\b(?:dog|puppy)\b", ("dog_pet",)),
     (r"\b(?:mic|microphone|beam|beams)\b", ("golden_mic", "beam_stream")),
     (r"\b(?:toast|plate|pie|pizza|breakfast|supper)\b", ("food_plate",)),
     (r"\b(?:phone|trivia|riddles)\b", ("phone",)),
@@ -194,6 +198,10 @@ def check_script_visual_alignment(
         gaps.append(f"prop_or_actor_overlap:{','.join(m_entry['overlap_pairs'][:3])}")
     if m_entry.get("floating_doors"):
         gaps.append(f"floating_unwalled_door:{','.join(m_entry['floating_doors'][:3])}")
+    if m_entry.get("duplicate_colliding_door"):
+        gaps.append("duplicate_colliding_door")
+    if re.search(r"\b(?:toast|breakfast|plate|supper)\b", text_low) and m_entry.get("dining_table_valid") is False:
+        gaps.append("undersized_or_chairless_dining_table")
     if m_entry.get("grounding_errors"):
         gaps.append(f"ungrounded_floating_prop:{','.join(m_entry['grounding_errors'][:3])}")
     if m_entry and not m_entry.get("hair_textured", True):
@@ -211,7 +219,7 @@ def check_script_visual_alignment(
     env_cnt = m_entry.get("env_mesh_count")
     if env_cnt is not None:
         sname = str(m_entry.get("set") or sh.get("set") or "")
-        min_meshes = 30 if sname in ("town_square", "haunted_park", "gravity_city") else 18
+        min_meshes = 30 if sname in ("town_square", "haunted_park", "gravity_city", "house_exterior") else 18
         if int(env_cnt) < min_meshes:
             gaps.append(f"sparse_void_environment:{sname}:{env_cnt}<{min_meshes}")
     untextured = list(m_entry.get("untextured_flat_materials") or [])

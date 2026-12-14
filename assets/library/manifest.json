@@ -1,0 +1,123 @@
+{
+  "textures": {
+    "cobblestone": {
+      "asset_id": "cobblestone_05",
+      "source": "https://polyhaven.com/a/cobblestone_05",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "files": {
+        "diffuse": "textures\\cobblestone\\diffuse.jpg",
+        "normal": "textures\\cobblestone\\normal.jpg",
+        "rough": "textures\\cobblestone\\rough.jpg",
+        "ao": "textures\\cobblestone\\ao.jpg"
+      }
+    },
+    "asphalt": {
+      "asset_id": "asphalt_02",
+      "source": "https://polyhaven.com/a/asphalt_02",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "files": {
+        "diffuse": "textures\\asphalt\\diffuse.jpg",
+        "normal": "textures\\asphalt\\normal.jpg",
+        "rough": "textures\\asphalt\\rough.jpg",
+        "ao": "textures\\asphalt\\ao.jpg"
+      }
+    },
+    "plaster": {
+      "asset_id": "plastered_wall_04",
+      "source": "https://polyhaven.com/a/plastered_wall_04",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "files": {
+        "diffuse": "textures\\plaster\\diffuse.jpg",
+        "normal": "textures\\plaster\\normal.jpg",
+        "rough": "textures\\plaster\\rough.jpg",
+        "ao": "textures\\plaster\\ao.jpg"
+      }
+    },
+    "concrete": {
+      "asset_id": "concrete_wall_008",
+      "source": "https://polyhaven.com/a/concrete_wall_008",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "files": {
+        "diffuse": "textures\\concrete\\diffuse.jpg",
+        "normal": "textures\\concrete\\normal.jpg",
+        "rough": "textures\\concrete\\rough.jpg",
+        "ao": "textures\\concrete\\ao.jpg"
+      }
+    },
+    "wood": {
+      "asset_id": "wood_plank_wall",
+      "source": "https://polyhaven.com/a/wood_plank_wall",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "files": {
+        "diffuse": "textures\\wood\\diffuse.jpg",
+        "normal": "textures\\wood\\normal.jpg",
+        "rough": "textures\\wood\\rough.jpg",
+        "ao": "textures\\wood\\ao.jpg"
+      }
+    },
+    "fabric": {
+      "asset_id": "denim_fabric",
+      "source": "https://polyhaven.com/a/denim_fabric",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "files": {
+        "diffuse": "textures\\fabric\\diffuse.jpg",
+        "normal": "textures\\fabric\\normal.jpg",
+        "rough": "textures\\fabric\\rough.jpg",
+        "ao": "textures\\fabric\\ao.jpg"
+      }
+    },
+    "grass": {
+      "asset_id": "grass_medium_01",
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "files": {
+        "diffuse": "textures\\grass\\diffuse.jpg",
+        "normal": "textures\\grass\\normal.jpg",
+        "rough": "textures\\grass\\rough.jpg",
+        "ao": "textures\\grass\\ao.jpg"
+      }
+    }
+  },
+  "models": {
+    "alarm_clock": {
+      "asset_id": "alarm_clock_01",
+      "source": "https://polyhaven.com/a/alarm_clock_01",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "blend_file": "models\\alarm_clock\\alarm_clock_01_1k.blend",
+      "textures_complete": true
+    },
+    "wooden_chair": {
+      "asset_id": "GreenChair_01",
+      "source": "https://polyhaven.com/a/GreenChair_01",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "blend_file": "models\\wooden_chair\\GreenChair_01_1k.blend",
+      "textures_complete": true
+    },
+    "wooden_table": {
+      "asset_id": "WoodenTable_01",
+      "source": "https://polyhaven.com/a/WoodenTable_01",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "blend_file": "models\\wooden_table\\WoodenTable_01_1k.blend",
+      "textures_complete": true
+    },
+    "coffee_table": {
+      "asset_id": "CoffeeTable_01",
+      "source": "https://polyhaven.com/a/CoffeeTable_01",
+      "license": "CC0",
+      "origin": "polyhaven_1k",
+      "blend_file": "models\\coffee_table\\CoffeeTable_01_1k.blend",
+      "textures_complete": true
+    }
+  },
+  "license_policy": "CC0 / Royalty-Free + Procedural Fallback"
+}

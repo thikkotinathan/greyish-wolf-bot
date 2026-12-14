@@ -80,6 +80,9 @@ BASE_SLOTS = {
     "robocat": (-1.55, 2.15, 0.0, 0.22),
     "neighbor": (-3.55, 1.55, 0.0, 0.40),
     "shop": (3.45, 1.35, 0.0, -0.40),
+    "lawyer": (2.05, 0.85, 0.0, -0.26),
+    "classmate_a": (-2.65, 1.45, 0.0, 0.25),
+    "classmate_b": (2.65, 1.45, 0.0, -0.25),
 }
 
 SET_SLOTS = {
@@ -116,6 +119,9 @@ SET_SLOTS = {
         "robocat": (0.95, 5.20, 0.0, -0.20),
         "neighbor": (-1.25, 5.85, 0.0, 0.18),
         "shop": (1.25, 5.85, 0.0, -0.18),
+        "lawyer": (0.85, 3.65, 0.0, -0.18),
+        "classmate_a": (-1.15, 4.95, 0.0, 0.18),
+        "classmate_b": (1.15, 5.45, 0.0, -0.18),
     },
     "town_square": {
         "gw": (-1.15, -1.80, 0.0, 0.14),
@@ -133,6 +139,9 @@ SET_SLOTS = {
         "mayor": (3.35, 2.75, 0.0, -0.24),
         "villain": (3.35, 2.75, 0.0, -0.24),
         "robocat": (0.10, 2.15, 0.0, 0.0),
+        "lawyer": (1.95, -0.55, 0.0, -0.25),
+        "classmate_a": (-2.45, 1.35, 0.0, 0.26),
+        "classmate_b": (2.45, 1.45, 0.0, -0.26),
     },
     "billionaire_bunker": {
         "gw": (-0.85, -1.45, 0.0, 0.16),
@@ -147,6 +156,7 @@ SET_SLOTS = {
         "mom": (-2.95, 2.10, 0.0, 0.28),
         "dad": (2.80, -0.30, 0.0, -0.32),
         "teacher": (0.35, 2.35, 0.0, -0.10),
+        "lawyer": (-1.55, -0.55, 0.0, 0.22),
     },
     "haunted_park": {
         "gw": (-1.10, -1.65, 0.0, 0.16),
@@ -178,6 +188,29 @@ SET_SLOTS = {
         "neighbor": (-3.15, 0.35, 0.0, 0.38),
         "shop": (2.65, -0.95, 0.0, -0.35),
         "robocat": (0.35, -1.45, 0.0, 0.12),
+        "lawyer": (0.15, 1.35, 0.0, -0.10),
+        "classmate_a": (-2.85, 1.05, 0.0, 0.28),
+        "classmate_b": (1.85, 0.55, 0.0, -0.24),
+    },
+    "house_exterior": {
+        "gw": (-1.45, -1.25, 0.0, 0.16),
+        "max": (1.45, -1.15, 0.0, -0.22),
+        "leo": (1.45, -1.15, 0.0, -0.22),
+        "liam": (1.45, -1.15, 0.0, -0.22),
+        "helper": (1.45, -1.15, 0.0, -0.22),
+        "lawyer": (0.35, 0.55, 0.0, -0.14),
+        "maya": (-1.95, 0.45, 0.0, 0.28),
+        "friend2": (-1.95, 0.45, 0.0, 0.28),
+        "mayor": (-0.15, 3.30, 0.0, 0.0),
+        "villain": (-0.15, 3.30, 0.0, 0.0),
+        "mom": (-2.45, 3.35, 0.0, 0.20),
+        "dad": (2.35, 3.35, 0.0, -0.20),
+        "teacher": (2.25, 0.60, 0.0, -0.24),
+        "neighbor": (-3.25, -0.80, 0.0, 0.34),
+        "shop": (3.25, -0.80, 0.0, -0.34),
+        "classmate_a": (-2.85, 1.55, 0.0, 0.25),
+        "classmate_b": (2.85, 1.55, 0.0, -0.25),
+        "robocat": (-0.85, 0.65, 0.0, 0.16),
     },
 }
 for _u in UNIVERSE_OFFSETS:
@@ -188,6 +221,7 @@ SET_DEFAULT_MEMBERS = {
     "living_room": {"gw", "mom", "dad", "max"},
     "school_hallway": {"gw", "leo", "maya", "teacher"},
     "town_square": {"gw", "max", "maya", "neighbor", "mayor", "mom", "dad"},
+    "house_exterior": {"gw", "max", "mayor", "lawyer", "neighbor"},
 }
 
 GENERIC_FALLBACK_SLOTS = [
@@ -301,7 +335,7 @@ def setup_world_and_lighting(env_primary: str = "town_square", active_envs: set[
 
     outdoor_envs = [
         e for e in sorted(active_envs or {env_primary, "town_square"})
-        if e in ("town_square", "haunted_park", "gravity_city")
+        if e in ("town_square", "haunted_park", "gravity_city", "house_exterior")
     ] or ["town_square"]
     night_objs: list[bpy.types.Object] = []
     fill_lights_data: list[bpy.types.Light] = []
@@ -716,6 +750,20 @@ def _point_in_obstacles(env: str, lx: float, ly: float, margin: float = 0.42) ->
     return hits
 
 
+def _snap_ground_z(set_name: str, lx: float, ly: float, oz: float) -> float:
+    """Return local surface elevation (e.g., house porch/steps/walkway) so characters stay flush."""
+    if set_name == "house_exterior":
+        if -3.6 <= lx <= 3.6 and 2.75 <= ly <= 4.35:
+            return oz + 0.28
+        if -1.05 <= lx <= 1.05 and 2.08 <= ly < 2.75:
+            return oz + 0.16
+        if -1.05 <= lx <= 1.05 and -4.8 <= ly < 2.08:
+            return oz + 0.03
+        if -9.5 <= lx <= 9.5 and -6.5 <= ly <= -4.7:
+            return oz + 0.09
+    return oz
+
+
 def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> tuple[tuple[float, float, float], float]:
     """Return world (x, y, z), rot_z where each 1:1 action prop stands cleanly grounded and non-overlapping."""
     ox, oy, oz = SET_OFFSETS.get(env, SET_OFFSETS["town_square"])
@@ -728,6 +776,8 @@ def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> t
     if prop_type == "wall_socket_cord":
         if env in ("town_square", "haunted_park", "gravity_city"):
             return (ox - 2.35, oy + 2.15, oz + 0.0), 0.0
+        if env == "house_exterior":
+            return (ox - 3.65, oy + 1.15, oz + 0.0), 0.20
         if env == "billionaire_bunker":
             return (ox + 0.55, oy + 1.45, oz + 0.0), 0.0
         if env == "school_hallway":
@@ -736,6 +786,8 @@ def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> t
 
     if prop_type == "door":
         # Always mount doors cleanly onto perimeter walls / walled cottage entrances (never floating mid-lane!)
+        if env == "house_exterior":
+            return (ox + 0.0, oy + 4.70, oz + 0.28), 0.0
         if env == "school_hallway":
             return (ox + 3.22, oy + 2.65, oz + 0.0), -math.pi * 0.5
         if env == "kitchen":
@@ -748,25 +800,63 @@ def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> t
 
     if prop_type == "cat_pet":
         # Grounded black-indigo cat Lust right-front of Greyish-wolf (zero overlap with gw)
-        return (ox + gx + 0.74, oy + gy - 0.16, oz + 0.0), -0.15
+        return (ox + gx + 0.74, oy + gy - 0.16, _snap_ground_z(env, gx + 0.74, gy - 0.16, oz)), -0.15
 
     if prop_type == "ginger_cat":
         # Grounded orange tabby Ginger left-front of Max (never collides with cat_pet or max)
-        return (ox + mx - 0.74, oy + my - 0.16, oz + 0.0), 0.18
+        return (ox + mx - 0.74, oy + my - 0.16, _snap_ground_z(env, mx - 0.74, my - 0.16, oz)), 0.18
+
+    if prop_type == "dog_pet":
+        return (ox + gx + 0.78, oy + gy - 0.22, _snap_ground_z(env, gx + 0.78, gy - 0.22, oz)), -0.18
+
+    if prop_type == "smoke_plume":
+        if env == "school_hallway":
+            return (ox + 2.10, oy + 1.85, oz + 0.0), 0.0
+        if env == "house_exterior":
+            return (ox + 0.25, oy + 1.35, _snap_ground_z(env, 0.25, 1.35, oz)), 0.0
+        if env in ("billionaire_bunker", "kitchen", "living_room"):
+            return (ox + 0.15, oy + 1.35, oz + 0.0), 0.0
+        return (ox + 0.25, oy + 1.15, oz + 0.0), 0.0
+
+    if prop_type == "floor_hatch":
+        if env == "school_hallway":
+            return (ox + 0.05, oy + 2.15, oz + 0.0), 0.0
+        if env == "billionaire_bunker":
+            return (ox - 0.10, oy + 1.10, oz + 0.0), 0.0
+        if env == "house_exterior":
+            return (ox + 2.45, oy - 0.85, oz + 0.0), 0.0
+        if env == "kitchen":
+            return (ox - 2.35, oy - 0.95, oz + 0.0), 0.0
+        if env == "living_room":
+            return (ox - 0.35, oy + 0.35, oz + 0.0), 0.0
+        return (ox - 0.15, oy + 1.25, oz + 0.0), 0.0
+
+    if prop_type == "iron_gate":
+        if env == "house_exterior":
+            return (ox + 0.0, oy - 2.55, oz + 0.0), 0.0
+        if env == "billionaire_bunker":
+            return (ox + 0.0, oy + 2.35, oz + 0.0), 0.0
+        if env == "school_hallway":
+            return (ox + 0.0, oy + 3.15, oz + 0.0), 0.0
+        return (ox + 0.0, oy + 1.65, oz + 0.0), 0.0
 
     if prop_type == "gift_box":
-        return (ox + gx - 0.76, oy + gy - 0.24, oz + 0.0), 0.22
+        return (ox + gx - 0.76, oy + gy - 0.24, _snap_ground_z(env, gx - 0.76, gy - 0.24, oz)), 0.22
 
     if prop_type == "suitcase":
         if env == "living_room":
             return (ox + 0.15, oy - 1.35, oz + 0.0), 0.20
         if env == "town_square":
             return (ox - 2.35, oy - 1.55, oz + 0.0), 0.22
+        if env == "house_exterior":
+            return (ox - 1.95, oy - 0.90, oz + 0.0), 0.18
         return (ox - 1.65, oy + 0.35, oz + 0.0), 0.18
 
     if prop_type == "ladder":
         if env == "town_square":
             return (ox - 3.65, oy + 4.45, oz + 0.0), 0.22
+        if env == "house_exterior":
+            return (ox - 3.25, oy + 1.85, oz + 0.0), 0.25
         if env == "billionaire_bunker":
             return (ox - 2.65, oy + 3.15, oz + 0.0), 0.15
         return (ox - 2.55, oy + 2.85, oz + 0.0), 0.15
@@ -783,28 +873,34 @@ def _resolve_prop_placement(env: str, prop_type: str, s: dict, slots: dict) -> t
     if prop_type == "house_plaque":
         if env == "town_square":
             return (ox - 2.45, oy + 2.25, oz + 0.0), 0.20
+        if env == "house_exterior":
+            return (ox + 2.15, oy + 1.10, oz + 0.0), -0.18
         if env == "living_room":
             return (ox - 0.95, oy + 2.05, oz + 0.0), 0.12
         return (ox - 1.05, oy + 1.95, oz + 0.0), 0.16
 
     if prop_type in ("food_plate", "alarm_clock", "laptop", "folder", "coffee_cup", "phone", "treasure_gold", "book"):
-        # Placed on grounded oak table/desk stands clear of all actors & static furniture
+        # Placed on real ENV_TABLE_SURFACES (kitchen dining table / living_room coffee table) or grounded oak table
         per_prop_dx = {
-            "food_plate": 0.45,
-            "alarm_clock": -0.55,
+            "food_plate": -0.35,
+            "alarm_clock": -0.65,
             "laptop": 0.10,
             "folder": -0.25,
-            "coffee_cup": 0.65,
+            "coffee_cup": 0.55,
             "phone": -0.15,
             "treasure_gold": 0.35,
             "book": 0.20,
         }.get(prop_type, 0.0)
-        if env == "kitchen":
-            return (ox + 0.15 + per_prop_dx * 0.5, oy + 0.55, oz + 0.0), 0.0
-        if env == "living_room":
-            return (ox + 0.30 + per_prop_dx * 0.5, oy + 0.45, oz + 0.0), 0.0
+        if env in ENV_TABLE_SURFACES:
+            tx, ty, tz = ENV_TABLE_SURFACES[env]
+            dy_s = 0.08 if prop_type in ("coffee_cup", "alarm_clock") else -0.06
+            return (ox + tx + per_prop_dx * 0.70, oy + ty + dy_s, oz + tz), 0.0
+        if env == "billionaire_bunker":
+            return (ox + 1.75 + per_prop_dx * 0.35, oy + 0.55, oz + 0.0), 0.0
         if env == "school_hallway":
-            return (ox + 0.05 + per_prop_dx * 0.6, oy + 0.45, oz + 0.0), 0.0
+            return (ox - 0.35 + per_prop_dx * 0.35, oy + 1.45, oz + 0.0), 0.0
+        if env == "house_exterior":
+            return (ox + 2.45 + per_prop_dx * 0.4, oy - 0.65, oz + 0.0), 0.0
         return (ox + 0.15 + per_prop_dx, oy + 0.65, oz + 0.0), 0.0
 
     if prop_type == "bell":
@@ -847,12 +943,12 @@ def _compute_shot_camera(s: dict, ox: float, oy: float, oz: float, slots: dict, 
     focus_id = s.get("focus", "gw")
     if focus_id not in slots:
         focus_id = "gw"
+    set_n = s.get("environment_type") or s.get("set") or "town_square"
     fx, fy, fz, frot = slots[focus_id]
-    target = Vector((ox + fx, oy + fy, oz + fz + 1.40))
+    target = Vector((ox + fx, oy + fy, _snap_ground_z(set_n, fx, fy, oz + fz) + 1.40))
 
     gx, gy, gz, _ = slots.get("gw", (-0.85, -0.45, 0.0, 0.16))
-    gw_target = Vector((ox + gx, oy + gy, oz + gz + 1.44))
-    set_n = s.get("environment_type") or s.get("set") or "town_square"
+    gw_target = Vector((ox + gx, oy + gy, _snap_ground_z(set_n, gx, gy, oz + gz) + 1.44))
     is_indoor = set_n in ("kitchen", "living_room", "school_hallway", "spaceship_bridge", "underwater_lab", "billionaire_bunker", "shrink_school")
 
     cam_preset = s.get("camera_move") or s.get("cam") or "push_in"
@@ -1111,25 +1207,36 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                 _set_pose(brig, 0, loc=(box_ox + bx, box_oy + by, box_oz + bz), rot_z=brot)
                 set_face_expression(brig, 0, bexpr)
     if "school_hallway" in used_envs:
-        brig = build_custom_character("BgSchool1", "townsperson")
-        _set_pose(brig, 0, loc=(59.05, 7.2, 0.0), rot_z=0.2)
-        set_face_expression(brig, 0, "neutral")
+        sc_ox, sc_oy, sc_oz = SET_OFFSETS.get("school_hallway", (60.0, 0.0, 0.0))
+        for ki, (kx, ky, krot, kpre, kex) in enumerate([
+            (-1.15, 4.95, 0.22, "classmate_a", "curious"),
+            (1.05, 5.65, -0.20, "classmate_b", "sad_frown"),
+            (-1.10, 6.45, 0.18, "classmate_b", "neutral"),
+            (0.95, 7.15, -0.18, "classmate_a", "scared_side_glance"),
+        ]):
+            brig = build_custom_character(f"BgSchoolKid_{ki + 1}", kpre)
+            _set_pose(brig, 0, loc=(sc_ox + kx, sc_oy + ky, sc_oz), rot_z=krot)
+            set_face_expression(brig, 0, kex)
 
     # Pre-spawn grounded procedural action props and measure real bounding-box floor clearance!
     action_props: dict[tuple[str, str], dict] = {}
     for s in shots:
         env = s.get("environment_type") or s.get("set") or "town_square"
         slots = SET_SLOTS.get(env, BASE_SLOTS)
-        env_oz = SET_OFFSETS.get(env, SET_OFFSETS["town_square"])[2]
+        env_ox, env_oy, env_oz = SET_OFFSETS.get(env, SET_OFFSETS["town_square"])
         for ptype in s.get("custom_props") or []:
+            if ptype == "door" and ("door_hinge" in env_props.get(env, {}) or "iron_gate" in (s.get("custom_props") or [])):
+                continue
             key = (env, ptype)
             if key not in action_props:
                 pos, rz = _resolve_prop_placement(env, ptype, s, slots)
-                rig = build_action_prop_rig(ptype, f"Prop_{env}_{ptype}_{len(action_props)}", location=pos, rot_z=rz)
+                on_srv = bool(pos[2] > env_oz + 0.25 and env in ENV_TABLE_SURFACES)
+                rig = build_action_prop_rig(ptype, f"Prop_{env}_{ptype}_{len(action_props)}", location=pos, rot_z=rz, on_surface=on_srv)
+                rig["on_surface"] = on_srv
                 bounds = measure_hierarchy_bounds(rig["root"])
-                # Auto-snap any accidentally ungrounded floor prop so world min_z rests flush on env floor (oz)
-                if not rig.get("on_surface") and ptype != "beam_stream":
-                    dz = env_oz - bounds[4]
+                target_gz = _snap_ground_z(env, pos[0] - env_ox, pos[1] - env_oy, env_oz)
+                if not on_srv and ptype != "beam_stream":
+                    dz = target_gz - bounds[4]
                     if abs(dz) > 0.015:
                         rig["root"].location.z += dz
                         bounds = measure_hierarchy_bounds(rig["root"])
@@ -1156,7 +1263,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
     bpy.context.collection.objects.link(cam_obj)
     bpy.context.scene.camera = cam_obj
 
-    for clock_key in ("kitchen", "town_square"):
+    for clock_key in ("kitchen", "school_hallway", "town_square"):
         clock_info = env_props.get(clock_key)
         if clock_info and "clock_min" in clock_info:
             for fr in (0, total_frames - 1):
@@ -1168,6 +1275,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
 
     active_prop_keys: set[tuple[str, str]] = set()
     props_manifest: dict[str, dict] = {}
+    shot_cam_solutions: dict[str, tuple] = {}
     bandages_off = False
     plug_already_pulled = False
 
@@ -1185,7 +1293,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
 
         shot_props = s.get("custom_props") or []
         first_prop_pos = Vector(action_props[(set_name, shot_props[0])]["world_pos"]) if (shot_props and (set_name, shot_props[0]) in action_props) else None
-        l0, l1, lk0, lk1, _, _, _, _, focus_id, cam_preset = _compute_shot_camera(s, ox, oy, oz, slots, first_prop_pos)
+        l0, l1, lk0, lk1, lens0, lens1, roll0, roll1, focus_id, cam_preset = _compute_shot_camera(s, ox, oy, oz, slots, first_prop_pos)
 
         # Day vs Starry Night sky/window atmosphere keyframes on exact shot boundary f0 (MixShader Fac = 100% deterministic!)
         is_night = (str(s.get("time_of_day", "day")).lower() == "night")
@@ -1230,10 +1338,14 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                 win_bsdf.inputs["Emission Strength"].keyframe_insert("default_value", frame=f0)
         bpy.context.preferences.edit.keyframe_new_interpolation_type = prev_e_interp
         for n_obj in light_rig.get("night_objs", ()):
-            _set_vis(n_obj, f0, is_night and set_name in ("town_square", "haunted_park", "gravity_city"))
+            _set_vis(n_obj, f0, is_night and set_name in ("town_square", "haunted_park", "gravity_city", "house_exterior"))
 
         # Toggle procedural props cleanly & animate 1:1 prop interactions!
-        desired_props = {(set_name, pt) for pt in shot_props if (set_name, pt) in action_props}
+        desired_props = {
+            (set_name, pt)
+            for pt in shot_props
+            if (set_name, pt) in action_props and not (pt == "door" and "iron_gate" in shot_props)
+        }
         for pk in active_prop_keys - desired_props:
             _set_vis_tree(action_props[pk]["root"], f0, False)
         for pk in desired_props - active_prop_keys:
@@ -1318,6 +1430,96 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
             dpiv.keyframe_insert("rotation_euler", frame=f0)
             dpiv.rotation_euler = (0, 0, 1.25)
             dpiv.keyframe_insert("rotation_euler", frame=f_mid)
+        elif "door" in shot_props and "door_hinge" in env_props.get(set_name, {}):
+            dh = env_props[set_name]["door_hinge"]
+            dh.rotation_euler = (0.0, 0.0, 0.0)
+            dh.keyframe_insert("rotation_euler", frame=f0)
+            dh.rotation_euler = (0.0, 0.0, -1.25 if set_name == "house_exterior" else 1.25)
+            dh.keyframe_insert("rotation_euler", frame=f_mid)
+            dh.rotation_euler = (0.0, 0.0, 0.0)
+            dh.keyframe_insert("rotation_euler", frame=f1 - 1)
+
+        if (set_name, "smoke_plume") in desired_props:
+            sm_rig = action_props[(set_name, "smoke_plume")]
+            for pi, pf in enumerate(sm_rig.get("fx_parts") or ()):
+                bp = tuple(pf.location)
+                pf.scale = (0.78, 0.78, 0.78)
+                pf.keyframe_insert("scale", frame=f0)
+                pf.location = (bp[0] + (pi % 3 - 1) * 0.14, bp[1] - 0.18, bp[2] + 0.22)
+                pf.scale = (1.22, 1.22, 1.22)
+                pf.keyframe_insert("location", frame=f_mid)
+                pf.keyframe_insert("scale", frame=f_mid)
+                pf.location = bp
+                pf.scale = (1.05, 1.05, 1.05)
+                pf.keyframe_insert("location", frame=f1 - 1)
+                pf.keyframe_insert("scale", frame=f1 - 1)
+
+        if (set_name, "floor_hatch") in desired_props:
+            hpiv = action_props[(set_name, "floor_hatch")]["anim_part"]
+            hpiv.rotation_euler = (0.0, 0.0, 0.0)
+            hpiv.keyframe_insert("rotation_euler", frame=f0)
+            hpiv.rotation_euler = (-2.80, 0.0, 0.0)
+            hpiv.keyframe_insert("rotation_euler", frame=f_mid)
+            hpiv.rotation_euler = (-2.85, 0.0, 0.0)
+            hpiv.keyframe_insert("rotation_euler", frame=f1 - 1)
+
+        if (set_name, "iron_gate") in desired_props:
+            g_rig = action_props[(set_name, "iron_gate")]
+            piv_l = g_rig["anim_part"]
+            piv_r = g_rig.get("gate_r")
+            for gf, ang_v in ((f0, 0.95), (f_mid, 0.0), (f1 - 1, 0.0)):
+                piv_l.rotation_euler = (0.0, 0.0, ang_v)
+                piv_l.keyframe_insert("rotation_euler", frame=gf)
+                if piv_r is not None:
+                    piv_r.rotation_euler = (0.0, 0.0, -ang_v)
+                    piv_r.keyframe_insert("rotation_euler", frame=gf)
+            for si, gsp in enumerate(g_rig.get("fx_parts") or ()):
+                _set_vis(gsp, f0, False)
+                _set_vis(gsp, f_mid, True)
+                ang_s = (si / 6.0) * math.pi * 2.0
+                gsp.location = (0.0, -0.08, 1.15)
+                gsp.keyframe_insert("location", frame=f_mid)
+                gsp.location = (math.cos(ang_s) * 0.52, -0.24, 1.15 + math.sin(ang_s) * 0.48)
+                gsp.keyframe_insert("location", frame=f1 - 2)
+                _set_vis(gsp, f1 - 1, False)
+
+        if (set_name, "dog_pet") in desired_props:
+            d_rig = action_props[(set_name, "dog_pet")]
+            d_root = d_rig["root"]
+            dp0 = tuple(d_rig.get("world_pos") or d_root.location)
+            low_txt = str(s.get("text") or "").lower()
+            is_float = (set_name == "gravity_city") or any(w in low_txt for w in ("float", "sky", "upward", "rise", "cloud"))
+            d_root.location = dp0
+            d_root.keyframe_insert("location", frame=f0)
+            d_root.location = (dp0[0], dp0[1], dp0[2] + (0.95 if is_float else 0.14))
+            d_root.keyframe_insert("location", frame=f_mid)
+            d_root.location = (dp0[0], dp0[1], dp0[2] + (1.35 if is_float else 0.0))
+            d_root.keyframe_insert("location", frame=f1 - 1)
+
+        # Sync spoken clock hour/minute hands (e.g. "two o'clock", "ten o'clock")
+        low_clk = str(s.get("text") or "").lower()
+        m_hr = re.search(r"\b(?:(\d{1,2})(?::(\d{2}))?\s*(?:am|pm|o'clock)|(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+o'clock)\b", low_clk)
+        if m_hr:
+            word_hrs = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
+            hr_v = int(m_hr.group(1)) if m_hr.group(1) else word_hrs.get(m_hr.group(3), 10)
+            mn_v = int(m_hr.group(2) or 0)
+            ang_h = -((hr_v % 12) + mn_v / 60.0) * (math.pi / 6.0)
+            ang_m = -(mn_v / 60.0) * (math.pi * 2.0)
+            if set_name in env_props and "clock_min" in env_props[set_name]:
+                c_i = env_props[set_name]
+                for cf in (f0, f1 - 1):
+                    c_i["clock_hr"].rotation_euler = (0.0, ang_h, 0.0)
+                    c_i["clock_min"].rotation_euler = (0.0, ang_m, 0.0)
+                    c_i["clock_hr"].keyframe_insert("rotation_euler", frame=cf)
+                    c_i["clock_min"].keyframe_insert("rotation_euler", frame=cf)
+            if (set_name, "alarm_clock") in desired_props:
+                cp = action_props[(set_name, "alarm_clock")].get("clock_parts") or {}
+                if "hour_hand" in cp and "minute_hand" in cp:
+                    for cf in (f0, f1 - 1):
+                        cp["hour_hand"].rotation_euler = (0.0, ang_h, 0.0)
+                        cp["minute_hand"].rotation_euler = (0.0, ang_m, 0.0)
+                        cp["hour_hand"].keyframe_insert("rotation_euler", frame=cf)
+                        cp["minute_hand"].keyframe_insert("rotation_euler", frame=cf)
 
         if (set_name, "beam_stream") in desired_props:
             orbs = action_props[(set_name, "beam_stream")]["fx_parts"]
@@ -1373,7 +1575,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
 
         for cid, rig in rigs.items():
             sx, sy, sz, srot = effective_slots.get(cid, slots.get(cid, (0.0, 0.0, 0.0, 0.0)))
-            base_loc = (ox + sx, oy + sy, oz + sz)
+            base_loc = (ox + sx, oy + sy, _snap_ground_z(set_name, sx, sy, oz + sz))
             blocked = False
             if cid in active_members and cid != focus_id:
                 near_cam = min(
@@ -1396,8 +1598,9 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                 min_near = base_near if visual_rules.get("avoid_camera_obstruction", True) else 1.55
                 if (
                     near_cam < min_near
-                    or (cam_preset in ("closeup_face", "prop_insert", "crash_zoom") and on_ray < 1.35)
-                    or (0.04 <= proj <= 0.84 and ray_mid < 0.85)
+                    or (cam_preset in ("closeup_face", "prop_insert", "crash_zoom", "push_in") and on_ray < 1.38)
+                    or (cam_preset == "over_shoulder" and on_ray < 1.05)
+                    or (0.02 <= proj <= 0.88 and ray_mid < 1.28)
                 ):
                     blocked = True
 
@@ -1455,8 +1658,9 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                         fr = int(round(f0 + frac * (f1 - f0 - 1)))
                         lx = base_loc[0] + math.sin(frac * 2.0) * 0.25
                         ly = base_loc[1] - 1.0 + frac * dir_y
+                        lz = _snap_ground_z(set_name, lx - ox, ly - oy, oz)
                         _set_pose(
-                            rig, fr, loc=(lx, ly, base_loc[2]),
+                            rig, fr, loc=(lx, ly, lz),
                             rot_z=math.radians(168 if dir_y > 0 else 0),
                             walk=frac * ((f1 - f0) / fps_scale) * 0.22,
                             torso_x=-0.16 if gw_act == "sprint_forward" else -0.06,
@@ -1530,9 +1734,9 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
                         # Natural relaxed Roblox arms (hanging cleanly at sides or gesturing subtly—zero stiff shoulder T-pose)
                         arm_lift = 1.15 if (is_focused and gw_act in ("hold_board", "beam_steal", "press_button")) else (0.48 if is_focused else 0.08)
                         left_lift = 1.22 if (is_focused and gw_act == "hold_board") else (0.32 if is_focused else 0.06)
-                        _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_r_x=arm_lift, arm_l_x=left_lift, arm_l_y=0.04, arm_r_y=-0.04, head_z=0.10 if is_focused else 0.0, scale_mult=sc_m)
-                        _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=left_lift + 0.08, arm_r_x=arm_lift + 0.22, arm_l_y=0.06, arm_r_y=-0.06, head_z=-0.10 if is_focused else 0.06, scale_mult=sc_m)
-                        _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=0.18 if is_focused else 0.04, arm_r_x=0.30 if is_focused else 0.10, arm_l_y=0.04, arm_r_y=-0.04, head_z=0.0, scale_mult=sc_m)
+                        _set_pose(rig, f0, loc=base_loc, rot_z=srot, arm_r_x=arm_lift, arm_l_x=left_lift, arm_l_y=0.04, arm_r_y=-0.04, head_z=0.10 if is_focused else 0.0, scale_mult=sc_m, squash_z=0.988)
+                        _set_pose(rig, f_mid, loc=base_loc, rot_z=srot, arm_l_x=left_lift + 0.08, arm_r_x=arm_lift + 0.22, arm_l_y=0.06, arm_r_y=-0.06, head_z=-0.10 if is_focused else 0.06, scale_mult=sc_m, squash_z=1.015)
+                        _set_pose(rig, f1 - 1, loc=base_loc, rot_z=srot, arm_l_x=0.18 if is_focused else 0.04, arm_r_x=0.30 if is_focused else 0.10, arm_l_y=0.04, arm_r_y=-0.04, head_z=0.0, scale_mult=sc_m, squash_z=1.0)
 
         # Climax sparks
         if s.get("sfx") == "spark" and set_name == "town_square":
@@ -1573,10 +1777,11 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
             px, py, pz = prig["world_pos"]
             if ptype_k == "door" and not prig.get("has_wall_surround"):
                 floating_doors.append(f"{env_k}:door_missing_wall")
-            if ptype_k != "beam_stream":
+            if ptype_k != "beam_stream" and not prig.get("on_surface"):
                 bnds = prig.get("world_bounds") or measure_hierarchy_bounds(prig["root"])
-                if abs(bnds[4] - oz) > 0.08:
-                    grounding_errors.append(f"{ptype_k}:min_z={bnds[4]:.2f}!=floor({oz:.2f})")
+                expected_gz = _snap_ground_z(env_k, px - ox, py - oy, oz)
+                if abs(bnds[4] - expected_gz) > 0.08:
+                    grounding_errors.append(f"{ptype_k}:min_z={bnds[4]:.2f}!=floor({expected_gz:.2f})")
             for cid_chk, (ax, ay) in visible_actor_xy.items():
                 d_ap = math.hypot(ax - px, ay - py)
                 min_clear = 0.58 if ptype_k in ("cat_pet", "ginger_cat", "gift_box", "wall_socket_cord", "chalkboard_toast", "chalkboard_quiz") else 0.70
@@ -1595,11 +1800,36 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
         cam_blockers = _detect_camera_blockers(
             rigs, action_props, set_name, desired_props, set(hidden_actors), focus_id, l0, l1, lk0, lk1
         )
+        if cam_blockers:
+            cand_offsets = [
+                (1.05, 0.0, 0.35), (-1.05, 0.0, 0.35), (0.0, 0.45, 0.95),
+                (1.65, 0.55, 0.65), (-1.65, 0.55, 0.65), (0.0, 1.15, 1.35),
+                (2.15, 1.10, 0.95), (-2.15, 1.10, 0.95),
+            ]
+            for dx_c, dy_c, dz_c in cand_offsets:
+                tl0 = l0 + Vector((dx_c, dy_c, dz_c))
+                tl1 = l1 + Vector((dx_c, dy_c, dz_c))
+                if set_name == "school_hallway":
+                    tl0.x = max(ox - 1.85, min(ox + 1.85, tl0.x))
+                    tl1.x = max(ox - 1.85, min(ox + 1.85, tl1.x))
+                elif set_name == "kitchen":
+                    tl0.x = max(ox - 3.20, min(ox + 1.05, tl0.x))
+                    tl1.x = max(ox - 3.20, min(ox + 1.05, tl1.x))
+                tb = _detect_camera_blockers(
+                    rigs, action_props, set_name, desired_props, set(hidden_actors), focus_id, tl0, tl1, lk0, lk1
+                )
+                if len(tb) < len(cam_blockers):
+                    l0, l1 = tl0, tl1
+                    cam_blockers = tb
+                    if not cam_blockers:
+                        break
+        shot_cam_solutions[sid] = (l0, l1, lk0, lk1, lens0, lens1, roll0, roll1, focus_id, cam_preset)
+
         floating_texts = [o.name for o in bpy.data.objects if o.type == "FONT" or o.name.startswith(("Badge_", "signboard_"))]
         legacy_eyeballs = [o.name for o in bpy.data.objects if ("_EyeSclera_" in o.name or "_EyePupil_" in o.name)]
         untextured_mats = []
         for mat in bpy.data.materials:
-            if not mat.use_nodes or not mat.node_tree:
+            if not getattr(mat, "node_tree", None):
                 continue
             nodes = mat.node_tree.nodes
             has_tex_node = any(
@@ -1611,19 +1841,31 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
             if mat.users > 0 and not has_tex_node and not is_emissive:
                 untextured_mats.append(mat.name)
 
+        dining_table_valid = True
+        if any((set_name, tp) in desired_props for tp in ("food_plate", "coffee_cup")):
+            if set_name not in ENV_TABLE_SURFACES:
+                for tp in ("food_plate", "coffee_cup"):
+                    if (set_name, tp) in action_props:
+                        tb = action_props[(set_name, tp)].get("world_bounds") or measure_hierarchy_bounds(action_props[(set_name, tp)]["root"])
+                        if (tb[1] - tb[0]) < 1.35:
+                            dining_table_valid = False
+        duplicate_colliding_door = bool((set_name, "door") in desired_props and "door_hinge" in env_props.get(set_name, {}))
+
         props_manifest[sid] = {
             "set": set_name,
             "camera_move": cam_preset,
             "focus": focus_id,
             "gw_action": gw_act,
             "fps": int(round(fps_val)),
-            "visible_props": [pt for pt in shot_props if (set_name, pt) in action_props],
+            "visible_props": [pt for pt in shot_props if (set_name, pt) in action_props or (pt == "door" and ("door_hinge" in env_props.get(set_name, {}) or "iron_gate" in shot_props))],
             "hidden_actors": hidden_actors,
             "rig_evaluated": _rig_is_evaluated(focus_rig),
             "rig_pose_moving": _rig_has_motion_in_shot(focus_rig, f0, f1),
             "camera_blockers": cam_blockers,
             "overlap_pairs": overlap_pairs,
             "floating_doors": floating_doors,
+            "duplicate_colliding_door": duplicate_colliding_door,
+            "dining_table_valid": dining_table_valid,
             "grounding_errors": grounding_errors,
             "hair_textured": hair_textured,
             "face_plate_2d": bool((focus_rig.get("face_rig") or {}).get("face_plate_2d")),
@@ -1660,7 +1902,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
 
         shot_props = s.get("custom_props") or []
         first_prop_pos = Vector(action_props[(set_name, shot_props[0])]["world_pos"]) if (shot_props and (set_name, shot_props[0]) in action_props) else None
-        l0, l1, lk0, lk1, lens0, lens1, roll0, roll1, _, cam_preset = _compute_shot_camera(s, ox, oy, oz, slots, first_prop_pos)
+        l0, l1, lk0, lk1, lens0, lens1, roll0, roll1, _, cam_preset = shot_cam_solutions.get(s["id"]) or _compute_shot_camera(s, ox, oy, oz, slots, first_prop_pos)
 
         # Learned minimum camera kinetic delta so non-freeze shots never stall visually
         if float(visual_rules.get("min_motion_delta_non_freeze", 0.0)) > 0 and cam_preset != "freeze_frame":
