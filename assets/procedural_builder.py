@@ -13,31 +13,70 @@ ASSETS_DIR = Path(__file__).resolve().parent
 FACES_DIR = ASSETS_DIR / "faces"
 TEX_DIR = ASSETS_DIR / "textures"
 
-from asset_sourcer import import_library_blend_model  # noqa: E402
-from character_builder import (  # noqa: E402
-    _assemble_rig_skeleton,
-    add_primitive_part,
-    build_human_npc,
-    create_roblox_cylindrical_head,
-    create_uv_box,
-    load_image_cached,
-    make_library_pbr_mat,
-    make_pbr_mat,
-    make_tex_mat,
-)
-from environment_builder import (  # noqa: E402
-    build_bunting_string,
-    build_cozy_kitchen,
-    build_cozy_living_room,
-    build_dense_village_perimeter,
-    build_flower_planter,
-    build_house_exterior_lawn,
-    build_lush_tree,
-    build_market_stall,
-    build_pitched_house,
-    build_school_hallway,
-    build_town_square,
-)
+try:
+    from assets.asset_sourcer import import_library_blend_model  # noqa: E402
+    from assets.character_builder import (  # noqa: E402
+        _assemble_rig_skeleton,
+        add_primitive_part,
+        build_human_npc,
+        create_roblox_cylindrical_head,
+        create_uv_box,
+        load_image_cached,
+        make_library_pbr_mat,
+        make_pbr_mat,
+        make_tex_mat,
+    )
+    from assets.environment_builder import (  # noqa: E402
+        build_bunting_string,
+        build_cozy_kitchen,
+        build_cozy_living_room,
+        build_dense_village_perimeter,
+        build_flower_planter,
+        build_house_exterior_lawn,
+        build_lush_tree,
+        build_market_stall,
+        build_pitched_house,
+        build_school_hallway,
+        build_town_square,
+    )
+    from assets.bread_dudes_assets import (  # noqa: E402
+        PALETTE as BD_PALETTE,
+        build_cobblestone_street,
+        make_game_plastic_mat,
+        scatter_grass_lawn,
+    )
+except ImportError:
+    from asset_sourcer import import_library_blend_model  # noqa: E402
+    from character_builder import (  # noqa: E402
+        _assemble_rig_skeleton,
+        add_primitive_part,
+        build_human_npc,
+        create_roblox_cylindrical_head,
+        create_uv_box,
+        load_image_cached,
+        make_library_pbr_mat,
+        make_pbr_mat,
+        make_tex_mat,
+    )
+    from environment_builder import (  # noqa: E402
+        build_bunting_string,
+        build_cozy_kitchen,
+        build_cozy_living_room,
+        build_dense_village_perimeter,
+        build_flower_planter,
+        build_house_exterior_lawn,
+        build_lush_tree,
+        build_market_stall,
+        build_pitched_house,
+        build_school_hallway,
+        build_town_square,
+    )
+    from bread_dudes_assets import (  # noqa: E402
+        PALETTE as BD_PALETTE,
+        build_cobblestone_street,
+        make_game_plastic_mat,
+        scatter_grass_lawn,
+    )
 
 
 def measure_hierarchy_bounds(root_obj: bpy.types.Object) -> tuple[float, float, float, float, float, float]:
@@ -801,25 +840,26 @@ def _build_underwater_lab(offset=(240.0, 0.0, 0.0)) -> dict:
 
 
 def _build_haunted_park(offset=(300.0, 0.0, 0.0)) -> dict:
-    """High-density cobblestone park & fairground town square with shops, Ferris wheel, trees, shaft arch & lamps (zero bare purple void)."""
+    """High-density Bread Dudes cobblestone park & fairground with 3-variety trees, Ferris wheel, shops & 3D grass."""
     root = bpy.data.objects.new("HauntedParkRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_cobble = make_tex_mat("ParkCobble", TEX_DIR / "cobblestone.png", rough=0.82, repeat=(12.0, 12.0))
-    m_grass = make_tex_mat("ParkGrass", TEX_DIR / "grass_studs.png", rough=0.88, repeat=(22.0, 22.0))
-    m_booth = make_pbr_mat("ParkBooth", (0.90, 0.24, 0.32, 1.0), rough=0.78, surface="wood")
-    m_neon = make_pbr_mat("ParkFairNeon", (0.20, 0.86, 0.98, 1.0), emit_strength=1.35)
-    m_gold = make_pbr_mat("ParkGoldGlow", (0.98, 0.78, 0.22, 1.0), emit_strength=1.15)
-    m_arcade = make_pbr_mat("ArcadeCab", (0.18, 0.24, 0.44, 1.0), rough=0.72, surface="metal")
-    m_stone = make_pbr_mat("ShaftArchStone", (0.58, 0.60, 0.62, 1.0), rough=0.84, surface="stone")
-    m_moss = make_pbr_mat("ShaftMossGreen", (0.24, 0.64, 0.28, 1.0), rough=0.86, surface="plastic")
+    m_grass_base = make_game_plastic_mat("ParkLimeBase", BD_PALETTE["tree_c"], rough=0.48)
+    m_booth = make_game_plastic_mat("ParkBoothCoral", BD_PALETTE["coral"], rough=0.44)
+    m_neon = make_game_plastic_mat("ParkFairNeon", BD_PALETTE["sky_teal"], emit_strength=1.25)
+    m_gold = make_game_plastic_mat("ParkGoldGlow", BD_PALETTE["yellow"], emit_strength=1.10)
+    m_arcade = make_game_plastic_mat("ArcadeCabCobalt", BD_PALETTE["cobalt"], rough=0.42)
+    m_stone = make_game_plastic_mat("ShaftArchStone", BD_PALETTE["curb_stone"], rough=0.46)
+    m_moss = make_game_plastic_mat("ShaftMossGreen", BD_PALETTE["mint"], rough=0.46)
 
-    # Sunlit/twilight cobblestone fairground promenade + park grass fringe
-    _box("HP_Grass", (0, 0, -0.50), (110.0, 110.0, 1.0), m_grass, root, bevel=0.0)
-    _box("HP_Plaza", (0, 2.0, -0.02), (34.0, 34.0, 0.12), m_cobble, root, bevel=0.01)
+    # Cobblestone promenade + dense 3D grass bristle strips + Bread Dudes fairground perimeter
+    _box("HP_GrassBase", (0, 0, -0.58), (110.0, 110.0, 1.0), m_grass_base, root, bevel=0.0)
+    build_cobblestone_street("HP_PlazaCobble", root, (0.0, 2.0), (16.5, 19.5), z_top=0.0, tile_w=0.68, tile_d=0.46, add_curbs=True, seed=41)
+    scatter_grass_lawn("HP_LawnL", root, (-10.8, 2.0), (4.6, 18.0), base_z=-0.01, spacing=0.52, include_soil_pad=True, seed=43)
+    scatter_grass_lawn("HP_LawnR", root, (10.8, 2.0), (4.6, 18.0), base_z=-0.01, spacing=0.52, include_soil_pad=True, seed=47)
 
-    # Full 360 village buildings, trees, streetlamps, planters & bunting wrapping perimeter
+    # Full 360 Bread Dudes village buildings, trees, orange benches, streetlamps, planters & bunting
     build_dense_village_perimeter(root, "HP", dark_night=True)
 
     # Brightly lit Ferris Wheel behind skyline on right + Arcade / Ticket Booth landmarks on midground flanks
@@ -914,31 +954,32 @@ def _build_billionaire_bunker(offset=(360.0, 0.0, 0.0)) -> dict:
 
 
 def _build_gravity_city(offset=(420.0, 0.0, 0.0)) -> dict:
-    """High-density floating sky-city cobblestone promenade with pitched cottages, clouds below, bunting & balloon."""
+    """High-density floating sky-city Bread Dudes cobblestone promenade with cottages, blocky clouds, bunting & balloon."""
     root = bpy.data.objects.new("GravityCityRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_cobble = make_tex_mat("SkyCobble", TEX_DIR / "cobblestone.png", rough=0.80, repeat=(11.0, 11.0))
-    m_rail = make_pbr_mat("SkyDockRail", (0.58, 0.36, 0.20, 1.0), rough=0.82, surface="wood")
-    m_balloon = make_pbr_mat("SkyBalloonCoral", (0.96, 0.38, 0.32, 1.0), rough=0.74, surface="fabric")
-    m_gold = make_pbr_mat("SkyMagnetGold", (0.96, 0.78, 0.18, 1.0), rough=0.45, metallic=0.35, surface="metal")
-    m_cloud = make_pbr_mat("SkyCityCloud", (0.98, 0.99, 1.0, 1.0), rough=0.92, emit_strength=0.22)
+    m_rail = make_game_plastic_mat("SkyDockRail", BD_PALETTE["wood_crate"], rough=0.48)
+    m_balloon = make_game_plastic_mat("SkyBalloonCoral", BD_PALETTE["coral"], rough=0.42)
+    m_gold = make_game_plastic_mat("SkyMagnetGold", BD_PALETTE["yellow"], rough=0.35, metallic=0.28)
+    m_cloud = make_game_plastic_mat("SkyCityCloud", BD_PALETTE["white"], rough=0.46, emit_strength=0.16)
 
-    _box("GC_Deck", (0, 2.0, -0.05), (32.0, 32.0, 0.18), m_cobble, root, bevel=0.02)
+    build_cobblestone_street("GC_CobbleDeck", root, (0.0, 2.0), (16.5, 19.5), z_top=0.0, tile_w=0.68, tile_d=0.46, add_curbs=True, seed=61)
+    scatter_grass_lawn("GC_SkyLawnL", root, (-10.8, 2.0), (4.6, 18.0), base_z=-0.01, spacing=0.52, include_soil_pad=True, seed=63)
+    scatter_grass_lawn("GC_SkyLawnR", root, (10.8, 2.0), (4.6, 18.0), base_z=-0.01, spacing=0.52, include_soil_pad=True, seed=69)
     for rx in (-7.2, 7.2):
         _box(f"GC_RailSide_{rx:.1f}", (rx, 2.0, 0.55), (0.18, 22.0, 1.1), m_rail, root, bevel=0.02)
 
     build_dense_village_perimeter(root, "GC", dark_night=False)
 
     # Moored hot-air balloon + sky magnet ring above cobblestone deck
-    add_primitive_part("GC_BalloonBag", "sphere", (-3.8, 7.2, 6.8), (3.4, 3.4, 4.0), (0, 0, 0), m_balloon, root)
+    add_primitive_part("GC_BalloonBag", "cube", (-3.8, 7.2, 6.8), (3.2, 3.2, 3.8), (0, 0, 0), m_balloon, root, bevel=0.55, smooth=False)
     _box("GC_BalloonBasket", (-3.8, 7.2, 3.4), (1.3, 1.3, 0.95), m_rail, root, bevel=0.03)
     add_primitive_part("GC_MagnetRing", "torus", (3.6, 6.8, 4.4), (2.4, 2.4, 0.55), (0.35, 0.2, 0), m_gold, root)
 
     for ci in range(10):
         ang = (ci / 10.0) * math.pi * 2.0
-        add_primitive_part(f"GC_LowCloud_{ci}", "sphere", (math.cos(ang) * 18.0, math.sin(ang) * 18.0, -3.2), (10.0, 6.5, 3.5), (0, 0, 0), m_cloud, root)
+        add_primitive_part(f"GC_LowCloud_{ci}", "cube", (math.cos(ang) * 18.0, math.sin(ang) * 18.0, -3.2), (9.0, 5.5, 3.0), (0, 0, ang), m_cloud, root, bevel=0.55, smooth=False)
     return {"root": root}
 
 

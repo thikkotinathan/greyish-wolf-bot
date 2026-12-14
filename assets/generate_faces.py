@@ -397,6 +397,9 @@ def generate_all_faces() -> dict:
 
     for idx, expr in enumerate(EXPRESSIONS):
         face_img = draw_expression(expr)
+        if expr != "blindfolded":
+            pad = int(OUT * 0.15)
+            face_img = face_img.crop((pad, pad, OUT - pad, OUT - pad)).resize((OUT, OUT), Image.Resampling.LANCZOS)
         face_path = FACES_DIR / f"{expr}.png"
         face_img.save(face_path)
 

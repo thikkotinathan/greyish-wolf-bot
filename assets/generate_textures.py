@@ -270,43 +270,57 @@ def make_supporting_clothing():
     lsd.rectangle([0, 412, CELL, 434], fill=(248, 250, 254, 255))
     ls_img.save(TEX_DIR / "lawyer_sleeve.png")
 
-    # 5c. Classmate Hoodies (navy & emerald with pockets & zip seam)
+    # 5c. Vibrant Bread Dudes Classmate & Town Hoodies (saturated colors, contrast zippers & pockets)
     for hname, rgb, trim in [
-        ("hoodie_navy", (38, 72, 146), (240, 244, 250)),
-        ("hoodie_emerald", (34, 148, 96), (244, 246, 248)),
+        ("hoodie_navy", (37, 99, 235), (248, 250, 252)),       # Vibrant Cobalt #2563EB
+        ("hoodie_emerald", (56, 201, 126), (248, 250, 252)),   # Bright Mint-Emerald #38C97E
+        ("hoodie_coral", (255, 90, 82), (248, 250, 252)),      # Electric Coral-Red #FF5A52
+        ("hoodie_cobalt", (37, 99, 235), (255, 208, 38)),      # Cobalt w/ Yellow trim
+        ("hoodie_yellow", (255, 208, 38), (35, 39, 48)),       # Sunny Yellow #FFD026
+        ("hoodie_orange", (242, 107, 33), (248, 250, 252)),    # Terracotta Orange #F26B21
     ]:
         himg = Image.new("RGBA", (CELL, CELL), (*rgb, 255))
         hd = ImageDraw.Draw(himg)
-        hd.line([(256, 0), (256, CELL)], fill=(22, 28, 38, 255), width=6)
-        hd.rectangle([165, 315, 347, 455], fill=(max(0, rgb[0] - 18), max(0, rgb[1] - 18), max(0, rgb[2] - 18), 255))
-        hd.rectangle([0, CELL - 34, CELL, CELL], fill=(*trim, 255))
+        hd.line([(256, 0), (256, CELL)], fill=(22, 26, 34, 255), width=8)
+        hd.line([(232, 16), (232, 175)], fill=(*trim, 255), width=10)
+        hd.line([(280, 16), (280, 175)], fill=(*trim, 255), width=10)
+        hd.rectangle([156, 310, 356, 462], fill=(max(0, rgb[0] - 24), max(0, rgb[1] - 24), max(0, rgb[2] - 24), 255))
+        hd.rectangle([0, CELL - 38, CELL, CELL], fill=(*trim, 255))
         himg.save(TEX_DIR / f"{hname}.png")
         hs = Image.new("RGBA", (CELL, CELL), (*rgb, 255))
-        ImageDraw.Draw(hs).rectangle([0, CELL - 42, CELL, CELL], fill=(*trim, 255))
+        ImageDraw.Draw(hs).rectangle([0, CELL - 46, CELL, CELL], fill=(*trim, 255))
         hs.save(TEX_DIR / f"{hname}_sleeve.png")
 
-    # 6. Casual tees + denim pants with white sneakers
+    # 6. Bright popping tees + cargo/denim pants with two-tone sneakers
     for cname, rgb in [
-        ("tee_yellow", (246, 200, 42)),
-        ("tee_blue", (54, 138, 242)),
-        ("tee_mint", (62, 204, 152)),
-        ("tee_coral", (242, 92, 84)),
+        ("tee_yellow", (255, 208, 38)),
+        ("tee_blue", (37, 99, 235)),
+        ("tee_mint", (56, 201, 126)),
+        ("tee_coral", (255, 90, 82)),
     ]:
         timg = Image.new("RGBA", (CELL, CELL), (*rgb, 255))
         td = ImageDraw.Draw(timg)
         collar = tuple(max(0, int(c * 0.78)) for c in rgb)
-        td.arc([160, -45, 352, 95], 0, 180, fill=(*collar, 255), width=20)
-        td.rectangle([0, CELL - 30, CELL, CELL], fill=(*collar, 255))
+        td.arc([160, -45, 352, 95], 0, 180, fill=(*collar, 255), width=22)
+        td.rectangle([0, CELL - 32, CELL, CELL], fill=(*collar, 255))
         timg.save(TEX_DIR / f"{cname}.png")
 
-    for pname, rgb in [
-        ("pants_denim", (52, 86, 146)),
-        ("pants_dark", (32, 34, 42)),
+    for pname, rgb, shoe_top, shoe_acc in [
+        ("pants_denim", (54, 102, 204), (255, 90, 82), (248, 250, 252)),
+        ("pants_dark", (36, 40, 50), (37, 99, 235), (248, 250, 252)),
+        ("pants_cargo", (142, 118, 86), (242, 107, 33), (248, 250, 252)),
     ]:
         pimg = Image.new("RGBA", (CELL, CELL), (*rgb, 255))
         pd = ImageDraw.Draw(pimg)
-        pd.rectangle([0, 435, CELL, CELL], fill=(246, 248, 252, 255))
-        pd.rectangle([0, 435, CELL, 446], fill=(208, 214, 222, 255))
+        if pname == "pants_cargo":
+            pd.rectangle([72, 140, 224, 285], fill=(118, 96, 68, 255), outline=(88, 70, 48, 255), width=6)
+            pd.rectangle([288, 140, 440, 285], fill=(118, 96, 68, 255), outline=(88, 70, 48, 255), width=6)
+            pd.rectangle([0, 0, CELL, 34], fill=(42, 34, 28, 255))
+        # Crisp two-tone sneakers (vibrant color upper + white tongue stripe + bright white sole)
+        pd.rectangle([0, 422, CELL, 474], fill=(*shoe_top, 255))
+        pd.rectangle([168, 426, 344, 448], fill=(*shoe_acc, 255))
+        pd.rectangle([0, 474, CELL, CELL], fill=(248, 250, 252, 255))
+        pd.rectangle([0, 470, CELL, 478], fill=(28, 30, 36, 255))
         pimg.save(TEX_DIR / f"{pname}.png")
 
 
@@ -341,8 +355,8 @@ def make_environment_textures():
             d.rectangle([c * 128, r * 128, (c + 1) * 128, (r + 1) * 128], fill=col, outline=(185, 192, 206, 255), width=2)
     img.save(TEX_DIR / "school_tile.png")
 
-    # Grass studs (classic Roblox subtle stud texture)
-    img = Image.new("RGBA", (CELL, CELL), (76, 186, 82, 255))
+    # Grass studs (bright lime-green fallback matching Bread Dudes #65D92E)
+    img = Image.new("RGBA", (CELL, CELL), (101, 217, 46, 255))
     d = ImageDraw.Draw(img)
     for r in range(4):
         for c in range(4):

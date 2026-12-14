@@ -8,6 +8,23 @@ import bpy
 import bmesh
 from mathutils import Euler, Vector
 
+try:
+    from assets.bread_dudes_assets import (
+        make_game_plastic_mat,
+        reset_bread_caches,
+    )
+except ImportError:
+    try:
+        from .bread_dudes_assets import (
+            make_game_plastic_mat,
+            reset_bread_caches,
+        )
+    except ImportError:
+        from bread_dudes_assets import (
+            make_game_plastic_mat,
+            reset_bread_caches,
+        )
+
 ASSETS_DIR = Path(__file__).resolve().parent
 FACES_DIR = ASSETS_DIR / "faces"
 TEX_DIR = ASSETS_DIR / "textures"
@@ -19,6 +36,7 @@ _IMG_CACHE: dict[str, bpy.types.Image] = {}
 def reset_caches():
     _MAT_CACHE.clear()
     _IMG_CACHE.clear()
+    reset_bread_caches()
 
 
 def load_image_cached(path: Path, colorspace: str = "sRGB") -> bpy.types.Image:
@@ -295,41 +313,36 @@ def _attach_procedural_pbr(
 def make_pbr_mat(
     name: str,
     rgba: tuple[float, float, float, float],
-    rough: float = 0.80,
+    rough: float = 0.44,
     metallic: float = 0.0,
     emit_strength: float = 0.0,
-    specular: float = 0.14,
+    specular: float = 0.26,
     surface: str = "auto",
 ) -> bpy.types.Material:
+    """Clean smooth matte/plastic game shader matching Bread Dudes art direction."""
     if name in _MAT_CACHE and _MAT_CACHE[name].name in bpy.data.materials:
         return _MAT_CACHE[name]
-    mat = bpy.data.materials.new(name=name)
-    if mat.node_tree is None:
-        mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Base Color"].default_value = rgba
-    bsdf.inputs["Roughness"].default_value = rough
-    bsdf.inputs["Metallic"].default_value = metallic
-    if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = specular
-
     surf_kind = _infer_surface_kind(name, metallic, rough) if surface == "auto" else surface
-    if surf_kind == "skin" and "Subsurface Weight" in bsdf.inputs:
-        bsdf.inputs["Subsurface Weight"].default_value = 0.06
-    elif surf_kind == "hair" and "Coat Weight" in bsdf.inputs:
-        bsdf.inputs["Coat Weight"].default_value = 0.22
-        bsdf.inputs["Coat Roughness"].default_value = 0.35
-
-    if emit_strength > 0.0:
-        bsdf.inputs["Emission Color"].default_value = rgba
-        bsdf.inputs["Emission Strength"].default_value = emit_strength
+    if surf_kind == "skin":
+        clean_rough = 0.42
+    elif surf_kind == "hair":
+        clean_rough = 0.44
+    elif surf_kind == "metal":
+        clean_rough = max(0.28, min(0.45, rough))
+    elif surf_kind == "gloss":
+        clean_rough = 0.30
     else:
-        _attach_procedural_pbr(nt, bsdf, rgba, rough, surf_kind)
+        clean_rough = max(0.35, min(0.55, rough if rough <= 0.65 else 0.46))
 
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    mat = make_game_plastic_mat(
+        name=name,
+        color=tuple(rgba),
+        rough=clean_rough,
+        metallic=metallic,
+        emit_strength=emit_strength,
+        specular=max(0.24, specular),
+        vary_by_object=False,
+    )
     _MAT_CACHE[name] = mat
     return mat
 
@@ -443,10 +456,10 @@ def make_tex_mat(
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Roughness"].default_value = max(0.35, min(0.55, rough if rough <= 0.62 else 0.46))
     bsdf.inputs["Metallic"].default_value = metallic
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.12
+        bsdf.inputs["Specular IOR Level"].default_value = 0.24
 
     tex_coord = nt.nodes.new("ShaderNodeTexCoord")
     mapping = nt.nodes.new("ShaderNodeMapping")
@@ -455,28 +468,11 @@ def make_tex_mat(
     tex.image = load_image_cached(tex_path)
     tex.extension = "REPEAT" if (repeat != (1.0, 1.0)) else "EXTEND"
 
-    # Fine procedural cloth/tile micro-weave & roughness modulation on top of UV texture
-    wave = nt.nodes.new("ShaderNodeTexWave")
-    wave.wave_type = "BANDS"
-    wave.bands_direction = "DIAGONAL"
-    wave.inputs["Scale"].default_value = 52.0
-    wave.inputs["Distortion"].default_value = 1.2
-    bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.085
-    bump.inputs["Distance"].default_value = 0.007
-    map_r = nt.nodes.new("ShaderNodeMapRange")
-    map_r.inputs["To Min"].default_value = max(0.72, rough - 0.10)
-    map_r.inputs["To Max"].default_value = min(0.90, rough + 0.08)
-
     nt.links.new(tex_coord.outputs["UV"], mapping.inputs["Vector"])
     nt.links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
-    nt.links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
-    nt.links.new(wave.outputs["Fac"], map_r.inputs["Value"])
-    nt.links.new(map_r.outputs["Result"], bsdf.inputs["Roughness"])
-    nt.links.new(wave.outputs["Fac"], bump.inputs["Height"])
-    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    mat["bread_dudes_shader"] = True
     _MAT_CACHE[name] = mat
     return mat
 
@@ -733,41 +729,26 @@ def create_roblox_cylindrical_head(
     radius: float = 0.335,
     height: float = 0.58,
 ) -> tuple[bpy.types.Object, dict]:
-    """Build smooth beveled Roblox head + UV-locked 2D graphic face plate flush on -Y surface."""
+    """Build stylized blocky-cuboid head with smooth beveled edges + flush UV-locked 2D face plate."""
     del face_atlas_meta
-    segs = 32
-    bevel_r = 0.115
-    profile = [
-        (0.001, 0.0),
-        (radius - bevel_r, 0.0),
-        (radius - bevel_r * 0.42, 0.022),
-        (radius - bevel_r * 0.08, 0.065),
-        (radius, 0.125),
-        (radius, height - 0.125),
-        (radius - bevel_r * 0.08, height - 0.065),
-        (radius - bevel_r * 0.42, height - 0.022),
-        (radius - bevel_r, height),
-        (0.001, height),
-    ]
-
+    w_x = radius * 2.0        # 0.67
+    d_y = radius * 1.94       # 0.65
     bm = bmesh.new()
-    rings = []
-    for pr, pz in profile:
-        ring = []
-        for s in range(segs):
-            ang = 2.0 * math.pi * (s / segs)
-            ring.append(bm.verts.new((pr * math.cos(ang), pr * math.sin(ang), pz)))
-        rings.append(ring)
-
-    for ri in range(len(rings) - 1):
-        r0 = rings[ri]
-        r1 = rings[ri + 1]
-        for s in range(segs):
-            sn = (s + 1) % segs
-            f = bm.faces.new((r0[s], r0[sn], r1[sn], r1[s]))
-            f.smooth = True
-
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0015)
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(w_x, d_y, height), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=(0.0, 0.0, height * 0.5), verts=bm.verts)
+    bmesh.ops.bevel(
+        bm,
+        geom=list(bm.edges),
+        offset=0.068,
+        offset_type="OFFSET",
+        segments=3,
+        profile=0.5,
+        affect="EDGES",
+        clamp_overlap=True,
+    )
+    for f in bm.faces:
+        f.smooth = True
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     head_mesh = bpy.data.meshes.new(f"{name}_HeadMesh")
     bm.to_mesh(head_mesh)
@@ -776,42 +757,23 @@ def create_roblox_cylindrical_head(
     head_obj = bpy.data.objects.new(f"{name}_HeadMesh", head_mesh)
     bpy.context.collection.objects.link(head_obj)
     head_obj.parent = parent
-    m_skin = make_pbr_mat(f"{name}_Skin", skin_rgba, rough=0.72, specular=0.14, surface="skin")
+    m_skin = make_pbr_mat(f"{name}_Skin", skin_rgba, rough=0.42, specular=0.24, surface="skin")
     head_obj.data.materials.append(m_skin)
 
-    # Flush curved 2D graphic face plate locked strictly to front (-Y) head arc
+    # Flush UV-locked 2D cartoon face plate seated cleanly on the flat front (-Y) cuboid surface
     plate_bm = bmesh.new()
     uv_layer = plate_bm.loops.layers.uv.new("UVMap")
-    arc_cols = 14
-    arc_rows = 4
-    theta_span = math.radians(84.0)  # +/- 42 deg around -Y front face for bold readable proportions
-    z0, z1 = 0.135, height - 0.080
-    pr_plate = radius + 0.0022
-    grid = []
-    for ri in range(arc_rows + 1):
-        v_frac = ri / float(arc_rows)
-        zv = z0 + (z1 - z0) * v_frac
-        row_v = []
-        for ci in range(arc_cols + 1):
-            u_frac = ci / float(arc_cols)
-            ang = -math.pi * 0.5 + (u_frac - 0.5) * theta_span
-            row_v.append(plate_bm.verts.new((pr_plate * math.cos(ang), pr_plate * math.sin(ang), zv)))
-        grid.append(row_v)
-
-    for ri in range(arc_rows):
-        for ci in range(arc_cols):
-            v00 = grid[ri][ci]
-            v10 = grid[ri][ci + 1]
-            v11 = grid[ri + 1][ci + 1]
-            v01 = grid[ri + 1][ci]
-            f = plate_bm.faces.new((v00, v10, v11, v01))
-            f.smooth = True
-            u_a = 0.02 + 0.96 * (ci / float(arc_cols))
-            u_b = 0.02 + 0.96 * ((ci + 1) / float(arc_cols))
-            v_a = 0.02 + 0.96 * (ri / float(arc_rows))
-            v_b = 0.02 + 0.96 * ((ri + 1) / float(arc_rows))
-            for loop, uv in zip(f.loops, ((u_a, v_a), (u_b, v_a), (u_b, v_b), (u_a, v_b))):
-                loop[uv_layer].uv = uv
+    px_half = 0.264
+    pz_bot, pz_top = 0.105, height - 0.088  # [0.105, 0.492] clear of both gaiter and brow bangs
+    py_front = -(d_y * 0.5) - 0.0045
+    v0 = plate_bm.verts.new((-px_half, py_front, pz_bot))
+    v1 = plate_bm.verts.new((px_half, py_front, pz_bot))
+    v2 = plate_bm.verts.new((px_half, py_front, pz_top))
+    v3 = plate_bm.verts.new((-px_half, py_front, pz_top))
+    f = plate_bm.faces.new((v0, v1, v2, v3))
+    f.smooth = False
+    for loop, uv in zip(f.loops, ((0.02, 0.02), (0.98, 0.02), (0.98, 0.98), (0.02, 0.98))):
+        loop[uv_layer].uv = uv
 
     bmesh.ops.recalc_face_normals(plate_bm, faces=plate_bm.faces)
     plate_mesh = bpy.data.meshes.new(f"{name}_FacePlateMesh")
@@ -819,6 +781,7 @@ def create_roblox_cylindrical_head(
     plate_bm.free()
 
     face_mat, expr_val = _create_face_atlas_material(name, skin_rgba)
+    face_mat["bread_dudes_shader"] = True
     face_obj = bpy.data.objects.new(f"{name}_FacePlate", plate_mesh)
     bpy.context.collection.objects.link(face_obj)
     face_obj.parent = head_obj
@@ -841,6 +804,9 @@ def create_roblox_cylindrical_head(
     return head_obj, face_rig
 
 
+create_stylized_cuboid_head = create_roblox_cylindrical_head
+
+
 def _add_spiky_hair(
     name: str,
     head: bpy.types.Object,
@@ -848,69 +814,67 @@ def _add_spiky_hair(
     mat_secondary: bpy.types.Material | None = None,
     cover_forehead: bool = True,
 ):
-    """Layered messy Roblox spiky hair with solid enclosed crown cap + forward bangs (zero temple horns or head clipping)."""
+    """Faceted blocky 3D spiky hair with angular beveled slabs + flat-shaded tufts (Bread Dudes style)."""
     add_primitive_part(
         f"{name}_HairCap",
-        "sphere",
-        loc=(0.0, 0.03, 0.49),
-        scale=(0.81, 0.80, 0.46),
-        rot=(math.radians(-6), 0, 0),
+        "cube",
+        loc=(0.0, 0.02, 0.545),
+        scale=(0.74, 0.72, 0.22),
+        rot=(math.radians(-4), 0, 0),
         mat=mat_primary,
         parent=head,
-        smooth=True,
+        bevel=0.032,
+        smooth=False,
     )
     add_primitive_part(
         f"{name}_HairNape",
-        "cyl",
-        loc=(0.0, 0.11, 0.32),
-        scale=(0.74, 0.54, 0.38),
+        "cube",
+        loc=(0.0, 0.27, 0.34),
+        scale=(0.74, 0.22, 0.42),
         rot=(0, 0, 0),
         mat=mat_primary,
         parent=head,
-        bevel=0.04,
-        smooth=True,
+        bevel=0.032,
+        smooth=False,
     )
 
     spikes = [
-        ((-0.14, 0.05, 0.68), (0.20, 0.22, 0.28), (-18, 22, 10), False),
-        ((0.02, 0.06, 0.71), (0.22, 0.24, 0.31), (-22, -8, -5), True),
-        ((0.18, 0.04, 0.67), (0.20, 0.22, 0.27), (-15, -24, -12), False),
-        ((-0.24, 0.14, 0.61), (0.18, 0.20, 0.26), (18, 34, 25), False),
-        ((0.24, 0.14, 0.61), (0.18, 0.20, 0.26), (18, -34, -25), True),
-        ((-0.15, 0.31, 0.50), (0.20, 0.20, 0.28), (55, 18, 0), False),
-        ((0.0, 0.33, 0.52), (0.22, 0.22, 0.30), (58, 0, 0), False),
-        ((0.16, 0.31, 0.50), (0.20, 0.20, 0.28), (55, -18, 0), True),
-        # Sleek contoured temple taper locks hugging sideburns cleanly (no protruding horizontal horns)
-        ((-0.34, 0.01, 0.38), (0.12, 0.22, 0.32), (0.12, 0.08, 0.0), False),
-        ((0.34, 0.01, 0.38), (0.12, 0.22, 0.32), (0.12, -0.08, 0.0), False),
-        ((-0.28, -0.16, 0.52), (0.14, 0.15, 0.22), (-135, 28, 0), True),
-        ((0.28, -0.16, 0.52), (0.14, 0.15, 0.22), (-135, -28, 0), False),
+        ((-0.18, 0.04, 0.69), (0.20, 0.20, 0.24), (-16, 20, 10), False),
+        ((0.02, 0.05, 0.72), (0.22, 0.22, 0.28), (-18, -6, -5), True),
+        ((0.20, 0.04, 0.68), (0.19, 0.20, 0.24), (-14, -22, -12), False),
+        ((-0.26, 0.14, 0.62), (0.18, 0.18, 0.24), (16, 30, 22), False),
+        ((0.26, 0.14, 0.62), (0.18, 0.18, 0.24), (16, -30, -22), True),
+        ((-0.15, 0.31, 0.52), (0.19, 0.19, 0.25), (48, 16, 0), False),
+        ((0.0, 0.33, 0.54), (0.21, 0.20, 0.26), (50, 0, 0), False),
+        ((0.16, 0.31, 0.52), (0.19, 0.19, 0.25), (48, -16, 0), True),
+        # Crisp blocky sideburns hugging cuboid head temples cleanly
+        ((-0.34, 0.02, 0.40), (0.10, 0.24, 0.26), (0.08, 0.0, 0.0), False),
+        ((0.34, 0.02, 0.40), (0.10, 0.24, 0.26), (0.08, 0.0, 0.0), False),
     ]
     if cover_forehead:
-        # Forehead bangs cleanly clear of skin bevel AND eyebrows
         spikes.extend([
-            ((-0.22, -0.29, 0.535), (0.15, 0.14, 0.21), (-145, 14, 8), False),
-            ((-0.10, -0.32, 0.530), (0.15, 0.14, 0.22), (-148, 6, 4), False),
-            ((0.02, -0.33, 0.525), (0.16, 0.14, 0.22), (-150, -6, -4), True),
-            ((0.15, -0.30, 0.535), (0.15, 0.14, 0.21), (-145, -14, -8), False),
-            ((0.24, -0.24, 0.545), (0.14, 0.14, 0.20), (-138, -22, -12), False),
+            ((-0.22, -0.29, 0.578), (0.14, 0.11, 0.16), (-124, 12, 6), False),
+            ((-0.09, -0.31, 0.576), (0.14, 0.11, 0.16), (-126, 4, 2), False),
+            ((0.04, -0.31, 0.574), (0.15, 0.11, 0.17), (-128, -6, -4), True),
+            ((0.18, -0.29, 0.578), (0.14, 0.11, 0.16), (-124, -14, -8), False),
         ])
 
     for i, (loc, sc, rdeg, use_sec) in enumerate(spikes):
         m = mat_secondary if (use_sec and mat_secondary is not None) else mat_primary
         is_side = (i in (8, 9))
         if is_side:
-            add_primitive_part(f"{name}_SideLock_{i}", "cyl", loc=loc, scale=sc, rot=rdeg, mat=m, parent=head, bevel=0.02, smooth=True)
+            add_primitive_part(f"{name}_SideLock_{i}", "cube", loc=loc, scale=sc, rot=rdeg, mat=m, parent=head, bevel=0.018, smooth=False)
         else:
             add_primitive_part(
                 f"{name}_Spike_{i}",
-                "cone",
+                "cube",
                 loc=loc,
-                scale=sc,
+                scale=(sc[0] * 0.78, sc[1] * 0.78, sc[2] * 0.85),
                 rot=tuple(math.radians(a) for a in rdeg),
                 mat=m,
                 parent=head,
-                smooth=True,
+                bevel=0.02,
+                smooth=False,
             )
 
 
@@ -918,116 +882,115 @@ def _add_crown_strand_ridges(
     name: str,
     head: bpy.types.Object,
     m_hair: bpy.types.Material,
-    count: int = 7,
-    z_top: float = 0.69,
-    length_y: float = 0.64,
+    count: int = 5,
+    z_top: float = 0.67,
+    length_y: float = 0.62,
 ):
-    """Add sculpted multi-strand crown wave ridges safely above hair cap (zero HeadMesh Z-fighting)."""
+    """Add faceted blocky crown ridges on top of blocky hair cap."""
     for si in range(count):
         t = (si / max(1, count - 1)) - 0.5
-        rx = t * 0.40
-        rz = (z_top - 0.11) - abs(t) * 0.06
+        rx = t * 0.42
+        rz = (z_top - 0.08) - abs(t) * 0.05
         add_primitive_part(
             f"{name}_CrownRidge_{si}",
-            "sphere",
+            "cube",
             (rx, 0.02, rz),
-            (0.15, length_y * 0.92, 0.11),
-            (-0.10, 0.0, t * 0.18),
+            (0.13, length_y * 0.88, 0.085),
+            (-0.08, 0.0, t * 0.14),
             m_hair,
             head,
-            smooth=True,
+            bevel=0.018,
+            smooth=False,
         )
 
 
 def _add_human_hair(name: str, head: bpy.types.Object, hair_style: str, hair_rgba: tuple[float, float, float, float]):
-    m_hair = make_pbr_mat(f"{name}_Hair", hair_rgba, rough=0.58, specular=0.18, surface="hair")
+    m_hair = make_pbr_mat(f"{name}_Hair", hair_rgba, rough=0.44, specular=0.24, surface="hair")
 
     if hair_style == "two_tone_messy":
-        m_brown = make_pbr_mat(f"{name}_HairBrownTip", (0.14, 0.09, 0.07, 1.0), rough=0.56, specular=0.18, surface="hair")
+        m_brown = make_pbr_mat(f"{name}_HairBrownTip", (0.14, 0.09, 0.07, 1.0), rough=0.44, specular=0.24, surface="hair")
         _add_spiky_hair(name, head, m_hair, mat_secondary=m_brown, cover_forehead=True)
-        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.68, length_y=0.56)
+        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.68, length_y=0.58)
 
     elif hair_style == "pigtails":
-        add_primitive_part(f"{name}_PigCap", "sphere", (0, 0.03, 0.49), (0.81, 0.80, 0.46), (0, 0, 0), m_hair, head)
-        add_primitive_part(f"{name}_PigBack", "cyl", (0, 0.13, 0.32), (0.75, 0.54, 0.36), (0, 0, 0), m_hair, head, bevel=0.04)
-        _add_crown_strand_ridges(name, head, m_hair, count=7, z_top=0.69, length_y=0.60)
-        for bx in (-0.16, -0.05, 0.06, 0.17):
-            add_primitive_part(f"{name}_PigBang_{bx:.2f}", "cone", (bx, -0.32, 0.53), (0.14, 0.12, 0.18), (math.radians(-148), 0, 0), m_hair, head)
-        m_bow = make_pbr_mat(f"{name}_RibbonBow", (0.96, 0.32, 0.64, 1.0), rough=0.72, specular=0.16, surface="fabric")
+        add_primitive_part(f"{name}_PigCap", "cube", (0, 0.02, 0.545), (0.74, 0.72, 0.22), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
+        add_primitive_part(f"{name}_PigBack", "cube", (0, 0.27, 0.34), (0.74, 0.22, 0.42), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
+        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.67, length_y=0.58)
+        for bx in (-0.17, -0.05, 0.06, 0.18):
+            add_primitive_part(f"{name}_PigBang_{bx:.2f}", "cube", (bx, -0.31, 0.545), (0.13, 0.11, 0.14), (-0.42, 0, 0), m_hair, head, bevel=0.018, smooth=False)
+        m_bow = make_pbr_mat(f"{name}_RibbonBow", (1.0, 0.10, 0.35, 1.0), rough=0.42, specular=0.26, surface="plastic")
         for sx in (-1.0, 1.0):
-            add_primitive_part(f"{name}_PigTie_{sx:.0f}", "sphere", (sx * 0.38, 0.02, 0.46), (0.13, 0.13, 0.13), (0, 0, 0), m_bow, head)
-            add_primitive_part(f"{name}_PigTail_{sx:.0f}", "cyl", (sx * 0.43, 0.04, 0.25), (0.22, 0.22, 0.44), (0.08, sx * 0.22, 0), m_hair, head, bevel=0.04)
+            add_primitive_part(f"{name}_PigTie_{sx:.0f}", "cube", (sx * 0.38, 0.02, 0.48), (0.12, 0.12, 0.12), (0, 0, 0), m_bow, head, bevel=0.02, smooth=False)
+            add_primitive_part(f"{name}_PigTail_{sx:.0f}", "cube", (sx * 0.44, 0.04, 0.26), (0.18, 0.18, 0.42), (0.08, sx * 0.20, 0), m_hair, head, bevel=0.028, smooth=False)
 
     elif hair_style == "spiky":
         _add_spiky_hair(name, head, m_hair, cover_forehead=True)
-        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.68, length_y=0.56)
+        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.68, length_y=0.58)
 
     elif hair_style == "brown_bob":
-        add_primitive_part(f"{name}_BobTop", "sphere", (0, 0.03, 0.49), (0.81, 0.80, 0.46), (0, 0, 0), m_hair, head)
-        add_primitive_part(f"{name}_BobBack", "cyl", (0, 0.13, 0.26), (0.77, 0.56, 0.46), (0, 0, 0), m_hair, head, bevel=0.05)
-        _add_crown_strand_ridges(name, head, m_hair, count=7, z_top=0.69, length_y=0.62)
+        add_primitive_part(f"{name}_BobTop", "cube", (0, 0.02, 0.545), (0.74, 0.72, 0.22), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
+        add_primitive_part(f"{name}_BobBack", "cube", (0, 0.27, 0.30), (0.75, 0.24, 0.48), (0, 0, 0), m_hair, head, bevel=0.035, smooth=False)
+        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.67, length_y=0.60)
         for sgn, sname in ((-1.0, "R"), (1.0, "L")):
-            for li in range(3):
-                add_primitive_part(f"{name}_BobStrand_{sname}_{li}", "cyl", (sgn * 0.33, -0.10 + li * 0.11, 0.25), (0.12, 0.11, 0.48), (0.04, sgn * 0.06, 0), m_hair, head, bevel=0.02)
-        for fi, fx in enumerate((-0.19, -0.06, 0.06, 0.19)):
-            add_primitive_part(f"{name}_BobBang_{fi}", "cyl", (fx, -0.32, 0.53), (0.13, 0.10, 0.22), (-0.42, 0, fx * 0.5), m_hair, head, bevel=0.02)
+            add_primitive_part(f"{name}_BobSide_{sname}", "cube", (sgn * 0.345, -0.01, 0.29), (0.11, 0.36, 0.46), (0.04, sgn * 0.04, 0), m_hair, head, bevel=0.02, smooth=False)
+        for fi, fx in enumerate((-0.20, -0.07, 0.07, 0.20)):
+            add_primitive_part(f"{name}_BobBang_{fi}", "cube", (fx, -0.31, 0.545), (0.14, 0.11, 0.15), (-0.36, 0, fx * 0.4), m_hair, head, bevel=0.018, smooth=False)
 
     elif hair_style == "bun":
-        add_primitive_part(f"{name}_BunCap", "sphere", (0, 0.03, 0.49), (0.81, 0.80, 0.46), (0, 0, 0), m_hair, head)
-        add_primitive_part(f"{name}_BunBack", "cyl", (0, 0.13, 0.30), (0.76, 0.54, 0.38), (0, 0, 0), m_hair, head, bevel=0.04)
-        add_primitive_part(f"{name}_TopBun", "sphere", (0, 0.12, 0.78), (0.38, 0.38, 0.32), (0, 0, 0), m_hair, head)
-        _add_crown_strand_ridges(name, head, m_hair, count=7, z_top=0.68, length_y=0.58)
-        for fi, fx in enumerate((-0.18, -0.06, 0.06, 0.18)):
-            add_primitive_part(f"{name}_BunBang_{fi}", "cyl", (fx, -0.32, 0.53), (0.13, 0.10, 0.22), (-0.40, 0, fx * 0.5), m_hair, head, bevel=0.02)
-        m_band = make_pbr_mat("BunRibbon", (0.22, 0.62, 0.86, 1.0), rough=0.45, surface="fabric")
-        add_primitive_part(f"{name}_BunBand", "torus", (0, 0.12, 0.69), (0.34, 0.34, 0.08), (0, 0, 0), m_band, head)
+        add_primitive_part(f"{name}_BunCap", "cube", (0, 0.02, 0.545), (0.74, 0.72, 0.22), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
+        add_primitive_part(f"{name}_BunBack", "cube", (0, 0.27, 0.35), (0.74, 0.22, 0.40), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
+        add_primitive_part(f"{name}_TopBun", "cube", (0, 0.12, 0.75), (0.34, 0.34, 0.26), (0, 0, 0), m_hair, head, bevel=0.045, smooth=False)
+        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.67, length_y=0.58)
+        for fi, fx in enumerate((-0.19, -0.06, 0.06, 0.19)):
+            add_primitive_part(f"{name}_BunBang_{fi}", "cube", (fx, -0.31, 0.545), (0.13, 0.11, 0.15), (-0.36, 0, fx * 0.4), m_hair, head, bevel=0.018, smooth=False)
+        m_band = make_pbr_mat("BunRibbon", (0.04, 0.46, 0.85, 1.0), rough=0.42, surface="plastic")
+        add_primitive_part(f"{name}_BunBand", "cube", (0, 0.12, 0.64), (0.38, 0.38, 0.07), (0, 0, 0), m_band, head, bevel=0.02, smooth=False)
 
     elif hair_style == "mom_rollers":
-        # Rich sculpted wavy bob + full forward bangs + tucked side curls + neat pink headband (zero head clipping!)
-        add_primitive_part(f"{name}_MomCap", "sphere", (0, 0.04, 0.49), (0.82, 0.81, 0.46), (0, 0, 0), m_hair, head)
-        add_primitive_part(f"{name}_MomBack", "cyl", (0, 0.14, 0.26), (0.78, 0.56, 0.46), (0, 0, 0), m_hair, head, bevel=0.05)
-        _add_crown_strand_ridges(name, head, m_hair, count=7, z_top=0.69, length_y=0.62)
+        add_primitive_part(f"{name}_MomCap", "cube", (0, 0.02, 0.545), (0.75, 0.73, 0.22), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
+        add_primitive_part(f"{name}_MomBack", "cube", (0, 0.27, 0.29), (0.75, 0.24, 0.48), (0, 0, 0), m_hair, head, bevel=0.035, smooth=False)
+        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.67, length_y=0.60)
         for sgn, sname in ((-1.0, "R"), (1.0, "L")):
-            for wi, wz in enumerate((0.40, 0.26, 0.14)):
-                add_primitive_part(f"{name}_MomWave_{sname}_{wi}", "cyl", (sgn * 0.34, -0.02, wz), (0.12, 0.38, 0.14), (0.10, sgn * 0.08, 0), m_hair, head, bevel=0.025)
-        for bi, (bx, bz) in enumerate([(-0.19, 0.53), (-0.06, 0.545), (0.06, 0.545), (0.19, 0.53)]):
-            add_primitive_part(f"{name}_MomFringe_{bi}", "cyl", (bx, -0.32, bz), (0.13, 0.11, 0.22), (-0.36, 0, bx * 0.6), m_hair, head, bevel=0.02)
-        m_clip_coral = make_pbr_mat("MomHairClip", (0.94, 0.44, 0.58, 1.0), rough=0.45, surface="plastic")
-        add_primitive_part(f"{name}_MomBandHeadband", "torus", (0, 0.02, 0.58), (0.68, 0.68, 0.14), (math.radians(-16), 0, 0), m_clip_coral, head)
+            for wi, wz in enumerate((0.40, 0.24)):
+                add_primitive_part(f"{name}_MomWave_{sname}_{wi}", "cube", (sgn * 0.35, -0.01, wz), (0.11, 0.36, 0.15), (0.08, sgn * 0.05, 0), m_hair, head, bevel=0.022, smooth=False)
+        for bi, (bx, bz) in enumerate([(-0.19, 0.545), (-0.06, 0.555), (0.06, 0.555), (0.19, 0.545)]):
+            add_primitive_part(f"{name}_MomFringe_{bi}", "cube", (bx, -0.31, bz), (0.13, 0.11, 0.15), (-0.34, 0, bx * 0.4), m_hair, head, bevel=0.018, smooth=False)
+        m_clip_coral = make_pbr_mat("MomHairClip", (1.0, 0.10, 0.09, 1.0), rough=0.42, surface="plastic")
+        add_primitive_part(f"{name}_MomBandHeadband", "cube", (0, 0.01, 0.62), (0.77, 0.14, 0.08), (math.radians(-12), 0, 0), m_clip_coral, head, bevel=0.02, smooth=False)
 
     elif hair_style == "bacon_swept":
-        add_primitive_part(f"{name}_BaconCap", "sphere", (0, 0.04, 0.49), (0.81, 0.80, 0.46), (0, 0, 0), m_hair, head)
-        _add_crown_strand_ridges(name, head, m_hair, count=7, z_top=0.69, length_y=0.64)
+        add_primitive_part(f"{name}_BaconCap", "cube", (0, 0.02, 0.545), (0.74, 0.72, 0.22), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
+        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.67, length_y=0.60)
         for bi, (bx, by, bz, bang) in enumerate([
-            (-0.30, 0.04, 0.40, (0.16, 0.14, 0.10)),
-            (0.30, 0.04, 0.40, (0.16, -0.14, -0.10)),
-            (-0.15, -0.31, 0.535, (-0.42, 0.16, 0.22)),
-            (0.02, -0.33, 0.540, (-0.44, 0.0, 0.0)),
-            (0.17, -0.30, 0.535, (-0.42, -0.16, -0.22)),
-            (0.0, 0.28, 0.34, (0.24, 0, 0)),
+            (-0.34, 0.02, 0.39, (0.12, 0.10, 0.08)),
+            (0.34, 0.02, 0.39, (0.12, -0.10, -0.08)),
+            (-0.16, -0.31, 0.548, (-0.38, 0.14, 0.18)),
+            (0.02, -0.32, 0.552, (-0.40, 0.0, 0.0)),
+            (0.18, -0.30, 0.548, (-0.38, -0.14, -0.18)),
+            (0.0, 0.28, 0.34, (0.16, 0, 0)),
         ]):
-            add_primitive_part(f"{name}_BaconLock_{bi}", "cyl", (bx, by, bz), (0.17, 0.18, 0.28), bang, m_hair, head, bevel=0.035)
+            add_primitive_part(f"{name}_BaconLock_{bi}", "cube", (bx, by, bz), (0.16, 0.16, 0.24), bang, m_hair, head, bevel=0.025, smooth=False)
 
     elif hair_style == "sun_hat":
         _add_human_hair(name, head, "brown_bob", hair_rgba)
-        m_straw = make_pbr_mat("StrawHat", (0.94, 0.82, 0.54, 1.0), rough=0.86, specular=0.10, surface="fabric")
-        m_ribbon = make_pbr_mat("HatRibbon", (0.92, 0.32, 0.42, 1.0), rough=0.80, specular=0.12, surface="fabric")
-        add_primitive_part(f"{name}_SunBrim", "cyl", (0, 0, 0.56), (1.35, 1.35, 0.045), (0, 0, 0), m_straw, head, bevel=0.015)
-        add_primitive_part(f"{name}_SunBand", "cyl", (0, 0, 0.61), (0.76, 0.76, 0.08), (0, 0, 0), m_ribbon, head)
-        add_primitive_part(f"{name}_SunCrown", "cyl", (0, 0, 0.71), (0.72, 0.72, 0.20), (0, 0, 0), m_straw, head, bevel=0.03)
+        m_straw = make_pbr_mat("StrawHat", (0.98, 0.78, 0.28, 1.0), rough=0.48, specular=0.22, surface="plastic")
+        m_ribbon = make_pbr_mat("HatRibbon", (1.0, 0.10, 0.09, 1.0), rough=0.45, specular=0.24, surface="plastic")
+        add_primitive_part(f"{name}_SunBrim", "cube", (0, 0, 0.58), (1.28, 1.28, 0.055), (0, 0, 0), m_straw, head, bevel=0.02, smooth=False)
+        add_primitive_part(f"{name}_SunBand", "cube", (0, 0, 0.63), (0.76, 0.76, 0.08), (0, 0, 0), m_ribbon, head, bevel=0.02, smooth=False)
+        add_primitive_part(f"{name}_SunCrown", "cube", (0, 0, 0.73), (0.72, 0.72, 0.18), (0, 0, 0), m_straw, head, bevel=0.03, smooth=False)
 
     elif hair_style == "cap_hair":
         _add_spiky_hair(name, head, m_hair, cover_forehead=False)
-        m_cap = make_pbr_mat(f"{name}_Cap", (0.16, 0.38, 0.86, 1.0), rough=0.82, specular=0.12, surface="fabric")
-        add_primitive_part(f"{name}_CapDome", "sphere", (0, 0.01, 0.52), (0.80, 0.82, 0.42), (0, 0, 0), m_cap, head)
-        add_primitive_part(f"{name}_CapVisor", "cube", (0, -0.42, 0.50), (0.58, 0.34, 0.045), (0.12, 0, 0), m_cap, head, bevel=0.02)
+        m_cap = make_pbr_mat(f"{name}_Cap", (0.02, 0.13, 0.82, 1.0), rough=0.44, specular=0.24, surface="plastic")
+        add_primitive_part(f"{name}_CapDome", "cube", (0, 0.01, 0.58), (0.76, 0.76, 0.26), (0, 0, 0), m_cap, head, bevel=0.04, smooth=False)
+        add_primitive_part(f"{name}_CapVisor", "cube", (0, -0.42, 0.52), (0.58, 0.34, 0.05), (0.10, 0, 0), m_cap, head, bevel=0.02, smooth=False)
 
     else:  # slick_part / pompadour
-        add_primitive_part(f"{name}_SlickTop", "sphere", (0, 0.03, 0.49), (0.81, 0.80, 0.46), (0, 0, 0), m_hair, head)
-        _add_crown_strand_ridges(name, head, m_hair, count=8, z_top=0.69, length_y=0.64)
-        for swi, (sx, sz, srot) in enumerate([(-0.14, 0.54, 0.12), (0.02, 0.56, 0.0), (0.16, 0.53, -0.14)]):
-            add_primitive_part(f"{name}_SlickLock_{swi}", "sphere", (sx, -0.22, sz), (0.19, 0.22, 0.13), (-0.18, 0, srot), m_hair, head, smooth=True)
-        add_primitive_part(f"{name}_SlickBack", "cyl", (0, 0.13, 0.32), (0.76, 0.54, 0.38), (0, 0, 0), m_hair, head, bevel=0.04)
+        add_primitive_part(f"{name}_SlickTop", "cube", (0, 0.02, 0.545), (0.74, 0.72, 0.22), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
+        _add_crown_strand_ridges(name, head, m_hair, count=5, z_top=0.67, length_y=0.60)
+        for swi, (sx, sz, srot) in enumerate([(-0.15, 0.56, 0.12), (0.02, 0.59, 0.0), (0.17, 0.55, -0.14)]):
+            add_primitive_part(f"{name}_SlickLock_{swi}", "cube", (sx, -0.22, sz), (0.20, 0.24, 0.14), (-0.16, 0, srot), m_hair, head, bevel=0.025, smooth=False)
+        add_primitive_part(f"{name}_SlickBack", "cube", (0, 0.27, 0.34), (0.74, 0.22, 0.42), (0, 0, 0), m_hair, head, bevel=0.032, smooth=False)
 
 
 def _assemble_rig_skeleton(name: str, scale: float = 1.0):
@@ -1091,16 +1054,16 @@ def build_greyish_wolf(name: str = "GreyishWolf", scale: float = 1.0) -> dict:
 
     _, face_rig = create_roblox_cylindrical_head(name, skin_rgba, head)
 
-    # 1) Thick black ribbed neck gaiter/scarf wrapped snugly around lower chin/neck (kept cleanly below mouth)
-    m_gaiter = make_pbr_mat(f"{name}_Gaiter", (0.055, 0.058, 0.072, 1.0), rough=0.88, specular=0.10, surface="fabric")
-    add_primitive_part(f"{name}_GaiterBase", "cyl", (0, 0, 0.030), (0.71, 0.71, 0.13), (0, 0, 0), m_gaiter, head, bevel=0.02)
-    for ri, rz in enumerate([-0.012, 0.020, 0.052, 0.084]):
-        add_primitive_part(f"{name}_GaiterRib_{ri}", "torus", (0, 0, rz), (0.71, 0.71, 0.40), (0, 0, 0), m_gaiter, head)
+    # 1) Thick black ribbed neck gaiter/scarf wrapped snugly around lower cuboid chin/neck (kept cleanly below mouth)
+    m_gaiter = make_pbr_mat(f"{name}_Gaiter", (0.055, 0.058, 0.072, 1.0), rough=0.48, specular=0.22, surface="fabric")
+    add_primitive_part(f"{name}_GaiterBase", "cube", (0, 0, 0.030), (0.74, 0.72, 0.13), (0, 0, 0), m_gaiter, head, bevel=0.14, smooth=False)
+    for ri, rz in enumerate([-0.010, 0.024, 0.058, 0.090]):
+        add_primitive_part(f"{name}_GaiterRib_{ri}", "cube", (0, 0, rz), (0.755, 0.735, 0.026), (0, 0, 0), m_gaiter, head, bevel=0.14, smooth=False)
 
-    # 2) Messy layered jet-black spiky sculpted hair with strand waves covering crown cleanly above brows
-    m_jet_hair = make_pbr_mat(f"{name}_JetHair", (0.035, 0.038, 0.048, 1.0), rough=0.56, specular=0.18, surface="hair")
+    # 2) Messy layered jet-black faceted spiky hair cleanly above brows
+    m_jet_hair = make_pbr_mat(f"{name}_JetHair", (0.035, 0.038, 0.048, 1.0), rough=0.44, specular=0.24, surface="hair")
     _add_spiky_hair(name, head, m_jet_hair, cover_forehead=True)
-    _add_crown_strand_ridges(name, head, m_jet_hair, count=5, z_top=0.62, length_y=0.56)
+    _add_crown_strand_ridges(name, head, m_jet_hair, count=5, z_top=0.66, length_y=0.58)
 
     # 3) Silver-rimmed aviator/ski goggles resting snugly on top of front hair
     m_silver = make_pbr_mat(f"{name}_SilverMetal", (0.64, 0.67, 0.72, 1.0), rough=0.45, metallic=0.35, specular=0.25, surface="metal")
@@ -1184,9 +1147,9 @@ HUMAN_PRESETS = {
         "scale": 1.04,
     },
     "best_friend_boy": {
-        "torso": "puffer_black.png",
-        "arm": "puffer_black_sleeve.png",
-        "leg": "plaid_grey.png",
+        "torso": "hoodie_coral.png",
+        "arm": "hoodie_coral_sleeve.png",
+        "leg": "pants_cargo.png",
         "hair_style": "two_tone_messy",
         "hair_rgba": (0.08, 0.08, 0.10, 1.0),
         "skin_rgba": (0.86, 0.55, 0.39, 1.0),
@@ -1195,8 +1158,8 @@ HUMAN_PRESETS = {
         "scale": 0.99,
     },
     "best_friend_girl": {
-        "torso": "tee_yellow.png",
-        "arm": "skin",
+        "torso": "hoodie_yellow.png",
+        "arm": "hoodie_yellow_sleeve.png",
         "leg": "pants_denim.png",
         "hair_style": "brown_bob",
         "hair_rgba": (0.34, 0.18, 0.09, 1.0),
@@ -1206,8 +1169,8 @@ HUMAN_PRESETS = {
         "scale": 0.96,
     },
     "teacher": {
-        "torso": "tee_mint.png",
-        "arm": "tee_mint.png",
+        "torso": "hoodie_emerald.png",
+        "arm": "hoodie_emerald_sleeve.png",
         "leg": "pants_dark.png",
         "hair_style": "bun",
         "hair_rgba": (0.28, 0.16, 0.10, 1.0),
@@ -1229,9 +1192,9 @@ HUMAN_PRESETS = {
         "torso_atlas_3x2": True,
     },
     "neighbor": {
-        "torso": "tee_coral.png",
-        "arm": "skin",
-        "leg": "pants_denim.png",
+        "torso": "hoodie_orange.png",
+        "arm": "hoodie_orange_sleeve.png",
+        "leg": "pants_cargo.png",
         "hair_style": "sun_hat",
         "hair_rgba": (0.50, 0.28, 0.14, 1.0),
         "skin_rgba": (0.78, 0.46, 0.31, 1.0),
@@ -1240,9 +1203,9 @@ HUMAN_PRESETS = {
         "scale": 1.0,
     },
     "shopkeeper": {
-        "torso": "tee_blue.png",
-        "arm": "skin",
-        "leg": "plaid_grey.png",
+        "torso": "hoodie_cobalt.png",
+        "arm": "hoodie_cobalt_sleeve.png",
+        "leg": "pants_cargo.png",
         "hair_style": "cap_hair",
         "hair_rgba": (0.16, 0.12, 0.10, 1.0),
         "skin_rgba": (0.72, 0.42, 0.28, 1.0),
@@ -1276,7 +1239,7 @@ HUMAN_PRESETS = {
     "classmate_a": {
         "torso": "hoodie_navy.png",
         "arm": "hoodie_navy_sleeve.png",
-        "leg": "pants_denim.png",
+        "leg": "pants_cargo.png",
         "hair_style": "spiky",
         "hair_rgba": (0.22, 0.13, 0.08, 1.0),
         "skin_rgba": (0.84, 0.53, 0.37, 1.0),
@@ -1287,7 +1250,7 @@ HUMAN_PRESETS = {
     "classmate_b": {
         "torso": "hoodie_emerald.png",
         "arm": "hoodie_emerald_sleeve.png",
-        "leg": "plaid_grey.png",
+        "leg": "pants_denim.png",
         "hair_style": "pigtails",
         "hair_rgba": (0.14, 0.09, 0.07, 1.0),
         "skin_rgba": (0.78, 0.48, 0.33, 1.0),

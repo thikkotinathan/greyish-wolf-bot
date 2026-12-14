@@ -11,8 +11,40 @@ from mathutils import Euler, Vector
 ASSETS_DIR = Path(__file__).resolve().parent
 TEX_DIR = ASSETS_DIR / "textures"
 
-from asset_sourcer import import_library_blend_model  # noqa: E402
-from character_builder import add_primitive_part, create_uv_box, make_library_pbr_mat, make_pbr_mat, make_tex_mat  # noqa: E402
+try:
+    from assets.asset_sourcer import import_library_blend_model  # noqa: E402
+    from assets.character_builder import add_primitive_part, create_uv_box, make_library_pbr_mat, make_pbr_mat, make_tex_mat  # noqa: E402
+    from assets.bread_dudes_assets import (  # noqa: E402
+        PALETTE as BD_PALETTE,
+        build_blue_mailbox,
+        build_bread_house,
+        build_cobblestone_street,
+        build_faceted_tree,
+        build_iron_streetlamp,
+        build_orange_park_bench,
+        build_stone_planter,
+        build_trash_bin,
+        build_wooden_crate,
+        make_game_plastic_mat,
+        scatter_grass_lawn,
+    )
+except ImportError:
+    from asset_sourcer import import_library_blend_model  # noqa: E402
+    from character_builder import add_primitive_part, create_uv_box, make_library_pbr_mat, make_pbr_mat, make_tex_mat  # noqa: E402
+    from bread_dudes_assets import (  # noqa: E402
+        PALETTE as BD_PALETTE,
+        build_blue_mailbox,
+        build_bread_house,
+        build_cobblestone_street,
+        build_faceted_tree,
+        build_iron_streetlamp,
+        build_orange_park_bench,
+        build_stone_planter,
+        build_trash_bin,
+        build_wooden_crate,
+        make_game_plastic_mat,
+        scatter_grass_lawn,
+    )
 
 
 def _box(name, loc, size, mat, parent, bevel=0.03, rot=(0.0, 0.0, 0.0)):
@@ -153,69 +185,38 @@ def build_lush_tree(
     scale: float = 1.0,
     blossom: bool = False,
     with_planter: bool = True,
+    variant: str | None = None,
 ):
-    """Layered simple-shape deciduous or cherry-blossom Roblox tree inside optional round planter."""
-    m_wood = make_pbr_mat("VillageTrunkWood", (0.44, 0.25, 0.13, 1.0), rough=0.84, surface="wood")
-    if blossom:
-        m_leaf_a = make_pbr_mat("BlossomPinkA", (0.96, 0.66, 0.80, 1.0), rough=0.82, surface="plastic")
-        m_leaf_b = make_pbr_mat("BlossomPinkB", (0.99, 0.78, 0.88, 1.0), rough=0.82, surface="plastic")
-    else:
-        m_leaf_a = make_pbr_mat("VillageLeafA", (0.24, 0.70, 0.28, 1.0), rough=0.84, surface="plastic")
-        m_leaf_b = make_pbr_mat("VillageLeafB", (0.36, 0.80, 0.34, 1.0), rough=0.84, surface="plastic")
-
-    t_root = bpy.data.objects.new(name, None)
-    bpy.context.collection.objects.link(t_root)
-    t_root.parent = parent
-    t_root.location = loc
-    t_root.scale = (scale, scale, scale)
-
-    if with_planter:
-        m_curb = make_pbr_mat("PlanterCurbStone", (0.90, 0.90, 0.88, 1.0), rough=0.82, surface="stone")
-        m_soil = make_pbr_mat("PlanterSoilDark", (0.28, 0.20, 0.14, 1.0), rough=0.90, surface="stone")
-        _part(f"{name}_Rim", "cyl", (0, 0, 0.18), (2.0, 2.0, 0.36), m_curb, t_root, bevel=0.02)
-        _part(f"{name}_Soil", "cyl", (0, 0, 0.22), (1.72, 1.72, 0.32), m_soil, t_root)
-
-    _part(f"{name}_Trunk", "cyl", (0, 0, 1.35), (0.46, 0.46, 2.5), m_wood, t_root)
-    _part(f"{name}_BranchL", "cyl", (-0.42, 0, 2.25), (0.24, 0.24, 1.2), m_wood, t_root, rot=(0, 0.58, 0))
-    _part(f"{name}_BranchR", "cyl", (0.42, 0, 2.35), (0.24, 0.24, 1.2), m_wood, t_root, rot=(0, -0.55, 0))
-
-    clusters = [
-        ((0.0, 0.0, 3.65), (2.45, 2.45, 2.15), m_leaf_a),
-        ((-0.95, 0.25, 3.25), (1.75, 1.75, 1.65), m_leaf_b),
-        ((0.95, -0.20, 3.30), (1.80, 1.75, 1.65), m_leaf_a),
-        ((0.0, -0.85, 3.35), (1.65, 1.60, 1.50), m_leaf_b),
-        ((0.0, 0.85, 3.40), (1.65, 1.60, 1.50), m_leaf_a),
-        ((0.0, 0.0, 4.45), (1.60, 1.60, 1.35), m_leaf_b),
-    ]
-    for ci, (cloc, csc, cm) in enumerate(clusters):
-        _part(f"{name}_Leaf_{ci}", "sphere", cloc, csc, cm, t_root)
+    """Bread Dudes 3-variety faceted low-poly tree builder (oak / cypress / bonsai)."""
+    del blossom
+    variants = ("oak", "cypress", "bonsai")
+    chosen = variant if variant in variants else variants[sum(ord(ch) for ch in name) % len(variants)]
+    return build_faceted_tree(name, parent, loc, variant=chosen, scale=scale, with_planter=with_planter)
 
 
-def build_flower_planter(name: str, parent: bpy.types.Object, loc: tuple[float, float, float], radius: float = 1.0):
-    m_curb = make_pbr_mat("PlanterCurbStone", (0.90, 0.90, 0.88, 1.0), rough=0.82, surface="stone")
-    m_bush = make_pbr_mat("PlanterBushGreen", (0.22, 0.68, 0.26, 1.0), rough=0.84, surface="plastic")
-    m_flw_r = make_pbr_mat("FlowerCoral", (0.96, 0.34, 0.38, 1.0), rough=0.72, surface="plastic")
-    m_flw_y = make_pbr_mat("FlowerGold", (0.98, 0.84, 0.24, 1.0), rough=0.72, surface="plastic")
+def build_flower_planter(
+    name: str,
+    parent: bpy.types.Object,
+    loc: tuple[float, float, float],
+    radius: float = 1.0,
+    shape: str = "round",
+):
+    return build_stone_planter(name, parent, loc, shape=shape, radius=radius, add_flowers=True)
 
-    p_root = bpy.data.objects.new(name, None)
-    bpy.context.collection.objects.link(p_root)
-    p_root.parent = parent
-    p_root.location = loc
 
-    _part(f"{name}_Base", "cyl", (0, 0, 0.20), (radius * 2.0, radius * 2.0, 0.40), m_curb, p_root)
-    for bi, (bx, by, bz, br) in enumerate([
-        (0.0, 0.0, 0.52, radius * 1.1),
-        (-radius * 0.45, 0.12, 0.44, radius * 0.78),
-        (radius * 0.45, -0.10, 0.44, radius * 0.78),
-    ]):
-        _part(f"{name}_Bush_{bi}", "sphere", (bx, by, bz), (br, br, br * 0.85), m_bush, p_root)
-    for fi, (fx, fy, fz, fm) in enumerate([
-        (-0.32 * radius, -0.35 * radius, 0.72, m_flw_r),
-        (0.28 * radius, -0.32 * radius, 0.74, m_flw_y),
-        (0.0, 0.22 * radius, 0.82, m_flw_r),
-        (-0.18 * radius, 0.0, 0.78, m_flw_y),
-    ]):
-        _part(f"{name}_Flw_{fi}", "sphere", (fx, fy, fz), (0.18, 0.18, 0.16), fm, p_root)
+def _pick_bread_house_hex(wall_rgba: tuple[float, float, float, float], name: str) -> str:
+    """Map legacy pastel wall colors cleanly into vibrant Bread Dudes wall hexes."""
+    palette = ["#FF5A52", "#38C97E", "#FFD026", "#2EC4E6", "#F26B21", "#FF856B"]
+    r, g, b = wall_rgba[0], wall_rgba[1], wall_rgba[2]
+    if r > 0.85 and g > 0.72 and b < 0.60:
+        return "#FFD026"
+    if g > r and g >= b:
+        return "#38C97E"
+    if b > r and b > g * 0.95:
+        return "#2EC4E6"
+    if r > g + 0.15:
+        return "#FF5A52"
+    return palette[sum(ord(ch) for ch in name) % len(palette)]
 
 
 def build_pitched_house(
@@ -231,99 +232,21 @@ def build_pitched_house(
     with_porch: bool = True,
     plaque_num: int | None = None,
 ):
-    """Multi-story storybook @Wickton-style Roblox house with porch, stairs, railings, house-number plaque & shutters."""
-    hw, hd, hh = size[0] * 0.5, size[1] * 0.5, size[2]
-    h_root = bpy.data.objects.new(name, None)
-    bpy.context.collection.objects.link(h_root)
-    h_root.parent = parent
-    h_root.location = loc
-    h_root.rotation_euler = (0.0, 0.0, yaw)
-
-    m_wall = make_pbr_mat(f"Wall_{name}", wall_rgba, rough=0.84, surface="brick")
-    m_roof = make_pbr_mat(f"Roof_{name}", roof_rgba, rough=0.76, surface="wood")
-    m_shut = make_pbr_mat(f"Shutter_{name}", shutter_rgba, rough=0.78, surface="wood")
-    m_trim = make_pbr_mat("HouseTrimWhite", (0.96, 0.96, 0.95, 1.0), rough=0.78, surface="wood")
-    m_stone = make_pbr_mat("HouseStonePlinth", (0.72, 0.71, 0.69, 1.0), rough=0.84, surface="stone")
-    m_win = make_pbr_mat("HouseWinSky", (0.58, 0.84, 0.98, 1.0), rough=0.35, emit_strength=0.45, specular=0.22)
-    m_door = make_pbr_mat(f"Door_{name}", (0.48, 0.24, 0.16, 1.0), rough=0.80, surface="wood")
-    m_porch = make_pbr_mat("PorchDeckWood", (0.56, 0.36, 0.20, 1.0), rough=0.82, surface="wood")
-    m_gold = make_pbr_mat("HouseGoldBrass", (0.94, 0.74, 0.18, 1.0), rough=0.40, metallic=0.35, surface="metal")
-    m_box = make_pbr_mat("FlowerBoxWood", (0.38, 0.22, 0.12, 1.0), rough=0.84, surface="wood")
-    m_leaf = make_pbr_mat("PlanterBushGreen", (0.22, 0.68, 0.26, 1.0), rough=0.84, surface="plastic")
-
-    # Plinth, main body, mid-story cornice, top fascia & corner quoins
-    _box(f"{name}_Plinth", (0, 0, 0.25), (size[0] + 0.22, size[1] + 0.22, 0.50), m_stone, h_root, bevel=0.02)
-    _box(f"{name}_Body", (0, 0, hh * 0.5), size, m_wall, h_root, bevel=0.04)
-    _box(f"{name}_BeltTrim", (0, 0, hh * 0.52), (size[0] + 0.18, size[1] + 0.18, 0.16), m_trim, h_root, bevel=0.01)
-    _box(f"{name}_Eaves", (0, 0, hh), (size[0] + 0.45, size[1] + 0.45, 0.18), m_trim, h_root, bevel=0.02)
-
-    roof_h = max(1.8, size[0] * 0.34)
-    _create_pitched_roof_prism(f"{name}_Roof", size[0] + 0.70, size[1] + 0.70, roof_h, (0, 0, hh + 0.08), m_roof, h_root)
-    _box(f"{name}_Chimney", (hw * 0.55, 0.4, hh + roof_h * 0.65), (0.68, 0.68, 1.45), m_stone, h_root, bevel=0.02)
-    # Dormer window on front roof slope
-    _box(f"{name}_Dormer", (0.0, -hd * 0.34, hh + roof_h * 0.42), (1.15, 0.95, 1.05), m_wall, h_root, bevel=0.02)
-    _box(f"{name}_DormerWin", (0.0, -hd * 0.34 - 0.46, hh + roof_h * 0.42), (0.72, 0.08, 0.72), m_win, h_root, bevel=0.01)
-
-    front_y = -hd - 0.04
-    # Front Door + Stone Step + Handle (left-of-center) anchored cleanly into front facade
-    dx = -hw * 0.36 if size[0] >= 5.2 else 0.0
-    if with_porch and not with_awning:
-        porch_w = size[0] * 0.88
-        porch_d = 1.85
-        porch_cy = front_y - porch_d * 0.5 + 0.08
-        _box(f"{name}_PorchDeck", (0.0, porch_cy, 0.14), (porch_w, porch_d, 0.28), m_porch, h_root, bevel=0.02)
-        _box(f"{name}_PorchRim", (0.0, porch_cy, 0.27), (porch_w + 0.08, porch_d + 0.08, 0.06), m_trim, h_root, bevel=0.01)
-        _box(f"{name}_Step", (dx, front_y - porch_d - 0.16, 0.08), (1.65, 0.48, 0.16), m_porch, h_root, bevel=0.02)
-        rail_y = front_y - porch_d + 0.16
-        for rx in (-porch_w * 0.45, dx - 0.82, dx + 0.82, porch_w * 0.45):
-            _box(f"{name}_Post_{rx:.2f}", (rx, rail_y, 0.72), (0.13, 0.13, 0.88), m_trim, h_root, bevel=0.01)
-        # Side roof-canopy overhang posts + white railing leaving opening ahead of door
-        right_span = (porch_w * 0.45) - (dx + 0.82)
-        if right_span > 0.35:
-            rcx = (dx + 0.82 + porch_w * 0.45) * 0.5
-            _box(f"{name}_RailTopR", (rcx, rail_y, 1.02), (right_span, 0.10, 0.09), m_trim, h_root, bevel=0.01)
-            _box(f"{name}_RailBotR", (rcx, rail_y, 0.42), (right_span, 0.08, 0.08), m_trim, h_root, bevel=0.01)
-        left_span = (dx - 0.82) - (-porch_w * 0.45)
-        if left_span > 0.35:
-            lcx = (-porch_w * 0.45 + dx - 0.82) * 0.5
-            _box(f"{name}_RailTopL", (lcx, rail_y, 1.02), (left_span, 0.10, 0.09), m_trim, h_root, bevel=0.01)
-            _box(f"{name}_RailBotL", (lcx, rail_y, 0.42), (left_span, 0.08, 0.08), m_trim, h_root, bevel=0.01)
-        _box(f"{name}_DoorFrame", (dx, front_y, 1.40), (1.35, 0.14, 2.35), m_trim, h_root, bevel=0.02)
-        _box(f"{name}_DoorLeaf", (dx, front_y - 0.03, 1.37), (1.12, 0.12, 2.15), m_door, h_root, bevel=0.02)
-        _box(f"{name}_DoorGlass", (dx, front_y - 0.06, 1.87), (0.68, 0.06, 0.75), m_win, h_root, bevel=0.01)
-        _part(f"{name}_DoorKnob", "sphere", (dx + 0.40, front_y - 0.11, 1.25), (0.12, 0.12, 0.12), m_gold, h_root)
-    else:
-        _box(f"{name}_Step", (dx, front_y - 0.20, 0.12), (1.55, 0.55, 0.24), m_stone, h_root, bevel=0.02)
-        _box(f"{name}_DoorFrame", (dx, front_y, 1.25), (1.35, 0.14, 2.35), m_trim, h_root, bevel=0.02)
-        _box(f"{name}_DoorLeaf", (dx, front_y - 0.03, 1.22), (1.12, 0.12, 2.15), m_door, h_root, bevel=0.02)
-        _box(f"{name}_DoorGlass", (dx, front_y - 0.06, 1.72), (0.68, 0.06, 0.75), m_win, h_root, bevel=0.01)
-        _part(f"{name}_DoorKnob", "sphere", (dx + 0.40, front_y - 0.11, 1.10), (0.12, 0.12, 0.12), m_gold, h_root)
-
-    if plaque_num is not None:
-        plaque_path = TEX_DIR / f"plaque_{int(plaque_num)}.png"
-        m_plaque = make_tex_mat(f"Plaque_{plaque_num}", plaque_path, rough=0.45) if plaque_path.exists() else m_gold
-        px_loc = (dx + 0.98 if size[0] >= 5.2 else 0.0, front_y - 0.04, 1.88 if with_porch else 1.78)
-        _box(f"{name}_PlaqueRim", px_loc, (0.58, 0.06, 0.42), m_gold, h_root, bevel=0.01)
-        _box(f"{name}_PlaqueFace", (px_loc[0], px_loc[1] - 0.02, px_loc[2]), (0.50, 0.04, 0.34), m_plaque, h_root, bevel=0.0)
-
-    # Framed multi-pane windows + colored shutters + flower boxes across 1st and 2nd floors
-    win_specs = [(hw * 0.36, 1.55), (-hw * 0.38, hh * 0.74), (hw * 0.38, hh * 0.74)]
-    for wi, (wx, wz) in enumerate(win_specs):
-        _box(f"{name}_WFrm_{wi}", (wx, front_y, wz), (1.18, 0.12, 1.32), m_trim, h_root, bevel=0.02)
-        _box(f"{name}_WGlass_{wi}", (wx, front_y - 0.04, wz), (0.94, 0.06, 1.08), m_win, h_root, bevel=0.0)
-        _box(f"{name}_WCrsV_{wi}", (wx, front_y - 0.07, wz), (0.07, 0.04, 1.08), m_trim, h_root, bevel=0.0)
-        _box(f"{name}_WCrsH_{wi}", (wx, front_y - 0.07, wz), (0.96, 0.04, 0.07), m_trim, h_root, bevel=0.0)
-        for sgn, sname in ((-1.0, "L"), (1.0, "R")):
-            _box(f"{name}_Shut_{wi}_{sname}", (wx + sgn * 0.74, front_y - 0.02, wz), (0.30, 0.08, 1.28), m_shut, h_root, bevel=0.015)
-        _box(f"{name}_FBox_{wi}", (wx, front_y - 0.16, wz - 0.72), (1.10, 0.28, 0.24), m_box, h_root, bevel=0.015)
-        _part(f"{name}_FLeaf_{wi}", "sphere", (wx, front_y - 0.18, wz - 0.56), (0.95, 0.28, 0.24), m_leaf, h_root)
-
-    if with_awning:
-        m_awn_r = make_pbr_mat("AwningRed", (0.86, 0.22, 0.22, 1.0), rough=0.80, surface="fabric")
-        for ai in range(6):
-            ax = -hw * 0.55 + ai * (size[0] * 0.11)
-            am = m_awn_r if (ai % 2 == 0) else m_trim
-            _box(f"{name}_Awn_{ai}", (ax, front_y - 0.55, 2.65), (size[0] * 0.112, 1.15, 0.14), am, h_root, bevel=0.01, rot=(0.36, 0, 0))
+    """Modular Bread Dudes 2-story town house with arrayed roof tiles, cobalt shutters & flower boxes."""
+    del roof_rgba, shutter_rgba, with_awning
+    wall_hex = _pick_bread_house_hex(wall_rgba, name)
+    idx = sum(ord(ch) for ch in name)
+    door_style = "porch" if (with_porch and idx % 3 == 0) else ("arch" if idx % 2 else "balcony")
+    return build_bread_house(
+        name=name,
+        parent=parent,
+        loc=loc,
+        wall_hex=wall_hex,
+        size=size,
+        door_style=door_style,
+        yaw=yaw,
+        plaque_num=plaque_num,
+    )
 
 
 def build_market_stall(name: str, parent: bpy.types.Object, loc: tuple[float, float, float], yaw: float = 0.0):
@@ -364,13 +287,13 @@ def build_bunting_string(
     count: int = 11,
 ):
     """Colorful triangular festival bunting banner draped overhead between buildings & lampposts."""
-    m_cord = make_pbr_mat("BuntingCord", (0.88, 0.90, 0.92, 1.0), rough=0.80, surface="fabric")
+    m_cord = make_game_plastic_mat("BuntingCord", BD_PALETTE["white"], rough=0.45)
     palette = [
-        make_pbr_mat("FlagRed", (0.94, 0.24, 0.24, 1.0), rough=0.76, surface="fabric"),
-        make_pbr_mat("FlagYellow", (0.98, 0.84, 0.20, 1.0), rough=0.76, surface="fabric"),
-        make_pbr_mat("FlagBlue", (0.22, 0.56, 0.94, 1.0), rough=0.76, surface="fabric"),
-        make_pbr_mat("FlagGreen", (0.24, 0.78, 0.34, 1.0), rough=0.76, surface="fabric"),
-        make_pbr_mat("FlagWhite", (0.97, 0.97, 0.98, 1.0), rough=0.76, surface="fabric"),
+        make_game_plastic_mat("FlagCoral", BD_PALETTE["coral"], rough=0.42),
+        make_game_plastic_mat("FlagYellow", BD_PALETTE["yellow"], rough=0.42),
+        make_game_plastic_mat("FlagCobalt", BD_PALETTE["cobalt"], rough=0.42),
+        make_game_plastic_mat("FlagMint", BD_PALETTE["mint"], rough=0.42),
+        make_game_plastic_mat("FlagWhite", BD_PALETTE["white"], rough=0.42),
     ]
     v0, v1 = Vector(p0), Vector(p1)
     mid = v0.lerp(v1, 0.5) - Vector((0.0, 0.0, sag))
@@ -473,31 +396,31 @@ def build_dense_village_perimeter(
     prefix: str,
     dark_night: bool = False,
 ):
-    """Wrap 360-degree storybook town houses, trees, lamps, bunting, fences & hills so ZERO void exists."""
-    m_wood = make_pbr_mat(f"{prefix}_BenchWood", (0.50, 0.28, 0.14, 1.0), rough=0.82, surface="wood")
-    m_pole = make_pbr_mat(f"{prefix}_LampPole", (0.14, 0.16, 0.20, 1.0), rough=0.68, metallic=0.25, surface="metal")
-    m_lamp = make_pbr_mat(f"{prefix}_LampGlow", (1.0, 0.92, 0.62, 1.0), emit_strength=1.10)
-    m_fence = make_pbr_mat(f"{prefix}_WhiteFence", (0.95, 0.96, 0.98, 1.0), rough=0.82, surface="wood")
-    m_hill = make_pbr_mat(f"{prefix}_RollingHill", (0.30, 0.72, 0.34, 1.0) if not dark_night else (0.18, 0.42, 0.28, 1.0), rough=0.88, surface="stone")
-    m_cloud = make_pbr_mat(f"{prefix}_SkyCloud", (0.98, 0.99, 1.0, 1.0), rough=0.95, emit_strength=0.0, surface="fabric")
+    """Wrap 360-degree Bread Dudes town houses, 3-variety faceted trees, lamps, orange benches & props."""
+    m_fence = make_game_plastic_mat(f"{prefix}_WhiteFence", BD_PALETTE["white"], rough=0.44)
+    m_hill = make_game_plastic_mat(
+        f"{prefix}_RollingHill",
+        BD_PALETTE["lime_grass"] if not dark_night else BD_PALETTE["tree_c"],
+        rough=0.48,
+    )
+    m_cloud = make_game_plastic_mat(f"{prefix}_SkyCloud", BD_PALETTE["white"], rough=0.48, emit_strength=0.12)
 
-    # Encircling town buildings across North, NW, NE, West, East & South-flank (0 gaps on any angle!)
     houses = [
-        ("V_Cream", (-7.2, 11.4, 0.0), (6.6, 5.4, 6.8), (0.94, 0.92, 0.84, 1.0), (0.24, 0.44, 0.76, 1.0), (0.16, 0.32, 0.68, 1.0), -0.28, False, 4),
-        ("V_Mint", (-1.5, 16.5, 0.0), (7.2, 5.8, 6.8), (0.64, 0.86, 0.76, 1.0), (0.82, 0.28, 0.24, 1.0), (0.14, 0.44, 0.24, 1.0), 0.0, True, 3),
-        ("V_Rose", (8.6, 11.8, 0.0), (6.4, 5.4, 6.4), (0.94, 0.68, 0.66, 1.0), (0.76, 0.22, 0.22, 1.0), (0.68, 0.18, 0.22, 1.0), 0.34, False, 2),
-        ("V_Butter", (12.8, 9.2, 0.0), (6.6, 5.6, 6.6), (0.95, 0.84, 0.48, 1.0), (0.86, 0.42, 0.16, 1.0), (0.18, 0.46, 0.28, 1.0), 1.15, True, 12),
-        ("V_Sky", (-13.0, 7.6, 0.0), (6.6, 5.6, 6.4), (0.70, 0.84, 0.96, 1.0), (0.24, 0.38, 0.72, 1.0), (0.18, 0.30, 0.64, 1.0), -1.18, False, 7),
-        ("V_Coral", (-13.5, -1.8, 0.0), (6.4, 5.6, 6.0), (0.96, 0.74, 0.68, 1.0), (0.84, 0.32, 0.26, 1.0), (0.18, 0.46, 0.34, 1.0), -1.52, True, 1),
-        ("V_Gold", (13.4, -1.4, 0.0), (6.4, 5.6, 6.2), (0.95, 0.86, 0.52, 1.0), (0.24, 0.46, 0.78, 1.0), (0.76, 0.22, 0.22, 1.0), 1.54, False, 4),
-        ("V_Sage", (-11.6, -12.5, 0.0), (6.4, 5.4, 6.0), (0.74, 0.88, 0.76, 1.0), (0.78, 0.28, 0.24, 1.0), (0.16, 0.42, 0.24, 1.0), -2.45, False, None),
-        ("V_Lav", (11.6, -12.5, 0.0), (6.4, 5.4, 6.0), (0.86, 0.80, 0.96, 1.0), (0.26, 0.42, 0.74, 1.0), (0.18, 0.32, 0.64, 1.0), 2.45, False, None),
-        ("V_NorthW", (-18.5, 15.5, 0.0), (7.6, 5.8, 7.6), (0.96, 0.88, 0.78, 1.0), (0.82, 0.34, 0.22, 1.0), (0.20, 0.44, 0.28, 1.0), -0.45, False, None),
-        ("V_NorthE", (17.5, 15.5, 0.0), (7.6, 5.8, 7.6), (0.82, 0.92, 0.96, 1.0), (0.24, 0.40, 0.74, 1.0), (0.78, 0.24, 0.26, 1.0), 0.45, False, None),
+        ("V_Cream", (-7.2, 11.4, 0.0), (6.6, 5.4, 6.8), BD_PALETTE["coral"], None, None, -0.28, False, 4),
+        ("V_Mint", (-1.5, 16.5, 0.0), (7.2, 5.8, 6.8), BD_PALETTE["mint"], None, None, 0.0, True, 3),
+        ("V_Rose", (8.6, 11.8, 0.0), (6.4, 5.4, 6.4), BD_PALETTE["yellow"], None, None, 0.34, False, 2),
+        ("V_Butter", (12.8, 9.2, 0.0), (6.6, 5.6, 6.6), BD_PALETTE["sky_teal"], None, None, 1.15, True, 12),
+        ("V_Sky", (-13.0, 7.6, 0.0), (6.6, 5.6, 6.4), BD_PALETTE["mint"], None, None, -1.18, False, 7),
+        ("V_Coral", (-13.5, -1.8, 0.0), (6.4, 5.6, 6.0), BD_PALETTE["coral"], None, None, -1.52, True, 1),
+        ("V_Gold", (13.4, -1.4, 0.0), (6.4, 5.6, 6.2), BD_PALETTE["yellow"], None, None, 1.54, False, 4),
+        ("V_Sage", (-11.6, -12.5, 0.0), (6.4, 5.4, 6.0), BD_PALETTE["mint"], None, None, -2.45, False, None),
+        ("V_Lav", (11.6, -12.5, 0.0), (6.4, 5.4, 6.0), BD_PALETTE["sky_teal"], None, None, 2.45, False, None),
+        ("V_NorthW", (-18.5, 15.5, 0.0), (7.6, 5.8, 7.6), BD_PALETTE["coral"], None, None, -0.45, False, None),
+        ("V_NorthE", (17.5, 15.5, 0.0), (7.6, 5.8, 7.6), BD_PALETTE["yellow"], None, None, 0.45, False, None),
     ]
     for hname, hloc, hsize, wc, rc, sc, hyaw, haw, hplaque in houses:
         build_pitched_house(
-            f"{prefix}_{hname}", root, hloc, hsize, wc, rc, sc,
+            f"{prefix}_{hname}", root, hloc, hsize, wc, rc or wc, sc or wc,
             yaw=hyaw, with_awning=haw, with_porch=True, plaque_num=hplaque,
         )
 
@@ -507,52 +430,50 @@ def build_dense_village_perimeter(
     build_bunting_string(f"{prefix}_BuntB", root, (-7.8, 7.6, 4.45), (9.2, 1.2, 4.45), sag=0.70, count=12)
     build_bunting_string(f"{prefix}_BuntC", root, (-9.0, 9.8, 4.55), (8.6, 10.6, 4.55), sag=0.60, count=11)
 
-    # Lush green + cherry blossom trees & floral stone planters clear of front porches
+    # All 3 faceted Bread Dudes tree varieties cycling around perimeter + round/rect stone flower planters
     trees = [
-        (-10.8, 6.2, 1.05, False),
-        (10.2, 4.4, 1.10, True),
-        (-9.6, -5.6, 1.0, False),
-        (9.6, -5.4, 1.0, False),
-        (2.8, 11.4, 1.15, True),
-        (-3.6, 12.6, 1.05, False),
-        (16.2, 4.2, 1.20, False),
-        (-16.2, 4.2, 1.20, True),
+        (-10.8, 6.2, 1.08, "oak"),
+        (10.2, 4.4, 1.12, "cypress"),
+        (-9.6, -5.6, 1.02, "bonsai"),
+        (9.6, -5.4, 1.05, "oak"),
+        (2.8, 11.4, 1.15, "cypress"),
+        (-3.6, 12.6, 1.05, "bonsai"),
+        (16.2, 4.2, 1.20, "oak"),
+        (-16.2, 4.2, 1.20, "cypress"),
     ]
-    for ti, (tx, ty, tsc, tbl) in enumerate(trees):
-        build_lush_tree(f"{prefix}_Tree_{ti}", root, (tx, ty, 0.0), scale=tsc, blossom=tbl, with_planter=True)
+    for ti, (tx, ty, tsc, tvar) in enumerate(trees):
+        build_lush_tree(f"{prefix}_Tree_{ti}", root, (tx, ty, 0.0), scale=tsc, variant=tvar, with_planter=True)
 
     for pi, (px, py) in enumerate([(-6.4, -4.6), (6.4, -4.6), (-5.8, 1.2), (5.8, 1.8)]):
-        build_flower_planter(f"{prefix}_Planter_{pi}", root, (px, py, 0.0), radius=0.92)
+        build_flower_planter(
+            f"{prefix}_Planter_{pi}",
+            root,
+            (px, py, 0.0),
+            radius=0.90,
+            shape=("round" if pi % 2 == 0 else "rect"),
+        )
 
-    # Park benches & black iron streetlamps
+    # Terracotta-orange park benches, black iron streetlamps, blue mailboxes, crates & trash bins
     for bi, (bx, by, brot) in enumerate([(-6.8, -0.8, 1.57), (6.8, -1.0, -1.57), (4.6, 8.6, 2.4)]):
-        _box(f"{prefix}_BenchS_{bi}", (bx, by, 0.50), (0.85, 2.15, 0.12), m_wood, root, bevel=0.02, rot=(0, 0, brot))
-        _box(f"{prefix}_BenchB_{bi}", (bx - 0.36 * math.cos(brot), by - 0.36 * math.sin(brot), 0.88), (0.12, 2.15, 0.66), m_wood, root, bevel=0.02, rot=(0, 0, brot))
+        build_orange_park_bench(f"{prefix}_Bench_{bi}", root, (bx, by, 0.0), yaw=brot)
 
     for si, (sx, sy) in enumerate([(-8.2, -7.8), (8.2, -7.8), (-8.2, 2.4), (8.2, 2.4), (-6.8, 9.5), (6.8, 9.5)]):
-        _box(f"{prefix}_LampBase_{si}", (sx, sy, 0.25), (0.44, 0.44, 0.50), m_pole, root, bevel=0.03)
-        _box(f"{prefix}_LampPost_{si}", (sx, sy, 2.15), (0.16, 0.16, 3.8), m_pole, root, bevel=0.02)
-        _box(f"{prefix}_LampHead_{si}", (sx, sy, 4.18), (0.50, 0.50, 0.58), m_lamp, root, bevel=0.04)
-        pl = bpy.data.lights.new(f"{prefix}_LampPt_{si}", type="POINT")
-        pl.energy = 70.0 if dark_night else 32.0
-        pl.color = (1.0, 0.90, 0.66)
-        pl.use_shadow = False
-        plo = bpy.data.objects.new(f"{prefix}_LampPt_{si}", pl)
-        bpy.context.collection.objects.link(plo)
-        plo.parent = root
-        plo.location = (sx, sy, 3.85)
+        build_iron_streetlamp(f"{prefix}_Lamp_{si}", root, (sx, sy, 0.0), scale=1.0, dark_night=dark_night)
 
-    # White picket fence trim along outer street & distant rolling green hillside ring + clouds
+    build_blue_mailbox(f"{prefix}_MailboxL", root, (-7.8, -6.2, 0.0), yaw=0.35)
+    build_wooden_crate(f"{prefix}_CrateR", root, (7.8, -6.0, 0.0), scale=0.92, yaw=-0.22)
+    build_trash_bin(f"{prefix}_BinR", root, (6.8, -6.4, 0.0), yaw=0.15)
+
     for fi, fx in enumerate((-11.0, -5.5, 5.5, 11.0)):
-        _box(f"{prefix}_FenceF_{fi}", (fx, -9.8, 0.42), (3.8, 0.14, 0.84), m_fence, root, bevel=0.01)
+        _box(f"{prefix}_FenceF_{fi}", (fx, -9.8, 0.42), (3.8, 0.14, 0.84), m_fence, root, bevel=0.02)
 
     for hi, ang in enumerate([i * (math.pi / 6.0) for i in range(12)]):
         hr = 34.0 + (hi % 2) * 5.0
-        _part(f"{prefix}_Hill_{hi}", "sphere", (hr * math.cos(ang), hr * math.sin(ang), -1.8), (18.0, 14.0, 8.5), m_hill, root)
+        _part(f"{prefix}_Hill_{hi}", "cube", (hr * math.cos(ang), hr * math.sin(ang), -1.8), (18.0, 14.0, 7.5), m_hill, root, bevel=1.8, smooth=False)
 
     for ci, (cx, cy, cz) in enumerate([(-14, 24, 15.5), (8, 28, 17.0), (-2, 32, 16.5), (20, 18, 14.5), (-22, 12, 15.0)]):
-        _part(f"{prefix}_CloudA_{ci}", "sphere", (cx, cy, cz), (6.5, 3.2, 2.0), m_cloud, root)
-        _part(f"{prefix}_CloudB_{ci}", "sphere", (cx + 1.8, cy, cz + 0.85), (4.0, 2.6, 1.6), m_cloud, root)
+        _part(f"{prefix}_CloudA_{ci}", "cube", (cx, cy, cz), (6.2, 3.0, 1.8), m_cloud, root, bevel=0.35, smooth=False)
+        _part(f"{prefix}_CloudB_{ci}", "cube", (cx + 1.6, cy, cz + 0.9), (3.8, 2.4, 1.4), m_cloud, root, bevel=0.28, smooth=False)
 
 
 def build_cozy_kitchen(offset=(0.0, 0.0, 0.0)) -> dict:
@@ -874,40 +795,36 @@ def build_cozy_living_room(offset=(540.0, 0.0, 0.0)) -> dict:
 
 
 def build_town_square(offset=(120.0, 0.0, 0.0)) -> dict:
-    """Dense fU74k0avjJY-style sunlit cobblestone Town Square with Star Fountain, Clock Tower, pitched houses & bunting."""
+    """Bread Dudes Town Square: beveled cobblestone plaza, 3D grass bristle strips, 3 tree types, Clock Tower & props."""
     root = bpy.data.objects.new("TownSquareRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_grass = make_library_pbr_mat("TownGrass", "grass", (0.48, 0.86, 0.44, 1.0), repeat=(14.0, 14.0))
-    m_cobble = make_tex_mat("TownCobble", TEX_DIR / "cobblestone.png", rough=0.82, repeat=(12.0, 12.0))
-    m_road = make_library_pbr_mat("TownRoadAsphalt", "asphalt", (0.34, 0.36, 0.40, 1.0), repeat=(12.0, 2.0))
-    m_sidewalk = make_pbr_mat("TownSidewalkCurb", (0.78, 0.78, 0.80, 1.0), rough=0.82, specular=0.08, surface="stone")
-    m_stripe = make_pbr_mat("RoadStripe", (0.96, 0.96, 0.98, 1.0), rough=0.80, specular=0.12, surface="stone")
-    m_clock = make_tex_mat("TowerClockTex", TEX_DIR / "clock_face.png", rough=0.78)
-    m_gold = make_pbr_mat("TowerGold", (0.86, 0.64, 0.14, 1.0), rough=0.45, metallic=0.30, specular=0.22)
-    m_slate = make_pbr_mat("TowerRoofSlate", (0.20, 0.28, 0.52, 1.0), rough=0.80, specular=0.10)
-    m_brick = make_pbr_mat("TowerBrick", (0.93, 0.89, 0.82, 1.0), rough=0.84, surface="brick")
-    m_dark = make_pbr_mat("TowerHands", (0.08, 0.09, 0.12, 1.0), rough=0.80, specular=0.10)
+    m_grass_base = make_game_plastic_mat("TownLimeBase", BD_PALETTE["lime_grass"], rough=0.48)
+    m_clock = make_tex_mat("TowerClockTex", TEX_DIR / "clock_face.png", rough=0.45)
+    m_gold = make_game_plastic_mat("TowerGold", BD_PALETTE["yellow"], rough=0.35, metallic=0.25)
+    m_slate = make_game_plastic_mat("TowerRoofCobalt", BD_PALETTE["cobalt"], rough=0.44)
+    m_brick = make_game_plastic_mat("TowerBrickWhite", BD_PALETTE["white"], rough=0.46)
+    m_dark = make_game_plastic_mat("TowerHands", BD_PALETTE["charcoal"], rough=0.44)
 
-    # Full sunlit cobblestone plaza floor + sidewalk border + asphalt foreground crosswalk
-    _box("T_Grass", (0, 0, -0.50), (110.0, 110.0, 1.0), m_grass, root, bevel=0.0)
-    _box("T_Plaza", (0, 2.0, -0.02), (34.0, 34.0, 0.12), m_cobble, root, bevel=0.01)
-    _box("T_CurbFront", (0, -9.85, 0.04), (36.0, 0.55, 0.16), m_sidewalk, root, bevel=0.02)
-    _box("T_Road", (0, -12.6, 0.0), (90.0, 5.2, 0.12), m_road, root, bevel=0.0)
-    for ci in range(-5, 6):
-        _box(f"T_Dash_{ci}", (ci * 6.0, -12.6, 0.07), (2.8, 0.28, 0.03), m_stripe, root, bevel=0.0)
-    for cw in range(-2, 3):
-        _box(f"T_Crosswalk_{cw}", (cw * 1.1, -12.6, 0.075), (0.65, 4.2, 0.03), m_stripe, root, bevel=0.0)
+    # Bright lime distant floor + beveled cobblestone center plaza & cross street
+    _box("T_GrassBase", (0, 0, -0.58), (110.0, 110.0, 1.0), m_grass_base, root, bevel=0.0)
+    build_cobblestone_street("T_CobblePlaza", root, (0.0, 2.0), (16.5, 19.5), z_top=0.0, tile_w=0.68, tile_d=0.46, add_curbs=True, seed=17)
+    build_cobblestone_street("T_FrontStreet", root, (0.0, -11.4), (24.0, 5.2), z_top=-0.02, tile_w=0.74, tile_d=0.48, add_curbs=True, seed=29)
 
-    # Dense 360-degree storybook village perimeter (pitched roofs, shutters, flower boxes, trees, bunting, hills)
+    # Bristle-by-bristle 3D grass & chunky flowers along outer plaza lawns (never bare dirt)
+    scatter_grass_lawn("T_LawnL", root, (-10.8, 2.0), (4.6, 18.0), base_z=-0.01, spacing=0.52, include_soil_pad=True, seed=51)
+    scatter_grass_lawn("T_LawnR", root, (10.8, 2.0), (4.6, 18.0), base_z=-0.01, spacing=0.52, include_soil_pad=True, seed=67)
+    scatter_grass_lawn("T_LawnF", root, (0.0, -8.3), (18.0, 1.2), base_z=-0.01, spacing=0.44, include_soil_pad=True, seed=73)
+
+    # Dense Bread Dudes village houses, 3 tree varieties, benches, streetlamps, mailbox, crates & clouds
     build_dense_village_perimeter(root, "T", dark_night=False)
 
-    # Hero Centerpiece Wishing Star Fountain & Blue/Yellow Floor Stage Pads (well separated so zero character overlap!)
+    # Hero Centerpiece Wishing Star Fountain & Floor Stage Pads (well separated)
     build_star_fountain("T_Fountain", root, (0.0, 6.4, 0.0))
     build_stage_star_pads("T_StarPads", root, (-1.15, -1.80), (1.30, -1.10))
 
-    # Tall Town Clock Tower rising grandly behind-right of Fountain
+    # Crisp White & Cobalt Clock Tower
     _box("T_TowerBase", (5.8, 15.6, 3.0), (5.0, 4.4, 6.0), m_brick, root, bevel=0.06)
     _box("T_TowerMid", (5.8, 15.6, 8.2), (3.9, 3.8, 4.4), m_brick, root, bevel=0.05)
     _create_pitched_roof_prism("T_TowerRoof", 4.6, 4.5, 2.4, (5.8, 15.6, 10.4), m_slate, root)
@@ -921,38 +838,44 @@ def build_town_square(offset=(120.0, 0.0, 0.0)) -> dict:
 
 
 def build_house_exterior_lawn(offset=(600.0, 0.0, 0.0)) -> dict:
-    """Complete suburban house front + porch + stone walkway + bordered lawn + street for grounded entrances/cuts."""
+    """Bread Dudes suburban house + porch + cobblestone walk + bristle grass yard for grounded entrances/cuts."""
     root = bpy.data.objects.new("HouseExteriorRoot", None)
     bpy.context.collection.objects.link(root)
     root.location = offset
 
-    m_grass = make_library_pbr_mat("HouseYardGrass", "grass", (0.42, 0.84, 0.38, 1.0), repeat=(12.0, 12.0))
-    m_walk = make_tex_mat("HouseYardWalkway", TEX_DIR / "cobblestone.png", rough=0.82, repeat=(3.0, 6.0))
-    m_road = make_library_pbr_mat("HouseYardAsphalt", "asphalt", (0.32, 0.34, 0.38, 1.0), repeat=(12.0, 2.0))
-    m_sidewalk = make_library_pbr_mat("HouseYardSidewalk", "concrete", (0.86, 0.86, 0.88, 1.0), repeat=(8.0, 1.5))
-    m_wall = make_pbr_mat("HouseHeroWall", (0.94, 0.90, 0.80, 1.0), rough=0.84, surface="brick")
-    m_roof = make_pbr_mat("HouseHeroRoof", (0.22, 0.40, 0.72, 1.0), rough=0.76, surface="wood")
-    m_trim = make_pbr_mat("HouseHeroTrim", (0.96, 0.96, 0.95, 1.0), rough=0.78, surface="wood")
-    m_porch = make_pbr_mat("HouseHeroPorchWood", (0.56, 0.36, 0.20, 1.0), rough=0.82, surface="wood")
-    m_door = make_pbr_mat("HouseHeroDoor", (0.48, 0.24, 0.14, 1.0), rough=0.78, surface="wood")
-    m_win = make_pbr_mat("HouseWinSky", (0.58, 0.84, 0.98, 1.0), rough=0.35, emit_strength=0.45, specular=0.22)
-    m_gold = make_pbr_mat("HouseHeroBrass", (0.94, 0.74, 0.18, 1.0), rough=0.40, metallic=0.35, surface="metal")
-    m_shut = make_pbr_mat("HouseHeroShutter", (0.16, 0.34, 0.66, 1.0), rough=0.78, surface="wood")
-    m_pole = make_pbr_mat("HouseHeroLampPole", (0.14, 0.16, 0.20, 1.0), rough=0.68, metallic=0.25, surface="metal")
-    m_lamp = make_pbr_mat("HouseHeroLampGlow", (1.0, 0.92, 0.62, 1.0), emit_strength=1.10)
-    m_hill = make_pbr_mat("HouseYardHill", (0.30, 0.72, 0.34, 1.0), rough=0.88, surface="stone")
-    m_cloud = make_pbr_mat("HouseYardCloud", (0.98, 0.99, 1.0, 1.0), rough=0.95, emit_strength=0.0, surface="fabric")
+    m_grass_base = make_game_plastic_mat("HE_LimeBase", BD_PALETTE["lime_grass"], rough=0.48)
+    m_sidewalk = make_game_plastic_mat("HE_CurbStone", BD_PALETTE["curb_stone"], rough=0.46)
+    m_wall = make_game_plastic_mat("HE_WallCoral", BD_PALETTE["coral"], rough=0.44)
+    m_roof = make_game_plastic_mat("HE_RoofOrange", BD_PALETTE["orange"], rough=0.45)
+    m_trim = make_game_plastic_mat("HE_TrimWhite", BD_PALETTE["white"], rough=0.42)
+    m_porch = make_game_plastic_mat("HE_PorchWood", BD_PALETTE["wood_crate"], rough=0.48)
+    m_door = make_game_plastic_mat("HE_DoorWood", BD_PALETTE["wood_door"], rough=0.46)
+    m_win = make_game_plastic_mat("HE_WinGlow", BD_PALETTE["win_glow"], rough=0.30, emit_strength=0.65)
+    m_gold = make_game_plastic_mat("HE_Brass", BD_PALETTE["yellow"], rough=0.35, metallic=0.25)
+    m_shut = make_game_plastic_mat("HE_ShutterCobalt", BD_PALETTE["cobalt"], rough=0.42)
+    m_hill = make_game_plastic_mat("HE_HillLime", BD_PALETTE["lime_grass"], rough=0.48)
+    m_cloud = make_game_plastic_mat("HE_SkyCloud", BD_PALETTE["white"], rough=0.48, emit_strength=0.12)
 
-    # Full grassy yard + cobblestone entrance path + concrete sidewalk + asphalt curb street
-    _box("HE_Grass", (0, 0, -0.50), (110.0, 110.0, 1.0), m_grass, root, bevel=0.0)
-    _box("HE_Walkway", (0.0, -1.35, 0.015), (2.2, 6.9, 0.03), m_walk, root, bevel=0.01)
-    _box("HE_Sidewalk", (0.0, -5.6, 0.04), (42.0, 1.8, 0.10), m_sidewalk, root, bevel=0.02)
-    _box("HE_Road", (0.0, -9.2, 0.0), (90.0, 5.4, 0.08), m_road, root, bevel=0.0)
+    # Distant lime base + dense individual 3D grass bristles around cobblestone walkway & porch
+    _box("HE_GrassBase", (0, 0, -0.58), (110.0, 110.0, 1.0), m_grass_base, root, bevel=0.0)
+    scatter_grass_lawn(
+        "HE_YardGrass",
+        root,
+        center_xy=(0.0, 0.2),
+        size_xy=(16.5, 10.6),
+        base_z=0.0,
+        spacing=0.45,
+        skip_rects=[(-1.35, -5.2, 1.35, 4.9), (-4.9, 4.4, 4.9, 11.2)],
+        include_soil_pad=True,
+        seed=42,
+    )
+    build_cobblestone_street("HE_CobbleWalk", root, (0.0, -0.55), (2.2, 7.8), z_top=0.015, tile_w=0.52, tile_d=0.38, add_curbs=True, seed=19)
+    build_cobblestone_street("HE_CobbleSidewalk", root, (0.0, -5.6), (22.0, 2.0), z_top=0.02, tile_w=0.64, tile_d=0.44, add_curbs=True, seed=23)
+    build_cobblestone_street("HE_CobbleRoad", root, (0.0, -9.2), (24.0, 5.0), z_top=-0.01, tile_w=0.72, tile_d=0.48, add_curbs=True, seed=31)
 
-    # Complete 4-wall hero house centered at (0.0, 7.6, 0.0) with recessed entrance doorway inside real walls!
+    # Complete 4-wall coral hero house with recessed doorway & porch (preserves HE_DoorHinge for doorway animations!)
     hy_c, hh = 7.6, 6.6
     _box("HE_Plinth", (0, hy_c, 0.24), (9.2, 6.0, 0.48), m_sidewalk, root, bevel=0.02)
-    # Recessed doorway: Left wall wing, Right wall wing, Header lintel, Back wall, Side walls, Rear foyer alcove
     _box("HE_WallFrontL", (-2.65, 4.72, hh * 0.5), (3.6, 0.30, hh), m_wall, root, bevel=0.03)
     _box("HE_WallFrontR", (2.65, 4.72, hh * 0.5), (3.6, 0.30, hh), m_wall, root, bevel=0.03)
     _box("HE_WallFrontTop", (0.0, 4.72, 4.75), (1.76, 0.30, 3.70), m_wall, root, bevel=0.03)
@@ -960,12 +883,12 @@ def build_house_exterior_lawn(offset=(600.0, 0.0, 0.0)) -> dict:
     _box("HE_WallBack", (0.0, 10.45, hh * 0.5), (8.9, 0.30, hh), m_wall, root, bevel=0.03)
     _box("HE_WallSideL", (-4.40, hy_c, hh * 0.5), (0.30, 5.9, hh), m_wall, root, bevel=0.03)
     _box("HE_WallSideR", (4.40, hy_c, hh * 0.5), (0.30, 5.9, hh), m_wall, root, bevel=0.03)
-    _box("HE_BeltTrim", (0, hy_c, hh * 0.52), (9.1, 6.05, 0.18), m_trim, root, bevel=0.01)
+    _box("HE_BeltTrim", (0, hy_c, hh * 0.52), (9.1, 6.05, 0.18), m_trim, root, bevel=0.02)
     _box("HE_Eaves", (0, hy_c, hh), (9.4, 6.3, 0.20), m_trim, root, bevel=0.02)
     _create_pitched_roof_prism("HE_Roof", 9.6, 6.5, 2.8, (0, hy_c, hh + 0.08), m_roof, root)
-    _box("HE_Chimney", (2.8, 8.2, hh + 1.8), (0.85, 0.85, 1.65), m_sidewalk, root, bevel=0.02)
+    _box("HE_Chimney", (2.8, 8.2, hh + 1.8), (0.85, 0.85, 1.65), m_wall, root, bevel=0.03)
 
-    # Front Porch + Steps + Columns + Railings + Recessed Door Frame & Animated Door Leaf!
+    # Front Porch + Steps + Columns + Railings + Recessed Door Frame & Animated Door Leaf
     _box("HE_PorchDeck", (0.0, 3.70, 0.14), (7.6, 2.0, 0.28), m_porch, root, bevel=0.02)
     _box("HE_PorchRim", (0.0, 3.70, 0.27), (7.7, 2.08, 0.06), m_trim, root, bevel=0.01)
     _box("HE_PorchStep", (0.0, 2.40, 0.08), (2.2, 0.65, 0.16), m_porch, root, bevel=0.02)
@@ -988,40 +911,44 @@ def build_house_exterior_lawn(offset=(600.0, 0.0, 0.0)) -> dict:
     _part("HE_DoorKnob", "sphere", (1.24, -0.10, 1.06), (0.12, 0.12, 0.12), m_gold, he_door_hinge)
 
     plaque_p = TEX_DIR / "plaque_4.png"
-    m_pq = make_tex_mat("HE_PlaqueTex", plaque_p, rough=0.45) if plaque_p.exists() else m_gold
+    m_pq = make_tex_mat("HE_PlaqueTex", plaque_p, rough=0.42) if plaque_p.exists() else m_gold
     _box("HE_PlaqueRim", (1.42, 4.55, 1.88), (0.62, 0.06, 0.44), m_gold, root, bevel=0.01)
     _box("HE_PlaqueFace", (1.42, 4.52, 1.88), (0.54, 0.04, 0.36), m_pq, root, bevel=0.0)
 
-    # Shuttered House Windows
+    # Shuttered glowing yellow windows with white crossbars
     for wi, (wx, wz) in enumerate([(-2.55, 1.65), (2.55, 1.65), (-2.55, 4.75), (2.55, 4.75)]):
         _box(f"HE_WFrm_{wi}", (wx, 4.56, wz), (1.24, 0.12, 1.38), m_trim, root, bevel=0.02)
         _box(f"HE_WGlass_{wi}", (wx, 4.52, wz), (0.98, 0.06, 1.10), m_win, root, bevel=0.0)
+        _box(f"HE_WCrsV_{wi}", (wx, 4.49, wz), (0.06, 0.04, 1.10), m_trim, root, bevel=0.0)
+        _box(f"HE_WCrsH_{wi}", (wx, 4.49, wz), (0.98, 0.04, 0.06), m_trim, root, bevel=0.0)
         for sgn, sn in ((-1.0, "L"), (1.0, "R")):
             _box(f"HE_Shut_{wi}_{sn}", (wx + sgn * 0.76, 4.54, wz), (0.30, 0.08, 1.32), m_shut, root, bevel=0.015)
 
-    # Bordering white picket fences (gap in middle for stone walkway!), mailbox, trees & neighboring houses
+    # Bordering white picket fences, Bread Dudes street props, trees & neighboring tiled/shuttered houses
     for fx in (-7.2, -3.6, 3.6, 7.2):
-        _box(f"HE_Fence_{fx:.1f}", (fx, -4.4, 0.44), (3.2, 0.14, 0.88), m_trim, root, bevel=0.01)
+        _box(f"HE_Fence_{fx:.1f}", (fx, -4.4, 0.44), (3.2, 0.14, 0.88), m_trim, root, bevel=0.02)
     for px in (-1.22, 1.22):
         _box(f"HE_GatePost_{px:.2f}", (px, -4.4, 0.56), (0.22, 0.22, 1.12), m_trim, root, bevel=0.02)
-    _box("HE_MailboxPost", (-2.15, -3.55, 0.55), (0.14, 0.14, 1.10), m_porch, root, bevel=0.01)
-    _box("HE_MailboxBox", (-2.15, -3.55, 1.16), (0.30, 0.46, 0.28), m_pole, root, bevel=0.03)
-    _box("HE_LampPost", (-3.8, -3.4, 2.05), (0.16, 0.16, 4.10), m_pole, root, bevel=0.02)
-    _box("HE_LampHead", (-3.8, -3.4, 4.22), (0.50, 0.50, 0.56), m_lamp, root, bevel=0.04)
+    build_blue_mailbox("HE_Mailbox", root, (-2.15, -3.55, 0.0), yaw=0.25)
+    build_iron_streetlamp("HE_Lamp", root, (-3.8, -3.4, 0.0), scale=1.0, dark_night=False)
+    build_orange_park_bench("HE_YardBench", root, (3.6, -2.4, 0.0), yaw=-0.55)
+    build_wooden_crate("HE_PorchCrate", root, (4.8, 3.4, 0.0), scale=0.85, yaw=0.2)
+    build_trash_bin("HE_CurbBin", root, (5.2, -3.8, 0.0), yaw=-0.1)
 
-    build_pitched_house("HE_NeighborL", root, (-12.5, 9.2, 0.0), (6.6, 5.4, 6.4), (0.70, 0.84, 0.96, 1.0), (0.82, 0.28, 0.24, 1.0), (0.16, 0.34, 0.68, 1.0), yaw=-0.18, plaque_num=3)
-    build_pitched_house("HE_NeighborR", root, (12.5, 9.2, 0.0), (6.6, 5.4, 6.4), (0.94, 0.68, 0.66, 1.0), (0.24, 0.44, 0.76, 1.0), (0.14, 0.44, 0.24, 1.0), yaw=0.18, plaque_num=2)
-    build_lush_tree("HE_TreeL", root, (-6.2, 2.8, 0.0), scale=1.08, blossom=False, with_planter=True)
-    build_lush_tree("HE_TreeR", root, (6.2, 2.8, 0.0), scale=1.08, blossom=True, with_planter=True)
-    for px, py in [(-2.6, 1.6), (2.6, 1.6)]:
-        build_flower_planter(f"HE_Planter_{px:.1f}", root, (px, py, 0.0), radius=0.84)
+    build_bread_house("HE_NeighborL", root, (-12.5, 9.2, 0.0), wall_hex="#38C97E", size=(6.6, 5.4, 6.4), door_style="arch", yaw=-0.18, plaque_num=3)
+    build_bread_house("HE_NeighborR", root, (12.5, 9.2, 0.0), wall_hex="#FFD026", size=(6.6, 5.4, 6.4), door_style="balcony", yaw=0.18, plaque_num=2)
+    build_faceted_tree("HE_TreeL", root, (-6.2, 2.8, 0.0), variant="oak", scale=1.08, with_planter=True)
+    build_faceted_tree("HE_TreeR", root, (6.2, 2.8, 0.0), variant="cypress", scale=1.08, with_planter=True)
+    build_faceted_tree("HE_TreeBack", root, (9.8, 2.2, 0.0), variant="bonsai", scale=1.02, with_planter=True)
+    build_stone_planter("HE_PlanterL", root, (-2.6, 1.6, 0.0), shape="round", radius=0.84)
+    build_stone_planter("HE_PlanterR", root, (2.6, 1.6, 0.0), shape="rect", radius=0.84)
 
     for hi, ang in enumerate([i * (math.pi / 6.0) for i in range(12)]):
         hr = 34.0 + (hi % 2) * 5.0
-        _part(f"HE_Hill_{hi}", "sphere", (hr * math.cos(ang), hr * math.sin(ang), -1.8), (18.0, 14.0, 8.5), m_hill, root)
+        _part(f"HE_Hill_{hi}", "cube", (hr * math.cos(ang), hr * math.sin(ang), -1.8), (18.0, 14.0, 7.5), m_hill, root, bevel=1.8, smooth=False)
     for ci, (cx, cy, cz) in enumerate([(-12, 24, 15.0), (8, 28, 16.5), (-2, 30, 15.8)]):
-        _part(f"HE_CloudA_{ci}", "sphere", (cx, cy, cz), (6.5, 3.2, 2.0), m_cloud, root)
-        _part(f"HE_CloudB_{ci}", "sphere", (cx + 1.8, cy, cz + 0.85), (4.0, 2.6, 1.6), m_cloud, root)
+        _part(f"HE_CloudA_{ci}", "cube", (cx, cy, cz), (6.2, 3.0, 1.8), m_cloud, root, bevel=0.35, smooth=False)
+        _part(f"HE_CloudB_{ci}", "cube", (cx + 1.6, cy, cz + 0.9), (3.8, 2.4, 1.4), m_cloud, root, bevel=0.28, smooth=False)
 
     return {"root": root, "door_hinge": he_door_hinge}
 

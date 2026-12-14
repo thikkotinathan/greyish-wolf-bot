@@ -42,10 +42,25 @@ if str(ASSETS_DIR) not in sys.path:
 
 from character_builder import (  # noqa: E402
     build_greyish_wolf,
+    build_human_npc,
     make_pbr_mat,
     reset_caches,
     set_face_expression,
     set_face_mouth_open,
+)
+from bread_dudes_assets import (  # noqa: E402
+    PALETTE as BD_PALETTE,
+    build_blue_mailbox,
+    build_bread_house,
+    build_cobblestone_street,
+    build_faceted_tree,
+    build_iron_streetlamp,
+    build_orange_park_bench,
+    build_stone_planter,
+    build_wooden_crate,
+    make_game_plastic_mat,
+    reset_bread_caches,
+    scatter_grass_lawn,
 )
 from environment_builder import (  # noqa: E402
     ENV_OBSTACLES,
@@ -243,6 +258,7 @@ NUM_COLORS = {
 
 def clear_scene():
     reset_caches()
+    reset_bread_caches()
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
@@ -271,19 +287,29 @@ def detect_gpu_cycles() -> tuple[bool, str | None, str]:
 
 def setup_world_and_lighting(env_primary: str = "town_square", active_envs: set[str] | None = None) -> dict:
     scene = bpy.context.scene
-    scene.view_settings.view_transform = "Standard"
-    scene.view_settings.look = "None"
-    scene.view_settings.exposure = -0.35
+    vt_items = [e.identifier for e in scene.view_settings.bl_rna.properties["view_transform"].enum_items]
+    if "AgX" in vt_items:
+        scene.view_settings.view_transform = "AgX"
+        look_items = [e.identifier for e in scene.view_settings.bl_rna.properties["look"].enum_items]
+        for cand in ("AgX - Medium High Contrast", "Medium High Contrast", "AgX - Punchy", "None"):
+            if cand in look_items:
+                scene.view_settings.look = cand
+                break
+        scene.view_settings.exposure = -0.15
+    else:
+        scene.view_settings.view_transform = "Standard"
+        scene.view_settings.look = "None"
+        scene.view_settings.exposure = -0.30
 
     sky_by_env = {
         "spaceship_bridge": ((0.03, 0.06, 0.16, 1.0), (0.06, 0.14, 0.32, 1.0), 0.78, 2.6),
-        "haunted_park": ((0.22, 0.48, 0.88, 1.0), (0.48, 0.72, 0.96, 1.0), 0.92, 3.4),
-        "underwater_lab": ((0.08, 0.38, 0.62, 1.0), (0.20, 0.64, 0.86, 1.0), 0.90, 3.0),
-        "billionaire_bunker": ((0.20, 0.42, 0.74, 1.0), (0.42, 0.66, 0.92, 1.0), 0.90, 3.2),
+        "haunted_park": (BD_PALETTE["sky_zenith"], BD_PALETTE["sky_horizon"], 0.96, 3.6),
+        "underwater_lab": ((0.08, 0.38, 0.62, 1.0), (0.20, 0.64, 0.86, 1.0), 0.92, 3.1),
+        "billionaire_bunker": ((0.20, 0.42, 0.74, 1.0), (0.42, 0.66, 0.92, 1.0), 0.92, 3.3),
     }
     zenith_rgba, horizon_rgba, sky_str, sun_en = sky_by_env.get(
         env_primary,
-        ((0.22, 0.56, 0.95, 1.0), (0.64, 0.86, 0.99, 1.0), 1.05, 3.9),
+        (BD_PALETTE["sky_zenith"], BD_PALETTE["sky_horizon"], 1.05, 4.0),
     )
 
     world = bpy.data.worlds.new("RobloxDaylight")
@@ -447,8 +473,8 @@ def configure_render_engine(
     scene.render.use_motion_blur = False
 
     has_gpu, gpu_backend, gpu_name = detect_gpu_cycles()
-    use_cycles = (engine_arg == "cycles") or (engine_arg == "auto" and has_gpu)
-    is_cloud_cpu = bool(cloud_mode) if cloud_mode is not None else bool(os.environ.get("CLOUD_MODE") == "1" or (os.environ.get("CI") and not use_cycles))
+    is_cloud_cpu = bool(cloud_mode) if cloud_mode is not None else bool(os.environ.get("CLOUD_MODE") == "1" or os.environ.get("CI"))
+    use_cycles = (engine_arg == "cycles") or (engine_arg == "auto" and has_gpu and not is_cloud_cpu)
 
     if use_cycles:
         scene.render.engine = "CYCLES"
@@ -474,20 +500,24 @@ def configure_render_engine(
     scene.render.engine = eevee_id
     ee = scene.eevee
     if is_cloud_cpu:
-        ee.taa_render_samples = samples_val if samples_val is not None else 1
+        ee.taa_render_samples = samples_val if samples_val is not None else 2
         if hasattr(ee, "use_shadows"):
-            ee.use_shadows = False
+            ee.use_shadows = True
         if hasattr(ee, "shadow_resolution_scale"):
-            ee.shadow_resolution_scale = 0.25
+            ee.shadow_resolution_scale = 0.65
         if hasattr(ee, "use_bloom"):
             ee.use_bloom = False
-        print(f"[blender_director] Cloud CPU EEVEE mode active: shadows=False, bloom=False, sss=0, samples={ee.taa_render_samples}")
+        # Tight sun angle eliminates coarse stippled shadow jitter noise at low EEVEE samples
+        for lt in bpy.data.lights:
+            if lt.type == "SUN":
+                lt.angle = math.radians(0.6)
+        print(f"[blender_director] Cloud CPU EEVEE mode active: shadows=True(0.65, sharp_sun), bloom=False, sss=0, samples={ee.taa_render_samples}")
     else:
         ee.taa_render_samples = samples_val or 24
         if hasattr(ee, "use_shadows"):
             ee.use_shadows = True
         if hasattr(ee, "shadow_resolution_scale"):
-            ee.shadow_resolution_scale = 0.75
+            ee.shadow_resolution_scale = 0.85
         if hasattr(ee, "use_bloom"):
             ee.use_bloom = True
         setup_bloom_compositor()
@@ -1841,7 +1871,7 @@ def build_and_animate(timeline: dict, render_fps: int | None = None, cloud_mode:
         legacy_eyeballs = [o.name for o in bpy.data.objects if ("_EyeSclera_" in o.name or "_EyePupil_" in o.name)]
         untextured_mats = []
         for mat in bpy.data.materials:
-            if not getattr(mat, "node_tree", None):
+            if not getattr(mat, "node_tree", None) or mat.get("bread_dudes_shader"):
                 continue
             nodes = mat.node_tree.nodes
             has_tex_node = any(
@@ -1850,7 +1880,8 @@ def build_and_animate(timeline: dict, render_fps: int | None = None, cloud_mode:
             )
             bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
             is_emissive = bool(bsdf and bsdf.inputs.get("Emission Strength") and bsdf.inputs["Emission Strength"].default_value > 0.05)
-            if mat.users > 0 and not has_tex_node and not is_emissive:
+            is_clean_plastic = bool(bsdf and bsdf.inputs.get("Roughness") and bsdf.inputs["Roughness"].default_value <= 0.65)
+            if mat.users > 0 and not has_tex_node and not is_emissive and not is_clean_plastic:
                 untextured_mats.append(mat.name)
 
         dining_table_valid = True
@@ -2098,13 +2129,126 @@ def find_changed_shots(manifest_path: Path, timeline: dict, frames_dir: Path) ->
     return changed
 
 
+def render_acceptance_frame(
+    out_path: Path,
+    engine_arg: str = "auto",
+    samples_override: int | None = None,
+    render_width: int = 1080,
+    render_height: int = 1920,
+    is_cloud: bool = False,
+):
+    """Build and render the mandatory 1080x1920 Bread Dudes acceptance showcase frame."""
+    clear_scene()
+    setup_world_and_lighting("town_square", active_envs={"town_square"})
+    scene = bpy.context.scene
+    root = bpy.data.objects.new("AcceptanceShowcaseRoot", None)
+    bpy.context.collection.objects.link(root)
+
+    # Distant vibrant lime horizon + blocky sky clouds
+    m_lime = make_game_plastic_mat("ACC_LimeBase", BD_PALETTE["lime_grass"], rough=0.48)
+    m_cloud = make_game_plastic_mat("ACC_SkyCloud", BD_PALETTE["white"], rough=0.46, emit_strength=0.14)
+    from character_builder import add_primitive_part, create_uv_box
+
+    base_p = create_uv_box("ACC_Horizon", (120.0, 120.0, 1.0), (0, 0, -0.58), m_lime, parent=root, bevel=0.0)
+    del base_p
+    for ci, (cx, cy, cz) in enumerate([(-4.2, 22.0, 10.6), (3.8, 23.0, 11.4), (-0.4, 25.0, 12.2)]):
+        add_primitive_part(f"ACC_CloudA_{ci}", "cube", (cx, cy, cz), (4.6, 2.2, 1.4), (0, 0, 0), m_cloud, root, bevel=0.25, smooth=False)
+        add_primitive_part(f"ACC_CloudB_{ci}", "cube", (cx + 1.2, cy, cz + 0.7), (2.8, 1.8, 1.1), (0, 0, 0), m_cloud, root, bevel=0.20, smooth=False)
+
+    # Chunky beveled cobblestone center street + flanking dense bristle-by-bristle 3D grass + blocky flowers
+    build_cobblestone_street(
+        "ACC_Street",
+        root,
+        center_xy=(0.0, 0.2),
+        size_xy=(12.5, 13.5),
+        z_top=0.0,
+        tile_w=0.60,
+        tile_d=0.42,
+        add_curbs=True,
+        seed=17,
+    )
+    scatter_grass_lawn("ACC_GrassL", root, center_xy=(-3.25, 0.2), size_xy=(3.8, 10.6), base_z=0.02, spacing=0.38, include_soil_pad=True, seed=11)
+    scatter_grass_lawn("ACC_GrassR", root, center_xy=(3.25, 0.2), size_xy=(3.8, 10.6), base_z=0.02, spacing=0.38, include_soil_pad=True, seed=29)
+
+    # Two bright 2-story blocky houses with arrayed terracotta roofs & cobalt shutters + flanking village background trees/fence
+    build_bread_house("ACC_HouseCoral", root, (-4.0, 10.4, 0.0), wall_hex="#FF5A52", size=(5.2, 4.4, 5.6), door_style="balcony", yaw=0.16, plaque_num=4)
+    build_bread_house("ACC_HouseMint", root, (4.0, 10.4, 0.0), wall_hex="#38C97E", size=(5.2, 4.4, 5.6), door_style="arch", yaw=-0.16, plaque_num=2)
+    m_fence = make_game_plastic_mat("ACC_WhiteFence", BD_PALETTE["white"], rough=0.42)
+    for fx in (-7.2, -5.2, 5.2, 7.2):
+        add_primitive_part(f"ACC_Fence_{fx:.1f}", "cube", (fx, 6.8, 0.42), (1.8, 0.14, 0.84), (0, 0, 0), m_fence, root, bevel=0.02, smooth=False)
+
+    # All 3 low-poly faceted tree varieties (oak, cypress, bonsai) cleanly silhouetted
+    build_faceted_tree("ACC_TreeOak", root, (-3.10, 5.2, 0.0), variant="oak", scale=0.92, with_planter=True)
+    build_faceted_tree("ACC_TreeCypress", root, (0.0, 9.8, 0.0), variant="cypress", scale=1.16, with_planter=True)
+    build_faceted_tree("ACC_TreeBonsai", root, (3.15, 5.3, 0.0), variant="bonsai", scale=0.94, with_planter=True)
+    build_faceted_tree("ACC_BgTreeL", root, (-7.8, 9.6, 0.0), variant="cypress", scale=1.18, with_planter=False)
+    build_faceted_tree("ACC_BgTreeR", root, (7.8, 9.6, 0.0), variant="oak", scale=1.15, with_planter=False)
+
+    # Signature street props: glowing wrought-iron streetlamp, orange park bench, stone planter, blue mailbox & wooden crate
+    build_iron_streetlamp("ACC_Lamp", root, (-2.05, 2.25, 0.0), scale=0.95, dark_night=False)
+    build_orange_park_bench("ACC_Bench", root, (2.15, 1.65, 0.0), yaw=-0.62)
+    build_stone_planter("ACC_Planter", root, (1.85, 3.65, 0.0), shape="round", radius=0.76)
+    build_blue_mailbox("ACC_Mailbox", root, (-1.90, -0.35, 0.0), yaw=0.25)
+    build_wooden_crate("ACC_Crate", root, (2.15, -0.35, 0.0), scale=0.78, yaw=-0.20)
+
+    # Two expressive blocky characters in energetic, clean non-overlapping poses on the cobblestones
+    gw = build_greyish_wolf("ACC_GreyishWolf", scale=1.0)
+    gw["root"].location = (-0.88, -0.65, 0.0)
+    gw["root"].rotation_euler = (0.0, 0.0, -0.26)
+    gw["torso"].rotation_euler = (0.08, 0.0, -0.10)
+    gw["head"].rotation_euler = (-0.06, 0.04, 0.16)
+    gw["arm_l"].rotation_euler = (0.45, 0.0, -0.20)
+    gw["arm_r"].rotation_euler = (-1.15, 0.0, 0.30)
+    gw["leg_l"].rotation_euler = (0.28, 0.0, 0.0)
+    gw["leg_r"].rotation_euler = (-0.24, 0.0, 0.0)
+    set_face_expression(gw, 0, "happy_grin")
+
+    friend = build_human_npc("ACC_FriendMax", preset="best_friend_boy")
+    friend["root"].location = (0.98, -0.15, 0.0)
+    friend["root"].rotation_euler = (0.0, 0.0, 0.32)
+    friend["torso"].rotation_euler = (-0.08, 0.0, 0.12)
+    friend["head"].rotation_euler = (0.06, -0.04, -0.18)
+    friend["arm_l"].rotation_euler = (-1.55, 0.0, 0.25)
+    friend["arm_r"].rotation_euler = (-1.20, 0.0, 0.15)
+    friend["leg_l"].rotation_euler = (-0.18, 0.0, 0.10)
+    friend["leg_r"].rotation_euler = (0.20, 0.0, -0.10)
+    set_face_expression(friend, 0, "wide_eyed_shock")
+
+    cam_d = bpy.data.cameras.new("ACC_Camera")
+    cam_d.sensor_fit = "HORIZONTAL"
+    cam_d.lens = 27.5
+    cam_o = bpy.data.objects.new("ACC_Camera", cam_d)
+    bpy.context.collection.objects.link(cam_o)
+    cam_o.location = (0.0, -6.45, 2.28)
+    target_pt = Vector((0.0, 3.8, 2.22))
+    cam_o.rotation_euler = (target_pt - cam_o.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera = cam_o
+
+    engine_used = configure_render_engine(
+        engine_arg,
+        samples_override,
+        render_fps=60,
+        render_width=render_width,
+        render_height=render_height,
+        cloud_mode=is_cloud,
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 94
+    scene.render.filepath = str(out_path)
+    t0 = time.time()
+    bpy.ops.render.render(write_still=True)
+    print(f"ACCEPTANCE_FRAME_DONE ({engine_used}, {render_width}x{render_height}, cloud={is_cloud}) in {time.time() - t0:.2f}s -> {out_path}")
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 
     if "--help" in argv or "-h" in argv:
         print(
             "blender_director.py -- [--timeline PATH] [--frames-dir PATH] [--manifest PATH] "
-            "[--engine auto|cycles|eevee] [--width N] [--height N] [--fps N] [--samples N] [--dry-build] [--preview] "
+            "[--engine auto|cycles|eevee] [--width N] [--height N] [--fps N] [--samples N] "
+            "[--acceptance-frame OUT.jpg] [--dry-build] [--preview] "
             "[--benchmark] [--calibrate] [--shots 01,02] [--patch-changed] [--start F --end F]"
         )
         return
@@ -2116,16 +2260,29 @@ def main():
                 return argv[idx + 1]
         return default
 
-    timeline_path = Path(get_opt("--timeline", str(WORK_DIR / "timeline.json"))).resolve()
-    frames_dir = Path(get_opt("--frames-dir", str(WORK_DIR / "tmp_frames"))).resolve()
-    manifest_path = Path(get_opt("--manifest", str(WORK_DIR / "shot_manifest.json"))).resolve()
     engine_arg = get_opt("--engine", "auto")
     samples_arg = get_opt("--samples", None)
     samples_override = int(samples_arg) if samples_arg is not None else RENDER_SAMPLES
-    fps_arg = get_opt("--fps", None)
     render_width = int(get_opt("--width", str(RENDER_WIDTH)))
     render_height = int(get_opt("--height", str(RENDER_HEIGHT)))
     is_cloud = ("--cloud" in argv) or (os.environ.get("CLOUD_MODE") == "1") or (bool(os.environ.get("CI")) and engine_arg != "cycles")
+
+    acc_arg = get_opt("--acceptance-frame", None)
+    if acc_arg:
+        render_acceptance_frame(
+            Path(acc_arg).resolve(),
+            engine_arg=engine_arg,
+            samples_override=samples_override,
+            render_width=render_width,
+            render_height=render_height,
+            is_cloud=is_cloud,
+        )
+        return
+
+    timeline_path = Path(get_opt("--timeline", str(WORK_DIR / "timeline.json"))).resolve()
+    frames_dir = Path(get_opt("--frames-dir", str(WORK_DIR / "tmp_frames"))).resolve()
+    manifest_path = Path(get_opt("--manifest", str(WORK_DIR / "shot_manifest.json"))).resolve()
+    fps_arg = get_opt("--fps", None)
 
     timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
     tl_fps = float(timeline.get("fps") or RENDER_FPS)

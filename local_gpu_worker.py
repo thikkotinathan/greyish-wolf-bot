@@ -30,7 +30,7 @@ LOCK_PATH = WORK_DIR / "gpu_worker.lock"
 
 MAX_READY_QUEUE = 25
 MAX_QUEUE_VIDEOS = MAX_READY_QUEUE
-MIN_FREE_DISK_GB = 2.0
+MIN_FREE_DISK_GB = 1.25
 UPLOAD_POLL_SECONDS = 300        # Check upload schedule every 5 minutes
 PRESCHEDULE_HORIZON_HOURS = 200  # Pre-schedule any open 4h IST slots within the next 200h (~8 days / 50 slots) via YouTube publishAt
 GPU_WIDTH = 1080
@@ -239,26 +239,27 @@ def _preflight_check_manifest(manifest_path: Path) -> list[str]:
 
 def render_one_queued_episode() -> Path | None:
     """Render one 1080x1920 @ 60 FPS Shorts episode via GTX 1080 Ti into queue/ready/."""
+    from audio_and_captions import find_ffmpeg, run_audio_and_captions
+    from run_pipeline import cleanup_temp, find_blender, mux_and_burn_captions
+    from story_generator import generate_episode, record_failed_premise
+    from youtube_uploader import build_metadata
+
     ready = list_ready_queue()
     if len(ready) >= MAX_QUEUE_VIDEOS:
         _log(f"Queue full ({len(ready)}/{MAX_QUEUE_VIDEOS} videos ready); skipping render.")
         return None
+
+    # Always reclaim stale temporary frame/audio artifacts BEFORE checking C: disk safety floor
+    cleanup_temp()
+    _cleanup_stale_tmp_files(max_age_sec=0)
 
     free_gb = get_free_disk_gb()
     if free_gb < MIN_FREE_DISK_GB:
         _log(f"PAUSED rendering: C: free disk {free_gb:.2f} GB < {MIN_FREE_DISK_GB:.2f} GB safety floor.")
         return None
 
-    from audio_and_captions import find_ffmpeg, run_audio_and_captions
-    from run_pipeline import cleanup_temp, find_blender, mux_and_burn_captions
-    from story_generator import generate_episode, record_failed_premise
-    from youtube_uploader import build_metadata
-
     QUEUE_READY_DIR.mkdir(parents=True, exist_ok=True)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
-
-    # Clear stale temporary frame/audio artifacts before starting
-    cleanup_temp()
     qa_report_p = WORK_DIR / "qa" / "qa_alignment_report.json"
 
     blender_bin = find_blender()
@@ -606,7 +607,10 @@ def main():
         return
 
     try:
+        from run_pipeline import cleanup_temp
+
         _cleanup_stale_tmp_files(max_age_sec=0)
+        cleanup_temp()
         if args.once:
             maybe_upload_due_from_queue(dry_run=args.dry_run, force_upload=args.force_upload, skip_upload=args.no_upload)
             render_one_queued_episode()
@@ -627,6 +631,8 @@ def main():
         while not _STOP_REQUESTED:
             try:
                 maybe_upload_due_from_queue(dry_run=args.dry_run, force_upload=args.force_upload, skip_upload=args.no_upload)
+                cleanup_temp()
+                _cleanup_stale_tmp_files(max_age_sec=0)
                 ready = list_ready_queue()
                 free_gb = get_free_disk_gb()
                 if len(ready) < MAX_QUEUE_VIDEOS and free_gb >= MIN_FREE_DISK_GB:

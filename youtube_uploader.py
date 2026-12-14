@@ -35,6 +35,7 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googlea
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 PUBLISH_SLOTS_IST = [(0, 0), (4, 0), (8, 0), (12, 0), (16, 0), (20, 0)]
 MIN_LEAD_MINUTES = 15
+DEFAULT_SLOT_WINDOW_MINUTES = 45
 PRESCHEDULE_HORIZON_HOURS = 200
 MAX_PRESCHEDULE_HOURS = PRESCHEDULE_HORIZON_HOURS
 QUOTA_COOLDOWN_MINUTES = 60
@@ -415,7 +416,7 @@ def fetch_live_youtube_uploads() -> tuple[list[dict[str, Any]], str | None]:
 def is_slot_already_covered(
     target_publish_at: str,
     check_youtube_api: bool = True,
-    window_minutes: int = 90,
+    window_minutes: int = DEFAULT_SLOT_WINDOW_MINUTES,
     live_videos: list[dict[str, Any]] | None = None,
 ) -> tuple[bool, str]:
     """Check episodes/history.json and live YouTube Studio uploads so PC & CI never double-upload a 4h IST slot."""
@@ -424,6 +425,7 @@ def is_slot_already_covered(
     except Exception:
         return False, "invalid_target_timestamp"
 
+    known_vid_slots: dict[str, dt.datetime] = {}
     # 1. Local/repo history check
     if HISTORY_PATH.exists():
         try:
@@ -438,6 +440,7 @@ def is_slot_already_covered(
                     ep_dt = dt.datetime.fromisoformat(str(pub_raw).replace("Z", "+00:00")).astimezone(dt.timezone.utc)
                 except Exception:
                     continue
+                known_vid_slots[str(ep["youtube_video_id"])] = ep_dt
                 if abs((ep_dt - target_dt).total_seconds()) <= window_minutes * 60:
                     return True, f"history.json Episode #{ep.get('episode_number')} ({ep.get('youtube_video_id')}) at {pub_raw}"
         except Exception:
@@ -453,17 +456,21 @@ def is_slot_already_covered(
             return False, f"unverified:{err_reason}"
 
     for v in live_videos:
-        vid = v.get("id")
+        vid = str(v.get("id") or "")
         st = v.get("status", {})
         sn = v.get("snippet", {})
-        # Only match explicit scheduled publishAt or actually-public publishedAt (not abandoned private drafts)
-        ts = st.get("publishAt") or (sn.get("publishedAt") if st.get("privacyStatus") == "public" else None)
+        # Prefer explicit scheduled publishAt; only fallback to public publishedAt if this video isn't already bound to a different slot in history.json
+        explicit_pub = st.get("publishAt")
+        ts = explicit_pub or (sn.get("publishedAt") if st.get("privacyStatus") == "public" else None)
         if not ts:
             continue
         try:
             v_dt = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
         except Exception:
             continue
+        if not explicit_pub and vid in known_vid_slots:
+            if abs((known_vid_slots[vid] - target_dt).total_seconds()) > window_minutes * 60:
+                continue
         if abs((v_dt - target_dt).total_seconds()) <= window_minutes * 60:
             return True, f"youtube video {vid} ('{sn.get('title', '')[:40]}') at {ts}"
     return False, "open"
@@ -474,7 +481,7 @@ def find_next_open_slot_ist(
     min_lead_minutes: int = MIN_LEAD_MINUTES,
     horizon_hours: int = PRESCHEDULE_HORIZON_HOURS,
     check_youtube_api: bool = True,
-    window_minutes: int = 90,
+    window_minutes: int = DEFAULT_SLOT_WINDOW_MINUTES,
 ) -> tuple[str | None, list[dict[str, str]], str | None]:
     """Return (next_open_slot_iso, covered_slots, quota_error) across upcoming 4h IST slots."""
     live_videos: list[dict[str, Any]] | None = None
@@ -559,7 +566,15 @@ def upload_video(
     if not video_path.exists():
         raise FileNotFoundError(f"Video file not found: {video_path}")
     episode = json.loads(script_path.read_text(encoding="utf-8"))
-    publish_at = None if public_now else (publish_at_override or compute_publish_at_ist())
+    if public_now:
+        publish_at = None
+    elif publish_at_override:
+        publish_at = publish_at_override
+    elif skip_if_covered:
+        next_open, _, _ = find_next_open_slot_ist(check_youtube_api=not dry_run)
+        publish_at = next_open or compute_publish_at_ist()
+    else:
+        publish_at = compute_publish_at_ist()
     body = build_metadata(episode, publish_at, public_now=public_now)
 
     print(f"Upload target: {video_path.name} ({video_path.stat().st_size / (1024*1024):.1f} MB)")
