@@ -1,6 +1,6 @@
 # LEARNED_LESSONS — Greyish-wolf (@dreamworldstales) Autonomous Feedback Memory
 
-> Auto-updated by `episode_learner.py` at `2026-12-14T16:06:49.299026+05:30` | Episodes analyzed: **5**
+> Auto-updated by `episode_learner.py` at `2026-12-14T19:39:48.427423+05:30` | Episodes analyzed: **5**
 
 ## Top Winning Patterns
 - Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 5s.
@@ -17,7 +17,7 @@
 - Deliver sharper comedic twist at 75% mark and punchy cutoff line.
 
 ## Enforced Rules for Story, Blender & QA
-- **Preferred Environments:** town_square, school_hallway, kitchen, haunted_park, shrink_school, gravity_city
+- **Preferred Environments:** school_hallway
 - **Hook Rule:** Frame 0 `dutch_hook` with `<= 14` spoken words stating universe rule + stakes under 2 seconds.
 - **Cut Pacing:** >= `22` shots (`<= 3.4s` avg cut), `160–260` spoken words (65–85s standalone runtime).
 - **Blender Visual Enforcement:** `min_motion_delta_non_freeze=0.7`, UV-locked 2D graphic face plates with glossy catchlights, sculpted directional-strand hair, strict non-overlapping spatial slots (`overlap_pairs=[]`), floor-grounded props & walled doors, dense simple-shape multi-layered PBR worlds (zero sparse voids), zero floating 3D text, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.
@@ -25,47 +25,44 @@
 ## Episode Post-Mortem Log
 ### Episode #1: In This Town, Everyone Gets 100 Words A Day #Shorts (`word_limit_100` / `town_square`)
 - **Metrics:** YouTube ID `FL_O04Yehmo` | views=9, likes=2, comments=0 | tier=`needs_improvement`
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 172.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 172.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 176.4h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 176.4h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #2: Trapped On A Broken Spaceship With An Alien Best Friend #Shorts (`spaceship_alien_friend` / `spaceship_bridge`)
 - **Metrics:** YouTube ID `-i0KX398ifM` | views=10, likes=1, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (32 shots).
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 44.1h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 44.1h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 47.7h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 47.7h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #3: In This Town, Nobody Beats Level 10 At The Arcade #Shorts (`arcade_basement_glitch` / `haunted_park`)
-- **Metrics:** YouTube ID `_Qr291vDFus` | views=152, likes=4, comments=0 | tier=`needs_improvement`
+- **Metrics:** YouTube ID `_Qr291vDFus` | views=156, likes=4, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (22 shots). Punchy 'In this town' hook (14 words).
-- **Drop-Off / Mistake Critique:** Low early reach (152 views after 28.1h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.63% rate); increase mid-video comedic beat + shocking twist payoff.
-- **Post-Mortem Takeaway:** Low early reach (152 views after 28.1h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.63% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Drop-Off / Mistake Critique:** Low early reach (156 views after 31.7h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.56% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Low early reach (156 views after 31.7h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.56% rate); increase mid-video comedic beat + shocking twist payoff.
 
 ### Episode #4: In This Town, Everyone Has A Cat Until One Vanished #Shorts (`robocats_factory` / `town_square`)
-- **Metrics:** YouTube ID `FZ7h5PnylvQ` | views=321, likes=7, comments=1 | tier=`needs_improvement`
+- **Metrics:** YouTube ID `FZ7h5PnylvQ` | views=410, likes=7, comments=1 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (28 shots). Punchy 'In this town' hook (12 words).
-- **Drop-Off / Mistake Critique:** Logged QA alignment warnings: flagged_shots:04. Low early reach (321 views after 16.1h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (7 likes / 2.49% rate); increase mid-video comedic beat + shocking twist payoff.
-- **Post-Mortem Takeaway:** Logged QA alignment warnings: flagged_shots:04. Low early reach (321 views after 16.1h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (7 likes / 2.49% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Drop-Off / Mistake Critique:** Logged QA alignment warnings: flagged_shots:04. Low early reach (410 views after 19.7h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (7 likes / 1.95% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Logged QA alignment warnings: flagged_shots:04. Low early reach (410 views after 19.7h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (7 likes / 1.95% rate); increase mid-video comedic beat + shocking twist payoff.
 
 ### Episode #5: In This Town, Mom Bandaged My Blue Eyes For Eight Years #Shorts (`bandaged_blue_eyes` / `school_hallway`)
-- **Metrics:** YouTube ID `izDYb1nuU4w` | views=36, likes=4, comments=0 | tier=`needs_improvement`
+- **Metrics:** YouTube ID `izDYb1nuU4w` | views=591, likes=16, comments=0 | tier=`growing`
 - **What Worked:** Crisp Gneef-grade cut pacing (28 shots). Punchy 'In this town' hook (12 words).
-- **Drop-Off / Mistake Critique:** Low early reach (36 views after 7.5h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** Low early reach (36 views after 7.5h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** Low engagement (16 likes / 2.71% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Low engagement (16 likes / 2.71% rate); increase mid-video comedic beat + shocking twist payoff.
 
 <!-- LEARNED_RULES_JSON_START
 {
-  "updated_at_ist": "2026-12-14T16:06:49.299026+05:30",
+  "updated_at_ist": "2026-12-14T19:39:48.427423+05:30",
   "total_episodes_analyzed": 5,
   "preferred_environments": [
-    "town_square",
-    "school_hallway",
-    "kitchen",
-    "haunted_park",
-    "shrink_school",
-    "gravity_city"
+    "school_hallway"
   ],
   "avoid_environments": [
-    "spaceship_bridge"
+    "town_square",
+    "spaceship_bridge",
+    "haunted_park"
   ],
   "recent_premises": [
     "word_limit_100",
