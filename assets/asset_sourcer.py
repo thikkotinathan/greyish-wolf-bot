@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
 import sys
 import urllib.error
@@ -93,7 +94,7 @@ MODEL_SLOT_SPECS: dict[str, dict[str, Any]] = {
 }
 
 
-def _http_get_json(url: str, timeout: int = 8) -> dict[str, Any] | None:
+def _http_get_json(url: str, timeout: int = 5) -> dict[str, Any] | None:
     try:
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -102,7 +103,7 @@ def _http_get_json(url: str, timeout: int = 8) -> dict[str, Any] | None:
         return None
 
 
-def _http_download(url: str, dest: Path, timeout: int = 18) -> bool:
+def _http_download(url: str, dest: Path, timeout: int = 10) -> bool:
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(dest.suffix + ".part")
@@ -247,10 +248,10 @@ def ensure_pbr_texture_set(slot: str, allow_network: bool = True) -> dict[str, P
             return resolved
 
     spec = PBR_SLOT_SPECS.get(slot)
-    if spec and allow_network and _has_disk_headroom():
+    if spec and allow_network and os.environ.get("ASSET_OFFLINE", "0") != "1" and _has_disk_headroom():
         chosen_id = None
         files_json = None
-        for cid in spec["candidates"]:
+        for cid in spec["candidates"][:3]:
             f_data = _http_get_json(f"https://api.polyhaven.com/files/{cid}")
             if f_data and "Diffuse" in f_data:
                 chosen_id = cid
@@ -259,12 +260,16 @@ def ensure_pbr_texture_set(slot: str, allow_network: bool = True) -> dict[str, P
         if files_json is None:
             catalog = _http_get_json("https://api.polyhaven.com/assets?t=textures") or {}
             cats = set(spec["categories"])
+            probes = 0
             for aid, meta in catalog.items():
                 if cats & set(meta.get("categories", [])):
+                    probes += 1
                     f_data = _http_get_json(f"https://api.polyhaven.com/files/{aid}")
                     if f_data and "Diffuse" in f_data:
                         chosen_id = aid
                         files_json = f_data
+                        break
+                    if probes >= 2:
                         break
 
         if chosen_id and files_json:
@@ -322,7 +327,7 @@ def ensure_blend_model(slot: str, allow_network: bool = True) -> Path | None:
         if bp.exists() and bp.stat().st_size > 1024:
             return bp
 
-    if not spec or not allow_network or not _has_disk_headroom():
+    if not spec or not allow_network or os.environ.get("ASSET_OFFLINE", "0") == "1" or not _has_disk_headroom():
         if entry:
             bp = LIBRARY_DIR / entry.get("blend_file", "")
             if bp.exists() and bp.stat().st_size > 1024:
@@ -519,7 +524,7 @@ def import_library_blend_model(
 
 
 def main():
-    allow_net = "--offline" not in sys.argv
+    allow_net = ("--offline" not in sys.argv) and (os.environ.get("ASSET_OFFLINE", "0") != "1")
     res = sync_library(allow_network=allow_net)
     print(f"ASSET_LIBRARY_SYNC: textures={list(res['textures'].keys())} models={res['models']}")
 

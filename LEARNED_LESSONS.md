@@ -1,6 +1,6 @@
 # LEARNED_LESSONS — Greyish-wolf (@dreamworldstales) Autonomous Feedback Memory
 
-> Auto-updated by `episode_learner.py` at `2026-12-13T23:22:23.239930+05:30` | Episodes analyzed: **5**
+> Auto-updated by `episode_learner.py` at `2026-12-14T16:06:49.299026+05:30` | Episodes analyzed: **5**
 
 ## Top Winning Patterns
 - Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 5s.
@@ -25,35 +25,36 @@
 ## Episode Post-Mortem Log
 ### Episode #1: In This Town, Everyone Gets 100 Words A Day #Shorts (`word_limit_100` / `town_square`)
 - **Metrics:** YouTube ID `FL_O04Yehmo` | views=9, likes=2, comments=0 | tier=`needs_improvement`
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 156.1h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 156.1h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 172.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 172.9h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #2: Trapped On A Broken Spaceship With An Alien Best Friend #Shorts (`spaceship_alien_friend` / `spaceship_bridge`)
 - **Metrics:** YouTube ID `-i0KX398ifM` | views=10, likes=1, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (32 shots).
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 27.4h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 27.4h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 44.1h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 44.1h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #3: In This Town, Nobody Beats Level 10 At The Arcade #Shorts (`arcade_basement_glitch` / `haunted_park`)
 - **Metrics:** YouTube ID `_Qr291vDFus` | views=152, likes=4, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (22 shots). Punchy 'In this town' hook (14 words).
-- **Drop-Off / Mistake Critique:** Low early reach (152 views after 11.4h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.63% rate); increase mid-video comedic beat + shocking twist payoff.
-- **Post-Mortem Takeaway:** Low early reach (152 views after 11.4h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.63% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Drop-Off / Mistake Critique:** Low early reach (152 views after 28.1h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.63% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Low early reach (152 views after 28.1h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.63% rate); increase mid-video comedic beat + shocking twist payoff.
 
 ### Episode #4: In This Town, Everyone Has A Cat Until One Vanished #Shorts (`robocats_factory` / `town_square`)
-- **Metrics:** YouTube ID `FZ7h5PnylvQ` | views=311, likes=6, comments=1 | tier=`needs_improvement`
+- **Metrics:** YouTube ID `FZ7h5PnylvQ` | views=321, likes=7, comments=1 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (28 shots). Punchy 'In this town' hook (12 words).
-- **Drop-Off / Mistake Critique:** Logged QA alignment warnings: flagged_shots:04. Low engagement (6 likes / 2.25% rate); increase mid-video comedic beat + shocking twist payoff.
-- **Post-Mortem Takeaway:** Logged QA alignment warnings: flagged_shots:04. Low engagement (6 likes / 2.25% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Drop-Off / Mistake Critique:** Logged QA alignment warnings: flagged_shots:04. Low early reach (321 views after 16.1h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (7 likes / 2.49% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Logged QA alignment warnings: flagged_shots:04. Low early reach (321 views after 16.1h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (7 likes / 2.49% rate); increase mid-video comedic beat + shocking twist payoff.
 
 ### Episode #5: In This Town, Mom Bandaged My Blue Eyes For Eight Years #Shorts (`bandaged_blue_eyes` / `school_hallway`)
-- **Metrics:** YouTube ID `izDYb1nuU4w` | views=26, likes=1, comments=0 | tier=`pending`
+- **Metrics:** YouTube ID `izDYb1nuU4w` | views=36, likes=4, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (28 shots). Punchy 'In this town' hook (12 words).
-- **Post-Mortem Takeaway:** Clean Gneef pacing, hook length, and prop execution; preserve winning pattern.
+- **Drop-Off / Mistake Critique:** Low early reach (36 views after 7.5h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** Low early reach (36 views after 7.5h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 <!-- LEARNED_RULES_JSON_START
 {
-  "updated_at_ist": "2026-12-13T23:22:23.239930+05:30",
+  "updated_at_ist": "2026-12-14T16:06:49.299026+05:30",
   "total_episodes_analyzed": 5,
   "preferred_environments": [
     "town_square",

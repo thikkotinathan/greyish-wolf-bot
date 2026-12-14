@@ -433,6 +433,7 @@ def configure_render_engine(
     render_fps: int | None = None,
     render_width: int | None = None,
     render_height: int | None = None,
+    cloud_mode: bool | None = None,
 ) -> str:
     fps_val = int(render_fps if render_fps is not None else RENDER_FPS)
     w_val = int(render_width if render_width is not None else RENDER_WIDTH)
@@ -447,6 +448,7 @@ def configure_render_engine(
 
     has_gpu, gpu_backend, gpu_name = detect_gpu_cycles()
     use_cycles = (engine_arg == "cycles") or (engine_arg == "auto" and has_gpu)
+    is_cloud_cpu = bool(cloud_mode) if cloud_mode is not None else bool(os.environ.get("CLOUD_MODE") == "1" or (os.environ.get("CI") and not use_cycles))
 
     if use_cycles:
         scene.render.engine = "CYCLES"
@@ -471,11 +473,24 @@ def configure_render_engine(
     eevee_id = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in avail else "BLENDER_EEVEE"
     scene.render.engine = eevee_id
     ee = scene.eevee
-    ee.taa_render_samples = samples_val or 24
-    if hasattr(ee, "use_shadows"):
-        ee.use_shadows = True
-    if hasattr(ee, "shadow_resolution_scale"):
-        ee.shadow_resolution_scale = 0.75
+    if is_cloud_cpu:
+        ee.taa_render_samples = samples_val if samples_val is not None else 1
+        if hasattr(ee, "use_shadows"):
+            ee.use_shadows = False
+        if hasattr(ee, "shadow_resolution_scale"):
+            ee.shadow_resolution_scale = 0.25
+        if hasattr(ee, "use_bloom"):
+            ee.use_bloom = False
+        print(f"[blender_director] Cloud CPU EEVEE mode active: shadows=False, bloom=False, sss=0, samples={ee.taa_render_samples}")
+    else:
+        ee.taa_render_samples = samples_val or 24
+        if hasattr(ee, "use_shadows"):
+            ee.use_shadows = True
+        if hasattr(ee, "shadow_resolution_scale"):
+            ee.shadow_resolution_scale = 0.75
+        if hasattr(ee, "use_bloom"):
+            ee.use_bloom = True
+        setup_bloom_compositor()
     if hasattr(ee, "use_fast_gi"):
         ee.use_fast_gi = False
     elif hasattr(ee, "use_gtao"):
@@ -484,9 +499,6 @@ def configure_render_engine(
         ee.use_raytracing = False
     if hasattr(ee, "use_volumetric_shadows"):
         ee.use_volumetric_shadows = False
-    if hasattr(ee, "use_bloom"):
-        ee.use_bloom = True
-    setup_bloom_compositor()
     print(f"[blender_director] Render Engine: {eevee_id} ({w_val}x{h_val}@{fps_val}fps, samples={ee.taa_render_samples})")
     return eevee_id
 
@@ -1144,13 +1156,13 @@ def load_learned_visual_rules() -> dict:
     return {}
 
 
-def build_and_animate(timeline: dict, render_fps: int | None = None):
+def build_and_animate(timeline: dict, render_fps: int | None = None, cloud_mode: bool = False):
     clear_scene()
     fps_val = float(render_fps if render_fps is not None else timeline.get("fps") or RENDER_FPS)
     fps_scale = max(0.25, fps_val / 60.0)
     visual_rules = load_learned_visual_rules()
     if visual_rules:
-        print(f"[blender_director] Enforcing {len(visual_rules)} visual rules from {LESSONS_PATH.name} (fps={fps_val:g})")
+        print(f"[blender_director] Enforcing {len(visual_rules)} visual rules from {LESSONS_PATH.name} (fps={fps_val:g}, cloud={cloud_mode})")
     shots = timeline["shots"]
     used_envs = {s.get("environment_type") or s.get("set") or "town_square" for s in shots}
     primary_env = timeline.get("environment_type") or (shots[0].get("set") if shots else "town_square")
@@ -1954,6 +1966,18 @@ def build_and_animate(timeline: dict, render_fps: int | None = None):
             except Exception:
                 pass
 
+    if cloud_mode:
+        # Disable expensive screen-space SSS & clearcoat shaders on software Mesa/LLVMpipe CPU while keeping all textures intact
+        for mat in bpy.data.materials:
+            nt = getattr(mat, "node_tree", None)
+            if not nt:
+                continue
+            for node in nt.nodes:
+                if node.type == "BSDF_PRINCIPLED":
+                    for inp_name in ("Subsurface Weight", "Coat Weight"):
+                        if inp_name in node.inputs:
+                            node.inputs[inp_name].default_value = 0.0
+
 
 def run_benchmark(scene: bpy.types.Scene, engine_used: str, total_frames: int, frames_dir: Path, engine_arg: str = "auto") -> tuple[str, int]:
     """Render 10 representative frames (after 1 warmup frame) and auto-calibrate samples."""
@@ -1994,7 +2018,7 @@ def run_benchmark(scene: bpy.types.Scene, engine_used: str, total_frames: int, f
     budget_min = 24.0 if os.environ.get("CI") else 65.0
     if est_total_min > budget_min:
         target_min = 14.0 if os.environ.get("CI") else 55.0
-        min_samples = 2 if os.environ.get("CI") else 12
+        min_samples = 1 if (os.environ.get("CI") or os.environ.get("CLOUD_MODE") == "1") else 12
         new_s = max(min_samples, int(cur_s * (target_min / max(1.0, est_total_min))))
         if new_s != cur_s:
             scene.eevee.taa_render_samples = new_s
@@ -2101,6 +2125,7 @@ def main():
     fps_arg = get_opt("--fps", None)
     render_width = int(get_opt("--width", str(RENDER_WIDTH)))
     render_height = int(get_opt("--height", str(RENDER_HEIGHT)))
+    is_cloud = ("--cloud" in argv) or (os.environ.get("CLOUD_MODE") == "1") or (bool(os.environ.get("CI")) and engine_arg != "cycles")
 
     timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
     tl_fps = float(timeline.get("fps") or RENDER_FPS)
@@ -2108,7 +2133,7 @@ def main():
     if fps_arg is not None and abs(tl_fps - render_fps) > 0.05:
         raise ValueError(f"Timeline FPS mismatch: timeline.json has {tl_fps} fps, requested --fps {render_fps}")
 
-    build_and_animate(timeline, render_fps=render_fps)
+    build_and_animate(timeline, render_fps=render_fps, cloud_mode=is_cloud)
     scene = bpy.context.scene
     engine_used = configure_render_engine(
         engine_arg,
@@ -2116,6 +2141,7 @@ def main():
         render_fps=render_fps,
         render_width=render_width,
         render_height=render_height,
+        cloud_mode=is_cloud,
     )
 
     total_frames = int(timeline["total_frames"])

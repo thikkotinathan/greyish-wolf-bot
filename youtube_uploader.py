@@ -259,7 +259,17 @@ def load_youtube_credentials(open_browser: bool = True) -> Credentials:
         used_local_token = True
 
     if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
+        try:
+            creds.refresh(Request())
+        except Exception as exc:
+            err_s = str(exc)
+            if "invalid_grant" in err_s.lower():
+                raise RuntimeError(
+                    "YouTube OAuth refresh token expired or revoked (Google Cloud 'Testing' apps expire tokens every 7 days). "
+                    "Publish app to 'In production' or re-run `python youtube_uploader.py --auth` locally and update GitHub Secrets "
+                    "YOUTUBE_TOKEN_JSON / YT_TOKEN_JSON."
+                ) from exc
+            raise
         if used_local_token:
             TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
 
@@ -672,8 +682,13 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--public", action="store_true", help="Upload immediately as public instead of scheduling")
     parser.add_argument("--check-slot", action="store_true", help="Check whether the next 4h IST slot is already covered")
+    parser.add_argument("--verify-auth", action="store_true", help="Verify cached/env OAuth credentials headlessly against YouTube API")
     parser.add_argument("--diagnostics", action="store_true", help="Audit 4h IST slot ledger and OAuth client info")
     args = parser.parse_args()
+
+    if args.verify_auth:
+        authenticate_and_verify(open_browser=False, expected_channel_id=args.expected_channel_id)
+        return
 
     if args.diagnostics:
         info = get_oauth_client_info()

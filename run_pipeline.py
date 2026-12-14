@@ -17,7 +17,7 @@ from pathlib import Path
 
 from audio_and_captions import find_ffmpeg, run_audio_and_captions
 from story_generator import commit_episode_to_history, generate_episode
-from youtube_uploader import compute_publish_at_ist, is_slot_already_covered, upload_video
+from youtube_uploader import compute_publish_at_ist, is_slot_already_covered, load_youtube_credentials, upload_video
 
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
@@ -95,6 +95,31 @@ def detect_video_codec(ffmpeg_bin: str, prefer_nvenc: bool = False) -> tuple[str
     return "libx264", ["-c:v", "libx264", "-preset", preset, "-crf", "17"]
 
 
+def _wrap_linux_headless(cmd: list[str], width: int | None = None, height: int | None = None) -> list[str]:
+    """Automatically wrap Blender commands with xvfb-run when executing headless on Linux without DISPLAY."""
+    if platform.system() == "Linux" and not os.environ.get("DISPLAY"):
+        xvfb = shutil.which("xvfb-run")
+        if xvfb:
+            sw = max(720, int(width or 720))
+            sh = max(1280, int(height or 1280))
+            return [xvfb, "-a", f"--server-args=-screen 0 {sw}x{sh}x24", *cmd]
+    return cmd
+
+
+def _cloud_subprocess_env(workers: int) -> dict[str, str]:
+    """Set deterministic Mesa LLVMpipe env without thread oversubscription across parallel shards."""
+    merged = os.environ.copy()
+    if platform.system() == "Linux":
+        cores = os.cpu_count() or 4
+        per_shard = max(1, cores // max(1, int(workers)))
+        merged.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
+        merged.setdefault("GALLIUM_DRIVER", "llvmpipe")
+        merged.setdefault("MESA_GL_VERSION_OVERRIDE", "4.5")
+        merged["LP_NUM_THREADS"] = str(per_shard)
+        merged["OMP_NUM_THREADS"] = str(per_shard)
+    return merged
+
+
 def run_blender_render(
     blender_bin: str,
     engine: str,
@@ -108,12 +133,15 @@ def run_blender_render(
     gpu_backend: str | None,
     revise_shots: str | None = None,
     patch_changed: bool = False,
+    cloud_mode: bool = False,
 ):
     script_py = str(BASE_DIR / "blender_director.py")
     base_cmd = [blender_bin, "-b"]
     if gpu_backend:
         base_cmd.extend(["--gpu-backend", gpu_backend])
     base_cmd.extend(["-P", script_py, "--", "--engine", engine])
+    if cloud_mode:
+        base_cmd.append("--cloud")
     if width is not None:
         base_cmd.extend(["--width", str(int(width))])
     if height is not None:
@@ -124,21 +152,23 @@ def run_blender_render(
         base_cmd.extend(["--samples", str(samples)])
 
     _win_cf = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    proc_env = _cloud_subprocess_env(workers if (workers > 1 and not preview and not benchmark and not revise_shots and not patch_changed) else 1)
+
     if preview:
-        subprocess.run(base_cmd + ["--preview"], check=True, creationflags=_win_cf)
+        subprocess.run(_wrap_linux_headless(base_cmd + ["--preview"], width, height), check=True, env=proc_env, creationflags=_win_cf)
         return
 
     if benchmark:
-        subprocess.run(base_cmd + ["--benchmark"], check=True, creationflags=_win_cf)
+        subprocess.run(_wrap_linux_headless(base_cmd + ["--benchmark"], width, height), check=True, env=proc_env, creationflags=_win_cf)
         return
 
     # Scene-level V1 -> V2 patch modes preserve untouched frames in work/tmp_frames
     if revise_shots:
-        subprocess.run(base_cmd + ["--shots", revise_shots], check=True, creationflags=_win_cf)
+        subprocess.run(_wrap_linux_headless(base_cmd + ["--shots", revise_shots], width, height), check=True, env=proc_env, creationflags=_win_cf)
         return
 
     if patch_changed:
-        subprocess.run(base_cmd + ["--patch-changed"], check=True, creationflags=_win_cf)
+        subprocess.run(_wrap_linux_headless(base_cmd + ["--patch-changed"], width, height), check=True, env=proc_env, creationflags=_win_cf)
         return
 
     timeline = json.loads((WORK_DIR / "timeline.json").read_text(encoding="utf-8"))
@@ -151,34 +181,42 @@ def run_blender_render(
     frames_dir.mkdir(parents=True, exist_ok=True)
 
     if workers <= 1:
+        extra = ["--start", "0", "--end", str(total_frames - 1)]
+        if samples is None or engine == "auto":
+            extra.insert(0, "--calibrate")
         subprocess.run(
-            base_cmd + ["--calibrate", "--start", "0", "--end", str(total_frames - 1)],
+            _wrap_linux_headless(base_cmd + extra, width, height),
             check=True,
+            env=proc_env,
             creationflags=_win_cf,
         )
         return
 
-    # Calibrate on 10 frames first so all parallel shards use exact calibrated engine & samples
-    bench_proc = subprocess.run(
-        base_cmd + ["--benchmark"],
-        capture_output=True,
-        text=True,
-        check=True,
-        creationflags=_win_cf,
-    )
-    print(bench_proc.stdout)
     cal_engine = engine
     cal_samples = samples
-    if "switching to BLENDER_EEVEE" in bench_proc.stdout:
-        cal_engine = "eevee"
-    m = re.search(r"AUTO-CALIBRATED (?:CYCLES|EEVEE) samples: \d+ -> (\d+)", bench_proc.stdout)
-    if m:
-        cal_samples = int(m.group(1))
+    # Skip redundant benchmark pass when explicit engine & samples are already locked (saves ~20s + extra scene build on CI)
+    if samples is None or engine == "auto":
+        bench_proc = subprocess.run(
+            _wrap_linux_headless(base_cmd + ["--benchmark"], width, height),
+            capture_output=True,
+            text=True,
+            check=True,
+            env=proc_env,
+            creationflags=_win_cf,
+        )
+        print(bench_proc.stdout)
+        if "switching to BLENDER_EEVEE" in bench_proc.stdout:
+            cal_engine = "eevee"
+        m = re.search(r"AUTO-CALIBRATED (?:CYCLES|EEVEE) samples: \d+ -> (\d+)", bench_proc.stdout)
+        if m:
+            cal_samples = int(m.group(1))
 
     shard_cmd = [blender_bin, "-b"]
     if gpu_backend:
         shard_cmd.extend(["--gpu-backend", gpu_backend])
     shard_cmd.extend(["-P", script_py, "--", "--engine", cal_engine])
+    if cloud_mode:
+        shard_cmd.append("--cloud")
     if width is not None:
         shard_cmd.extend(["--width", str(int(width))])
     if height is not None:
@@ -198,9 +236,10 @@ def run_blender_render(
         log_p = WORK_DIR / f"blender_worker_{wi}.log"
         lf = open(log_p, "w", encoding="utf-8")
         p = subprocess.Popen(
-            shard_cmd + ["--start", str(s_idx), "--end", str(e_idx)],
+            _wrap_linux_headless(shard_cmd + ["--start", str(s_idx), "--end", str(e_idx)], width, height),
             stdout=lf,
             stderr=subprocess.STDOUT,
+            env=proc_env,
             creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
         )
         procs.append((wi, p, lf, log_p))
@@ -480,6 +519,7 @@ def cleanup_temp():
 def main():
     parser = argparse.ArgumentParser(description="Greyish-wolf (@dreamworldstales) Hybrid GPU / Cloud 9:16 Pipeline")
     parser.add_argument("--engine", choices=["auto", "cycles", "eevee"], default="auto")
+    parser.add_argument("--cloud", action="store_true", help="Enable headless Linux CPU fast preset (540x960@24fps, 1 sample, 4 shards, no SSS/Bloom)")
     parser.add_argument("--workers", type=int, default=DEFAULT_RENDER_CHUNKS)
     parser.add_argument("--chunks", type=int, default=None, help="Alias for parallel render chunks (RENDER_CHUNKS)")
     parser.add_argument("--width", type=int, default=DEFAULT_RENDER_WIDTH, help="Render width (RENDER_WIDTH)")
@@ -508,6 +548,22 @@ def main():
     parser.add_argument("--log-history", action="store_true", help="Log episode to episodes/history.json even when --skip-upload")
     args = parser.parse_args()
 
+    cloud_mode = bool(args.cloud or (os.environ.get("CLOUD_MODE") == "1"))
+    if cloud_mode:
+        os.environ["CLOUD_MODE"] = "1"
+        if not os.environ.get("RENDER_WIDTH") and args.width == 1080:
+            args.width = 540
+        if not os.environ.get("RENDER_HEIGHT") and args.height == 1920:
+            args.height = 960
+        if not os.environ.get("RENDER_FPS") and args.fps == 60:
+            args.fps = 24
+        if not os.environ.get("RENDER_SAMPLES") and args.samples is None:
+            args.samples = 1
+        if not os.environ.get("RENDER_CHUNKS") and args.chunks is None and args.workers == 1:
+            args.chunks = 4
+        if args.engine == "auto":
+            args.engine = "eevee"
+
     render_workers = int(args.chunks if args.chunks is not None else args.workers)
     is_revision = bool(args.revise_shots or args.patch_changed or args.reassemble_only)
 
@@ -517,6 +573,10 @@ def main():
         if covered:
             print(f"Skipping CI render: upcoming 4h IST slot {target_slot} is already covered ({reason}).")
             return
+
+    if os.environ.get("CI") and not args.skip_upload and not args.dry_run_upload:
+        # Fail fast (<2s) before rendering if GitHub OAuth Secrets are missing or expired (invalid_grant)
+        load_youtube_credentials(open_browser=False)
 
     t0 = time.time()
     blender_bin = find_blender()
@@ -567,6 +627,7 @@ def main():
             gpu_backend=args.gpu_backend,
             revise_shots=args.revise_shots,
             patch_changed=args.patch_changed,
+            cloud_mode=cloud_mode,
         )
 
     if args.preview or args.benchmark:
@@ -581,7 +642,7 @@ def main():
         version_tag=version_tag,
         out_name=args.out_name,
         expected_fps=float(args.fps),
-        prefer_nvenc=args.prefer_nvenc,
+        prefer_nvenc=(args.prefer_nvenc and not cloud_mode and not bool(os.environ.get("CI"))),
         render_width=args.width,
         render_height=args.height,
     )
