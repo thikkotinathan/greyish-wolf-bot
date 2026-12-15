@@ -25,11 +25,11 @@
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-14T19:39:48.427248+05:30"
+        "metrics_updated_at_ist": "2026-12-15T19:00:45.921883+05:30"
       },
       "performance_tier": "needs_improvement",
       "qa_warnings": [],
-      "post_mortem": "First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 176.4h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 199.8h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     },
     {
       "episode_number": 2,
@@ -50,19 +50,19 @@
       "youtube_video_id": "-i0KX398ifM",
       "publish_at_ist": "2026-12-12T20:00:00+05:30",
       "metrics": {
-        "view_count": 10,
+        "view_count": 11,
         "like_count": 1,
         "comment_count": 0,
-        "engagement_rate_pct": 10.0,
+        "engagement_rate_pct": 9.09,
         "duration_sec": 90.0,
         "published_at": "2026-12-12T14:30:29Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-14T19:39:48.427269+05:30"
+        "metrics_updated_at_ist": "2026-12-15T19:00:45.921895+05:30"
       },
       "performance_tier": "needs_improvement",
-      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (10 views after 47.7h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (11 views after 71.0h); strengthen Frame 0 visual rule prop & cliffhanger twist."
     },
     {
       "episode_number": 3,
@@ -81,19 +81,19 @@
       "youtube_video_id": "_Qr291vDFus",
       "publish_at_ist": "2026-12-13T12:00:00+05:30",
       "metrics": {
-        "view_count": 156,
+        "view_count": 158,
         "like_count": 4,
         "comment_count": 0,
-        "engagement_rate_pct": 2.56,
+        "engagement_rate_pct": 2.53,
         "duration_sec": 70.0,
         "published_at": "2026-12-13T06:30:29Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-14T19:39:48.427278+05:30"
+        "metrics_updated_at_ist": "2026-12-15T19:00:45.921900+05:30"
       },
       "performance_tier": "needs_improvement",
-      "post_mortem": "Low early reach (156 views after 31.7h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.56% rate); increase mid-video comedic beat + shocking twist payoff."
+      "post_mortem": "Low early reach (158 views after 55.0h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.53% rate); increase mid-video comedic beat + shocking twist payoff."
     },
     {
       "episode_number": 4,
@@ -114,19 +114,19 @@
       "youtube_video_id": "FZ7h5PnylvQ",
       "publish_at_ist": "2026-12-14T00:00:00+05:30",
       "metrics": {
-        "view_count": 410,
+        "view_count": 501,
         "like_count": 7,
         "comment_count": 1,
-        "engagement_rate_pct": 1.95,
+        "engagement_rate_pct": 1.6,
         "duration_sec": 79.0,
         "published_at": "2026-12-13T18:30:03Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-14T19:39:48.427285+05:30"
+        "metrics_updated_at_ist": "2026-12-15T19:00:45.921904+05:30"
       },
-      "performance_tier": "needs_improvement",
-      "post_mortem": "Logged QA alignment warnings: flagged_shots:04. Low early reach (410 views after 19.7h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (7 likes / 1.95% rate); increase mid-video comedic beat + shocking twist payoff."
+      "performance_tier": "growing",
+      "post_mortem": "Logged QA alignment warnings: flagged_shots:04. Low engagement (7 likes / 1.60% rate); increase mid-video comedic beat + shocking twist payoff."
     },
     {
       "episode_number": 5,
@@ -145,19 +145,19 @@
       "youtube_video_id": "izDYb1nuU4w",
       "publish_at_ist": "2026-12-14T04:00:00+05:30",
       "metrics": {
-        "view_count": 591,
-        "like_count": 16,
+        "view_count": 977,
+        "like_count": 17,
         "comment_count": 0,
-        "engagement_rate_pct": 2.71,
+        "engagement_rate_pct": 1.74,
         "duration_sec": 77.0,
         "published_at": "2026-12-14T03:06:32Z",
         "average_view_percentage": null,
         "average_view_duration_sec": null,
         "analytics_source": "youtube_data_api_v3",
-        "metrics_updated_at_ist": "2026-12-14T19:39:48.427292+05:30"
+        "metrics_updated_at_ist": "2026-12-15T19:00:45.921907+05:30"
       },
       "performance_tier": "growing",
-      "post_mortem": "Low engagement (16 likes / 2.71% rate); increase mid-video comedic beat + shocking twist payoff."
+      "post_mortem": "Low engagement (17 likes / 1.74% rate); increase mid-video comedic beat + shocking twist payoff."
     },
     {
       "episode_number": 6,
@@ -174,7 +174,38 @@
       "learned_lessons_applied": true,
       "qa_warnings": [],
       "youtube_video_id": "hOzGxbOYh-c",
-      "publish_at_ist": "2026-12-15T00:00:00+05:30"
+      "publish_at_ist": "2026-12-15T00:00:00+05:30",
+      "metrics": {
+        "view_count": 44,
+        "like_count": 2,
+        "comment_count": 0,
+        "engagement_rate_pct": 4.55,
+        "duration_sec": 82.0,
+        "published_at": "2026-12-14T18:30:32Z",
+        "average_view_percentage": null,
+        "average_view_duration_sec": null,
+        "analytics_source": "youtube_data_api_v3",
+        "metrics_updated_at_ist": "2026-12-15T19:00:45.921911+05:30"
+      },
+      "performance_tier": "needs_improvement",
+      "post_mortem": "First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (44 views after 19.0h); strengthen Frame 0 visual rule prop & cliffhanger twist."
+    },
+    {
+      "episode_number": 7,
+      "date_ist": "2026-12-15",
+      "premise_id": "house_number_limit",
+      "environment_type": "town_square",
+      "title": "In This Town, Your House Number Decides Who Stays #Shorts",
+      "hook": "In this town, the number on your house is strictly how many people can live inside.",
+      "theme": "house_number_limit_secret",
+      "twist": "The greedy Mayor rigged the town ledger to shrink our plaque from 4 to 3\u2014until we swapped his hidden brass dial onto Town Hall.",
+      "word_count": 253,
+      "shots": 26,
+      "story_hash": "5d7344b8c681",
+      "learned_lessons_applied": true,
+      "qa_warnings": [],
+      "youtube_video_id": "JRNlAEDITdY",
+      "publish_at_ist": "2026-12-15T20:00:00+05:30"
     }
   ],
   "slot_events": [
@@ -284,6 +315,14 @@
       "recorded_at_ist": "2026-12-14T20:10:31.587966+05:30",
       "episode_number": 6,
       "video_id": "hOzGxbOYh-c"
+    },
+    {
+      "slot_ist": "2026-12-15T20:00:00+05:30",
+      "status": "filled",
+      "source": "commit_history",
+      "recorded_at_ist": "2026-12-15T19:23:54.095723+05:30",
+      "episode_number": 7,
+      "video_id": "JRNlAEDITdY"
     }
   ]
 }
