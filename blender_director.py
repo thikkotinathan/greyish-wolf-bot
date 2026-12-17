@@ -1835,8 +1835,13 @@ def build_and_animate(timeline: dict, render_fps: int | None = None, cloud_mode:
         for h_child in focus_rig["head"].children_recursive:
             for h_mat in getattr(h_child.data, "materials", ()) or ():
                 if h_mat and "Hair" in h_mat.name and h_mat.node_tree:
-                    has_strand = any(n.type in ("TEX_WAVE", "TEX_NOISE") for n in h_mat.node_tree.nodes)
-                    if not has_strand:
+                    has_strand = any(n.type in ("TEX_WAVE", "TEX_NOISE", "TEX_IMAGE") for n in h_mat.node_tree.nodes)
+                    bsdf_h = next((n for n in h_mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                    is_bread_dudes_hair = bool(
+                        h_mat.get("bread_dudes_shader")
+                        or (bsdf_h and bsdf_h.inputs.get("Roughness") and bsdf_h.inputs["Roughness"].default_value <= 0.65)
+                    )
+                    if not has_strand and not is_bread_dudes_hair:
                         hair_textured = False
 
         cam_blockers = _detect_camera_blockers(

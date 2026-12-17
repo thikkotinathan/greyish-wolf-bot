@@ -1,6 +1,6 @@
 # LEARNED_LESSONS — Greyish-wolf (@dreamworldstales) Autonomous Feedback Memory
 
-> Auto-updated by `episode_learner.py` at `2026-12-15T19:00:45.921997+05:30` | Episodes analyzed: **6**
+> Auto-updated by `episode_learner.py` at `2026-12-17T19:49:11.020327+05:30` | Episodes analyzed: **7**
 
 ## Top Winning Patterns
 - Open Frame 0 immediately with 'In this town, ...' + tilted dutch_hook + one clear mystery rule under 5s.
@@ -17,7 +17,7 @@
 - Deliver sharper comedic twist at 75% mark and punchy cutoff line.
 
 ## Enforced Rules for Story, Blender & QA
-- **Preferred Environments:** school_hallway, town_square
+- **Preferred Environments:** town_square, school_hallway
 - **Hook Rule:** Frame 0 `dutch_hook` with `<= 14` spoken words stating universe rule + stakes under 2 seconds.
 - **Cut Pacing:** >= `22` shots (`<= 3.4s` avg cut), `160–260` spoken words (65–85s standalone runtime).
 - **Blender Visual Enforcement:** `min_motion_delta_non_freeze=0.7`, UV-locked 2D graphic face plates with glossy catchlights, sculpted directional-strand hair, strict non-overlapping spatial slots (`overlap_pairs=[]`), floor-grounded props & walled doors, dense simple-shape multi-layered PBR worlds (zero sparse voids), zero floating 3D text, unobstructed 3/4 plug-pull blocking, and Shorts safe-zone margins.
@@ -25,46 +25,52 @@
 ## Episode Post-Mortem Log
 ### Episode #1: In This Town, Everyone Gets 100 Words A Day #Shorts (`word_limit_100` / `town_square`)
 - **Metrics:** YouTube ID `FL_O04Yehmo` | views=9, likes=2, comments=0 | tier=`needs_improvement`
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 199.8h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 199.8h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 248.6h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (19 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (9 views after 248.6h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #2: Trapped On A Broken Spaceship With An Alien Best Friend #Shorts (`spaceship_alien_friend` / `spaceship_bridge`)
 - **Metrics:** YouTube ID `-i0KX398ifM` | views=11, likes=1, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (32 shots).
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (11 views after 71.0h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (11 views after 71.0h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (11 views after 119.8h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Logged QA alignment warnings: flagged_shots:13. Low early reach (11 views after 119.8h); strengthen Frame 0 visual rule prop & cliffhanger twist.
 
 ### Episode #3: In This Town, Nobody Beats Level 10 At The Arcade #Shorts (`arcade_basement_glitch` / `haunted_park`)
-- **Metrics:** YouTube ID `_Qr291vDFus` | views=158, likes=4, comments=0 | tier=`needs_improvement`
+- **Metrics:** YouTube ID `_Qr291vDFus` | views=159, likes=4, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (22 shots). Punchy 'In this town' hook (14 words).
-- **Drop-Off / Mistake Critique:** Low early reach (158 views after 55.0h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.53% rate); increase mid-video comedic beat + shocking twist payoff.
-- **Post-Mortem Takeaway:** Low early reach (158 views after 55.0h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.53% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Drop-Off / Mistake Critique:** Low early reach (159 views after 103.8h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.52% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Low early reach (159 views after 103.8h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (4 likes / 2.52% rate); increase mid-video comedic beat + shocking twist payoff.
 
 ### Episode #4: In This Town, Everyone Has A Cat Until One Vanished #Shorts (`robocats_factory` / `town_square`)
-- **Metrics:** YouTube ID `FZ7h5PnylvQ` | views=501, likes=7, comments=1 | tier=`growing`
+- **Metrics:** YouTube ID `FZ7h5PnylvQ` | views=505, likes=7, comments=1 | tier=`growing`
 - **What Worked:** Crisp Gneef-grade cut pacing (28 shots). Punchy 'In this town' hook (12 words).
-- **Drop-Off / Mistake Critique:** Logged QA alignment warnings: flagged_shots:04. Low engagement (7 likes / 1.60% rate); increase mid-video comedic beat + shocking twist payoff.
-- **Post-Mortem Takeaway:** Logged QA alignment warnings: flagged_shots:04. Low engagement (7 likes / 1.60% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Drop-Off / Mistake Critique:** Logged QA alignment warnings: flagged_shots:04. Low engagement (7 likes / 1.58% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Logged QA alignment warnings: flagged_shots:04. Low engagement (7 likes / 1.58% rate); increase mid-video comedic beat + shocking twist payoff.
 
 ### Episode #5: In This Town, Mom Bandaged My Blue Eyes For Eight Years #Shorts (`bandaged_blue_eyes` / `school_hallway`)
-- **Metrics:** YouTube ID `izDYb1nuU4w` | views=977, likes=17, comments=0 | tier=`growing`
+- **Metrics:** YouTube ID `izDYb1nuU4w` | views=1057, likes=21, comments=0 | tier=`growing`
 - **What Worked:** Crisp Gneef-grade cut pacing (28 shots). Punchy 'In this town' hook (12 words).
-- **Drop-Off / Mistake Critique:** Low engagement (17 likes / 1.74% rate); increase mid-video comedic beat + shocking twist payoff.
-- **Post-Mortem Takeaway:** Low engagement (17 likes / 1.74% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Drop-Off / Mistake Critique:** Low engagement (21 likes / 1.99% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** Low engagement (21 likes / 1.99% rate); increase mid-video comedic beat + shocking twist payoff.
 
 ### Episode #6: In This Town, The Mayor Can Evict You At Two O'Clock #Shorts (`mayor_lawyer_house_rule` / `house_exterior`)
-- **Metrics:** YouTube ID `hOzGxbOYh-c` | views=44, likes=2, comments=0 | tier=`needs_improvement`
+- **Metrics:** YouTube ID `hOzGxbOYh-c` | views=121, likes=2, comments=0 | tier=`needs_improvement`
 - **What Worked:** Crisp Gneef-grade cut pacing (26 shots).
-- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (44 views after 19.0h); strengthen Frame 0 visual rule prop & cliffhanger twist.
-- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (44 views after 19.0h); strengthen Frame 0 visual rule prop & cliffhanger twist.
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (121 views after 67.8h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (2 likes / 1.65% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low early reach (121 views after 67.8h); strengthen Frame 0 visual rule prop & cliffhanger twist. Low engagement (2 likes / 1.65% rate); increase mid-video comedic beat + shocking twist payoff.
+
+### Episode #7: In This Town, Your House Number Decides Who Stays #Shorts (`house_number_limit` / `town_square`)
+- **Metrics:** YouTube ID `JRNlAEDITdY` | views=1151, likes=24, comments=1 | tier=`growing`
+- **What Worked:** Crisp Gneef-grade cut pacing (26 shots).
+- **Drop-Off / Mistake Critique:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low engagement (24 likes / 2.17% rate); increase mid-video comedic beat + shocking twist payoff.
+- **Post-Mortem Takeaway:** First-3-second hook too wordy (16 words); open with 'In this town, ...' under 15 words on Frame 0 dutch_hook. Low engagement (24 likes / 2.17% rate); increase mid-video comedic beat + shocking twist payoff.
 
 <!-- LEARNED_RULES_JSON_START
 {
-  "updated_at_ist": "2026-12-15T19:00:45.921997+05:30",
-  "total_episodes_analyzed": 6,
+  "updated_at_ist": "2026-12-17T19:49:11.020327+05:30",
+  "total_episodes_analyzed": 7,
   "preferred_environments": [
-    "school_hallway",
-    "town_square"
+    "town_square",
+    "school_hallway"
   ],
   "avoid_environments": [
     "spaceship_bridge",
@@ -77,7 +83,8 @@
     "arcade_basement_glitch",
     "robocats_factory",
     "bandaged_blue_eyes",
-    "mayor_lawyer_house_rule"
+    "mayor_lawyer_house_rule",
+    "house_number_limit"
   ],
   "hook_directives": {
     "open_on_dutch_hook": true,
